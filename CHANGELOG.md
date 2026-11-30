@@ -6,10 +6,10 @@ Server CE — are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-A `vX.Y.Z` tag of this repository releases Server CE, and the Desktop app may
-be released from the same tag later. Each release needs a
-`## [X.Y.Z] - YYYY-MM-DD` section here: CI refuses a tag without one, and the
-section becomes the release's notes. Entries under a version go into
+A `vX.Y.Z` tag of this repository releases Server CE and the Desktop app
+together, as one release. Each release needs a `## [X.Y.Z] - YYYY-MM-DD`
+section here: CI refuses a tag without one, and the section becomes the
+release's notes. Entries under a version go into
 subsections named after what they change:
 
 - `### Server CE — added` (also `changed`, `deprecated`, `fixed`, `removed`,
@@ -18,11 +18,18 @@ subsections named after what they change:
 - `### Desktop and Server CE — added` (and the same kinds): shared code, such
   as the web UI or Scout
 
-No other `###` heading is accepted in a version's section. The Desktop app's
-notes are its subsections (`Desktop` and `Desktop and Server CE`) of every
-version since its previous release (`scripts/release-notes`).
+No other `###` heading is accepted in a version's section. The Desktop app
+shows its own subsections (`Desktop` and `Desktop and Server CE`) of the
+release it updates to.
 
 ## [Unreleased]
+
+## [0.13.1] - 2026-11-30
+
+### Desktop — changed
+
+- The Desktop app is released on GitHub, in the releases of vortilis/vorpilot, together with Server CE, and updates itself from there. The newest build of each platform downloads from a link without a version in it (see the README); builds of 0.9.0 and earlier do not update to it by themselves and are reinstalled once.
+- What's new after an update lists the Desktop app's changes only.
 
 ## [0.13.0] - 2026-11-30
 

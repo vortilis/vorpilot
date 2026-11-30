@@ -15,11 +15,15 @@ permissions:
 
 jobs:
   # GitHub only: another forge's payload may lack author_association, and the
-  # team's own pull requests there would read as outside ones.
+  # team's own pull requests there would read as outside ones. A pull request
+  # from a branch of this repository is the team's (only those who may push here
+  # make one), whatever author_association says — a private organization member
+  # reads as CONTRIBUTOR.
   close:
     if: >-
       github.server_url == 'https://github.com' &&
       vars.CLOSE_PULL_REQUESTS == 'true' &&
+      github.event.pull_request.head.repo.full_name != github.repository &&
       !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association)
     runs-on: ubuntu-24.04
     permissions:

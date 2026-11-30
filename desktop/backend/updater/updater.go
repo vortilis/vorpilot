@@ -66,8 +66,8 @@ type ReleaseInfo struct {
 	Version     string `json:"version"`     // "0.1.2" (no "v" prefix)
 	TagName     string `json:"tag_name"`    // "v0.1.2"
 	PublishedAt string `json:"publishedAt"` // RFC3339
-	Notes       string `json:"notes"`
-	AssetName   string `json:"assetName"` // the .tar.gz / .exe / .AppImage we'd download
+	Notes       string `json:"notes"`       // the release text's Desktop subsections (desktopNotes)
+	AssetName   string `json:"assetName"`   // the .tar.gz / .exe / .AppImage we'd download
 	AssetSize   int64  `json:"assetSize"`
 }
 
@@ -191,7 +191,7 @@ func (u *Updater) CheckForUpdate(ctx context.Context) (*ReleaseInfo, error) {
 		Version:     strings.TrimPrefix(best.TagName, "v"),
 		TagName:     best.TagName,
 		PublishedAt: best.PublishedAt.Format("2006-01-02T15:04:05Z07:00"),
-		Notes:       best.Body,
+		Notes:       desktopNotes(best.Body),
 		AssetName:   asset.Name,
 		AssetSize:   asset.Size,
 	}, nil

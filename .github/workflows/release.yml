@@ -1,20 +1,25 @@
 # Server CE's checks, build and publication — one workflow for every forge the
-# repository lives on. A push to main runs the tests and publishes nothing. A
-# vX.Y.Z tag on main also builds and checks the images vorpilot-scout-ce and
+# repository lives on. A push to main or a release's pull request (a
+# release/vX.Y.Z branch) runs the tests and publishes nothing. A vX.Y.Z tag on
+# main also builds and checks the images vorpilot-scout-ce and
 # vorpilot-frontend-ce for both platforms; where the repository variable
 # PUBLISH is true it then publishes release X.Y.Z — images (and latest, when X.Y.Z
 # is the highest release), the chart vpce in the OCI registry, a release object
 # with the chart package, the cluster scripts and the CHANGELOG's ## [X.Y.Z]
 # section as notes, and the chart's entry in the HTTPS chart repository
 # (vars.CHART_INDEX_REPO) — once: a version that exists is never overwritten, a
-# tag without its CHANGELOG section is refused before the build. Without
-# PUBLISH the same tag is a rehearsal: the tests, the images, the chart package
-# and the release notes are built and checked, nothing leaves the runners;
-# what only a publication does (pushes, signatures, the release object, the
-# index) runs for the first time where it publishes. Nothing is published
-# unless the tests pass. The Desktop app is
-# not built here: its releases are built and published elsewhere, from a
-# released tag; its Go code is tested and linted with the rest.
+# tag without its CHANGELOG section is refused before the build. On GitHub
+# without PUBLISH the same tag is a rehearsal: the tests, the images, the chart
+# package and the release notes are built and checked, nothing leaves the
+# runners; what only a publication does (pushes, signatures, the release
+# object, the index) runs for the first time where it publishes. A tag on
+# another forge runs nothing. Nothing is published unless the tests pass.
+#
+# The Desktop app is not built here: its files are built elsewhere from the
+# same tag and wait in a draft of this release, made before the tag with the
+# same notes (release-body.sh); the release job attaches the chart to that
+# draft and publishes it, so the release appears with every file at once. Its
+# Go code is tested and linted with the rest.
 #
 # Runners: GitHub's hosted labels ubuntu-24.04 (amd64) and ubuntu-24.04-arm
 # (arm64); images are built natively on each and joined into one tag. The Go
@@ -32,14 +37,19 @@
 # resume a publication of the same commit.
 name: release
 
-# main and release tags only: work happens on branches elsewhere, and a branch
-# here would be public. A change to Markdown alone runs nothing on main (tags
-# are never filtered by paths).
+# main, release tags and a release's pull request: work happens on branches
+# elsewhere, and a branch here is public only while its release is checked. A
+# change to Markdown alone runs nothing on main (tags are never filtered by
+# paths). The meta job decides what actually runs.
 on:
   push:
     branches: [main]
     paths-ignore: ["**.md"]
     tags: ["v*.*.*"]
+  # Only a release/vX.Y.Z branch's pull request runs the checks (meta's
+  # condition); any other pull request runs nothing.
+  pull_request:
+    branches: [main]
   # A manual run of main: the checks only (ci-meta.sh publishes nothing
   # outside a vX.Y.Z tag).
   workflow_dispatch:
@@ -64,7 +74,16 @@ env:
   TRIVY_IMAGE: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
 
 jobs:
+  # Every other job needs this one, so a skipped meta skips the run. Skipped: a
+  # pull request other than from this repository's own release/* branch, and a
+  # tag on a forge other than GitHub — the release is tagged there after its
+  # checks passed, and only GitHub publishes it.
   meta:
+    if: >-
+      (github.event_name != 'pull_request' ||
+        (startsWith(github.head_ref, 'release/') &&
+         github.event.pull_request.head.repo.full_name == github.repository)) &&
+      (!startsWith(github.ref, 'refs/tags/') || github.server_url == 'https://github.com')
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -84,6 +103,17 @@ jobs:
         env:
           PUBLISH: ${{ vars.PUBLISH }}
         run: .github/scripts/ci-meta.sh
+      # A release's pull request carries its version's CHANGELOG section, so
+      # the tag that follows is not refused for want of notes.
+      - name: A release pull request has its CHANGELOG section
+        if: github.event_name == 'pull_request'
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          version="${HEAD_REF#release/v}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
+            { echo "error: $HEAD_REF is not release/vX.Y.Z" >&2; exit 1; }
+          scripts/release-notes check "$version"
       - name: A release comes from main
         if: steps.meta.outputs.release == 'true'
         run: |
@@ -194,7 +224,7 @@ jobs:
         run: |
           .github/scripts/package-chart.sh "$REGISTRY" "${{ needs.meta.outputs.chart_version }}" \
             "${{ needs.meta.outputs.tag }}" dist-check
-          scripts/release-notes ce "${{ needs.meta.outputs.version }}" >/dev/null
+          .github/scripts/release-body.sh "${{ needs.meta.outputs.version }}" --desktop >/dev/null
 
   # Type-check, lint and vitest; the Wails bindings they import are generated
   # without cgo (make bindings), so no GTK here.
