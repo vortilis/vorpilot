@@ -40,6 +40,9 @@ on:
     branches: [main]
     paths-ignore: ["**.md"]
     tags: ["v*.*.*"]
+  # A manual run of main: the checks only (ci-meta.sh publishes nothing
+  # outside a vX.Y.Z tag).
+  workflow_dispatch:
 
 # A newer push to main replaces the check being run; a release always finishes.
 concurrency:
