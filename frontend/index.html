@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8"/>
+    <!-- Mac-specific WebKit optimization: disable zoom/gestures, reduce compositor overhead -->
+    <meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" name="viewport"/>
+    <!-- Mac-specific WebKit optimization: hint for native color scheme handling -->
+    <meta name="color-scheme" content="dark light"/>
+    <link rel="icon" type="image/png" href="/favicon.png"/>
+    <link rel="icon" type="image/x-icon" href="/favicon.ico"/>
+    <title>VorPilot</title>
+    <!--
+      Boot screen styles. Inline and self-contained on purpose: this has to paint
+      while the document is still parsing, before a single line of the bundle has
+      run. An external stylesheet, a web font or an image would put a network
+      round trip in front of the thing whose entire job is to appear first.
+
+      Always dark, in every theme: the native window is filled with
+      BackgroundColour from main.go (RGBA 30,30,30) before the webview draws
+      anything, so a light boot screen would flash against it. #1e1e1e below is
+      that same colour — keep the two in sync.
+    -->
+    <style>
+        .app-boot {
+            position: fixed;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 20px;
+            background: #1e1e1e;
+            color: #e4e4e7;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .app-boot__mark {
+            font-size: 20px;
+            font-weight: 600;
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+        }
+
+        .app-boot__spinner {
+            width: 28px;
+            height: 28px;
+            border: 2px solid #3f3f46;
+            border-top-color: #a1a1aa;
+            border-radius: 50%;
+            /* transform-only animation so it runs on the compositor and does not
+               compete with the main thread, which is busy evaluating the bundle. */
+            animation: app-boot-spin 0.9s linear infinite;
+        }
+
+        .app-boot__note {
+            margin: 0;
+            font-size: 13px;
+            color: #8b8b93;
+        }
+
+        @keyframes app-boot-spin {
+            to { transform: rotate(360deg); }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .app-boot__spinner {
+                animation: none;
+                opacity: 0.6;
+            }
+        }
+    </style>
+</head>
+<body>
+<!--
+  The boot screen lives INSIDE #app and is removed by Vue itself: app.mount()
+  sets container.textContent = "" before rendering. Nothing has to clear it, and
+  it cannot end up layered under the application.
+
+  ⚠️ That holds only while the root component has a render function or a
+  template of its own — App.vue is an SFC, so it does. Vue's mount() falls back
+  to `component.template = container.innerHTML` for a root component that has
+  neither, which would silently turn this markup into the application's
+  template. Keep the root an SFC.
+-->
+<div id="app">
+    <div class="app-boot" role="status" aria-live="polite">
+        <div class="app-boot__mark">VorPilot</div>
+        <div class="app-boot__spinner"></div>
+        <p class="app-boot__note">Starting up — no clusters have been contacted yet.</p>
+    </div>
+</div>
+<script src="./src/main.ts" type="module"></script>
+</body>
+</html>

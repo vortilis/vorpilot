@@ -1,0 +1,137 @@
+/**
+ * NavReports.test.ts — the Reports section of the sidebar.
+ *
+ * Port Forwards is offered everywhere except Server CE: Scout refuses
+ * port-forward there, so the entry is hidden rather than left to fail. The
+ * licence tiers that used to put lock badges here are gone. Also kept: the DOM
+ * invariant — no <button> nested in a <button>.
+ */
+
+import { describe, test, expect, beforeEach, vi } from 'vitest'
+import { mount } from '@vue/test-utils'
+import { setActivePinia, createPinia } from 'pinia'
+import { ref, computed } from 'vue'
+import NavReports from '@/components/layout/NavReports.vue'
+import { fakeIdentity, useExtension } from '@/test/extension'
+
+const identity = fakeIdentity({ known: true, isAdmin: true })
+useExtension({ identity: identity.source })
+
+// vue-router — NavReports calls useRouter()/useRoute().
+const mockPush = vi.fn()
+vi.mock('vue-router', () => ({
+  useRouter: () => ({ push: mockPush }),
+  useRoute: () => ({ name: '' }),
+}))
+
+// The one input that decides the Port Forwards entry.
+const portForwardAvailable = ref(true)
+vi.mock('@/composables/useAppEdition', () => ({
+  useAppEdition: () => ({ portForwardAvailable }),
+}))
+
+vi.mock('@/stores/portForwardStore', () => ({
+  usePortForwardStore: () => ({
+    activeSessionCount: 0,
+  }),
+}))
+
+vi.mock('@/stores/pinnedReportsStore', () => ({
+  usePinnedReportsStore: () => ({
+    isPinned: () => false,
+    toggle: vi.fn(),
+  }),
+}))
+
+vi.mock('@/stores/contextStore', async () => {
+  const { ref } = await vi.importActual<typeof import('vue')>('vue')
+  return {
+    useContextStore: () => ({ cluster: ref('prod') }),
+    buildReportPath: () => '/reports/x',
+  }
+})
+
+// Sidebar utils — same pattern as NavCompact.test.ts (avoid context-injection error).
+vi.mock('@/components/ui/sidebar/utils', () => ({
+  useSidebar: () => ({
+    isMobile: ref(false),
+    state: computed(() => 'expanded'),
+    open: ref(true),
+    setOpen: vi.fn(),
+    openMobile: ref(false),
+    setOpenMobile: vi.fn(),
+    toggleSidebar: vi.fn(),
+    width: ref(240),
+    setWidth: vi.fn(),
+    isResizing: ref(false),
+  }),
+  provideSidebarContext: vi.fn(),
+  SIDEBAR_COOKIE_NAME: 'sidebar_state',
+  SIDEBAR_COOKIE_MAX_AGE: 0,
+  SIDEBAR_WIDTH: '16rem',
+  SIDEBAR_WIDTH_MIN: 180,
+  SIDEBAR_WIDTH_MAX: 420,
+  SIDEBAR_WIDTH_MOBILE: '18rem',
+  SIDEBAR_WIDTH_ICON: '3rem',
+  SIDEBAR_KEYBOARD_SHORTCUT: 'b',
+  SIDEBAR_WIDTH_STORAGE_KEY: 'vorp:sidebar_width',
+}))
+
+const componentStubs = {
+  SidebarGroup: { template: '<div><slot /></div>' },
+  SidebarGroupLabel: { template: '<div><slot /></div>' },
+  SidebarMenu: { template: '<div><slot /></div>' },
+  SidebarMenuItem: { template: '<div><slot /></div>' },
+  SidebarMenuButton: {
+    template: '<button data-sidebar="menu-button" v-bind="$attrs"><slot /></button>',
+    props: ['tooltip', 'isActive'],
+  },
+  SidebarMenuBadge: { template: '<span><slot /></span>' },
+  SidebarMenuAction: {
+    template:
+      '<button data-sidebar="menu-action" v-bind="$attrs" @click="$emit(\'click\')"><slot /></button>',
+    props: ['showOnHover', 'class'],
+    emits: ['click'],
+  },
+}
+
+describe('NavReports', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    mockPush.mockClear()
+    portForwardAvailable.value = true
+    identity.facts.isAdmin = true
+  })
+
+  test('lists Permissions, Port Forwards and Cluster Health where port-forward is offered', () => {
+    const wrapper = mount(NavReports, { global: { stubs: componentStubs } })
+    const text = wrapper.text()
+    expect(text).toContain('Permissions')
+    expect(text).toContain('Port Forwards')
+    expect(text).toContain('Cluster Health')
+  })
+
+  test('hides Port Forwards on Server CE', () => {
+    portForwardAvailable.value = false
+    const wrapper = mount(NavReports, { global: { stubs: componentStubs } })
+    expect(wrapper.text()).toContain('Permissions')
+    expect(wrapper.text()).not.toContain('Port Forwards')
+  })
+
+  test('hides Cluster Health from a known non-admin, not while unknown', () => {
+    identity.facts.isAdmin = false
+    expect(mount(NavReports, { global: { stubs: componentStubs } }).text()).not.toContain('Cluster Health')
+    identity.facts.isAdmin = null
+    expect(mount(NavReports, { global: { stubs: componentStubs } }).text()).toContain('Cluster Health')
+  })
+
+  test('renders no lock badges (there are no licence tiers)', () => {
+    const wrapper = mount(NavReports, { global: { stubs: componentStubs } })
+    expect(wrapper.findAll('svg.lucide-lock').length).toBe(0)
+  })
+
+  test('produces NO nested <button> in the rendered DOM', () => {
+    const wrapper = mount(NavReports, { global: { stubs: componentStubs } })
+    expect(wrapper.element.querySelectorAll('button button').length).toBe(0)
+  })
+})

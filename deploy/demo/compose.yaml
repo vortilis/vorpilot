@@ -1,0 +1,160 @@
+# A demonstration of VorPilot Server CE on one machine: a small Kubernetes
+# cluster (k3s), an identity provider (Dex with the glauth directory), and
+# Server CE in front of them as its chart runs it — Envoy, oauth2-proxy, Scout
+# and the web UI. Open https://localhost:8443, accept the demo's own
+# certificate, and sign in as admin@example.com or viewer@example.com, password
+# "vorpilot".
+#
+#   docker compose -f deploy/demo/compose.yaml up -d
+#   docker compose -f deploy/demo/compose.yaml down -v
+#
+# For your own machine only: fixed demo passwords and secrets, a self-signed
+# certificate, a privileged k3s container. VORPILOT_VERSION picks the release
+# (default: the newest); SCOUT_IMAGE and FRONTEND_IMAGE run images of your own
+# build.
+name: vorpilot-demo
+
+services:
+  # The cluster the demo shows. It writes its kubeconfig into the k3s-config
+  # volume and applies demo-workloads.yaml at start.
+  k3s:
+    image: rancher/k3s:v1.34.11-k3s1
+    # The node's labels look like a cloud provider's: a node pool and a zone.
+    command:
+      - server
+      - --disable=traefik
+      - --tls-san=k3s
+      - --node-label=cloud.example.com/node-pool=general-purpose
+      - --node-label=topology.kubernetes.io/zone=eu-west-1a
+    privileged: true
+    tmpfs: [/run, /var/run]
+    environment:
+      K3S_KUBECONFIG_OUTPUT: /output/kubeconfig.yaml
+      K3S_KUBECONFIG_MODE: "644"
+    volumes:
+      - k3s-data:/var/lib/rancher/k3s
+      - k3s-config:/output
+      - ./demo-workloads.yaml:/var/lib/rancher/k3s/server/manifests/demo-workloads.yaml:ro
+
+  # The kubeconfig as Scout reaches the cluster: the server by its name on the
+  # demo's network, the context named "demo".
+  kubeconfig:
+    image: rancher/k3s:v1.34.11-k3s1
+    entrypoint: [sh, -c]
+    command:
+      - |
+        for i in $$(seq 120); do [ -s /output/kubeconfig.yaml ] && break; sleep 1; done
+        [ -s /output/kubeconfig.yaml ] || { echo "k3s wrote no kubeconfig"; exit 1; }
+        sed -e 's#https://127.0.0.1:6443#https://k3s:6443#' -e 's/: default$$/: demo/' \
+          /output/kubeconfig.yaml > /kube/config
+        chmod 0644 /kube/config
+    volumes:
+      - k3s-config:/output:ro
+      - scout-kubeconfig:/kube
+    depends_on: [k3s]
+
+  # The demo's certificate for localhost, made once and kept in the tls volume.
+  tls:
+    image: alpine:3.24.4
+    entrypoint: [sh, -c]
+    command:
+      - |
+        [ -s /tls/cert.pem ] && [ -s /tls/key.pem ] && exit 0
+        apk add --no-cache openssl >/dev/null
+        openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 825 \
+          -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" \
+          -keyout /tls/key.pem -out /tls/cert.pem
+        chmod 0644 /tls/cert.pem /tls/key.pem
+    volumes:
+      - tls:/tls
+
+  glauth:
+    image: glauth/glauth:v2.3.2
+    command: [/app/glauth, -c, /etc/glauth/glauth.cfg]
+    volumes:
+      - ./glauth.cfg:/etc/glauth/glauth.cfg:ro
+
+  dex:
+    image: ghcr.io/dexidp/dex:v2.41.1
+    command: [dex, serve, /etc/dex/config.yaml]
+    ports: ["127.0.0.1:5556:5556"]
+    volumes:
+      - ./dex.yaml:/etc/dex/config.yaml:ro
+    depends_on: [glauth]
+
+  oauth2-proxy:
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6
+    command:
+      - --http-address=0.0.0.0:4180
+      - --provider=oidc
+      - --client-id=vorpilot-demo
+      - --client-secret=vorpilot-demo-client-secret
+      - --cookie-secret=vorpilot-demo-cookie-secret-0032
+      - --oidc-issuer-url=http://localhost:5556/dex
+      # The browser signs in at localhost; oauth2-proxy reaches Dex by name.
+      - --skip-oidc-discovery=true
+      - --login-url=http://localhost:5556/dex/auth
+      - --redeem-url=http://dex:5556/dex/token
+      - --oidc-jwks-url=http://dex:5556/dex/keys
+      - --oidc-email-claim=email
+      - --oidc-groups-claim=groups
+      # offline_access: a refresh token, so the session outlives the ID token.
+      - --scope=openid email profile groups offline_access
+      - --redirect-url=https://localhost:8443/oauth2/callback
+      - --allowed-group=admins
+      - --allowed-group=viewers
+      - --email-domain=*
+      - --cookie-secure=true
+      - --cookie-samesite=lax
+      - --cookie-refresh=5m
+      - --cookie-csrf-per-request=true
+      - --cookie-csrf-expire=4h
+      - --upstream=static://200
+      - --reverse-proxy=true
+      - --silence-ping-logging=true
+      - --request-logging=false
+      - --skip-provider-button=true
+      - --approval-prompt=auto
+      - --api-route=/scout\.v1\.
+    depends_on: [dex]
+
+  scout:
+    image: ${SCOUT_IMAGE:-ghcr.io/vortilis/vorpilot-scout-ce:${VORPILOT_VERSION:-latest}}
+    environment:
+      HOME: /tmp
+      KUBECONFIG: /kube/config
+      SCOUT_PORT: "50051"
+      # The chart repository of the demo's Helm release, so its page shows the
+      # newer chart versions it could upgrade to.
+      SCOUT_HELM_SOURCES: '[{"name":"podinfo","kind":"http","url":"https://stefanprodan.github.io/podinfo"}]'
+    volumes:
+      - scout-kubeconfig:/kube:ro
+    depends_on:
+      kubeconfig:
+        condition: service_completed_successfully
+
+  frontend:
+    image: ${FRONTEND_IMAGE:-ghcr.io/vortilis/vorpilot-frontend-ce:${VORPILOT_VERSION:-latest}}
+
+  envoy:
+    image: envoyproxy/envoy:distroless-v1.39.6
+    command: [-c, /etc/envoy/envoy.yaml]
+    ports: ["127.0.0.1:8443:8443"]
+    volumes:
+      - ./envoy.yaml:/etc/envoy/envoy.yaml:ro
+      - tls:/tls:ro
+    depends_on:
+      tls:
+        condition: service_completed_successfully
+      oauth2-proxy:
+        condition: service_started
+      scout:
+        condition: service_started
+      frontend:
+        condition: service_started
+
+volumes:
+  tls:
+  k3s-data:
+  k3s-config:
+  scout-kubeconfig:

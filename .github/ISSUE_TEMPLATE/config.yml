@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security problem
+    url: https://github.com/vortilis/vorpilot/security/advisories/new
+    about: Report a vulnerability privately, never in a public issue.
+  - name: Server CE installation
+    url: https://github.com/vortilis/vorpilot/blob/main/deploy/docs/server-ce.md
+    about: Prerequisites, values and adding clusters for Server CE.
+  - name: Building and the Server CE demo
+    url: https://github.com/vortilis/vorpilot/blob/main/QUICKSTART.md
+    about: Building the Desktop app and running the Server CE demo.

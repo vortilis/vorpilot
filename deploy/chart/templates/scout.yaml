@@ -1,0 +1,295 @@
+{{- /*
+Scout: the Kubernetes access server the UI talks to. One replica, its settings
+in a ConfigMap, its clusters from two kubeconfigs it reads as one (KUBECONFIG
+lists both, first wins on a name): a generated one for its own cluster through
+its ServiceAccount (token file and CA that Kubernetes mounts into the pod, so
+nothing is copied out of the cluster), and the clusters of a Secret of yours,
+kept gzip-compressed and unpacked into memory when the pod starts.
+*/ -}}
+{{- include "vpce.validate" . }}
+{{- $access := .Values.scout.clusterAccess }}
+{{- /* Unset counts as on: values from an older chart (helm --reuse-values) lack it. */}}
+{{- $inCluster := ne $access.inCluster.enabled false }}
+{{- $kubeconfigs := list }}
+{{- if $inCluster }}{{ $kubeconfigs = append $kubeconfigs "/etc/scout/in-cluster/kubeconfig" }}{{ end }}
+{{- if $access.kubeconfigSecret }}{{ $kubeconfigs = append $kubeconfigs "/etc/scout/clusters/kubeconfig" }}{{ end }}
+{{- $env := merge (deepCopy .Values.scout.env) (dict
+      "SCOUT_PORT" "50051"
+      "HOME" "/tmp"
+      "KUBECONFIG" (join ":" $kubeconfigs)
+      "SCOUT_LOG_LEVEL" .Values.scout.logLevel
+      "SCOUT_LOG_FORMAT" (.Values.scout.logFormat | default "json")
+      "SCOUT_LOG_OUTPUT" "stdout"
+      "SCOUT_LOG_COLORED" "false"
+      "SCOUT_DEBUG_ENABLED" "false") }}
+{{- if and .Values.scout.helmSources (not (hasKey $env "SCOUT_HELM_SOURCES")) }}
+{{- $_ := set $env "SCOUT_HELM_SOURCES" (toJson .Values.scout.helmSources) }}
+{{- end }}
+{{- /* Unset counts as off: values from an older chart (helm --reuse-values) lack it. */}}
+{{- if and (dig "artifactHub" "enabled" false .Values.scout) (not (hasKey $env "SCOUT_HELM_ARTIFACT_HUB")) }}
+{{- $_ := set $env "SCOUT_HELM_ARTIFACT_HUB" "true" }}
+{{- end }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: scout
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vpce.labels" (list "scout" .) | nindent 4 }}
+{{- /* The Secrets chart sources name for their credentials: Scout reads exactly
+     those, by name, in its own namespace — nothing else of its namespace. */}}
+{{- $credentials := list }}
+{{- range .Values.scout.helmSources }}{{ if .credentialsSecret }}{{ $credentials = append $credentials .credentialsSecret }}{{ end }}{{ end }}
+{{- if $credentials }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: scout-helm-credentials
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vpce.labels" (list "scout" .) | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get"]
+    resourceNames: {{ $credentials | uniq | toJson }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: scout-helm-credentials
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vpce.labels" (list "scout" .) | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: scout-helm-credentials
+subjects:
+  - kind: ServiceAccount
+    name: scout
+    namespace: {{ .Release.Namespace }}
+{{- end }}
+{{- if $inCluster }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ printf "vpce-scout-%s" .Release.Namespace }}
+  labels:
+    {{- include "vpce.labels" (list "scout" .) | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ required "scout.clusterAccess.inCluster.clusterRole is required" $access.inCluster.clusterRole }}
+subjects:
+  - kind: ServiceAccount
+    name: scout
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: scout-kubeconfig
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vpce.labels" (list "scout" .) | nindent 4 }}
+data:
+  kubeconfig: |
+    apiVersion: v1
+    kind: Config
+    clusters:
+      - name: {{ $access.inCluster.name }}
+        cluster:
+          server: https://kubernetes.default.svc
+          certificate-authority: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+    users:
+      - name: {{ $access.inCluster.name }}
+        user:
+          tokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token
+    contexts:
+      - name: {{ $access.inCluster.name }}
+        context:
+          cluster: {{ $access.inCluster.name }}
+          user: {{ $access.inCluster.name }}
+    current-context: {{ $access.inCluster.name }}
+{{- end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: scout-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vpce.labels" (list "scout" .) | nindent 4 }}
+data:
+  {{- range $key, $value := $env }}
+  {{ $key }}: {{ $value | toString | quote }}
+  {{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scout
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vpce.labels" (list "scout" .) | nindent 4 }}
+spec:
+  replicas: 1
+  # One Scout at a time: it holds the clusters' watches in memory.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "vpce.selector" (list "scout" .) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "vpce.labels" (list "scout" .) | nindent 8 }}
+      annotations:
+        # Scout reads its settings at start: a change of them here restarts it.
+        # It re-reads a kubeconfig that changes under it, but the clusters
+        # Secret reaches it as a copy the init container unpacks at start, so
+        # the Secret changed in place does not — deploy/add-clusters.sh
+        # restarts the Deployment after changing it.
+        checksum/config: {{ list $env $access | toJson | sha256sum }}
+    spec:
+      serviceAccountName: scout
+      terminationGracePeriodSeconds: 30
+      {{- with include "vpce.podScheduling" (list .Values.scout $) | trim }}
+      {{- . | nindent 6 }}
+      {{- end }}
+      # Not root: Scout holds the credentials of its clusters. The group owns
+      # the mounted kubeconfigs and token.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      {{- if $access.kubeconfigSecret }}
+      # The Secret holds the kubeconfig gzip-compressed (it stays far below a
+      # Secret's 1 MiB with many clusters); unpacked into memory, never onto
+      # the node's disk. Scout's own image has the shell and gunzip.
+      initContainers:
+        - name: kubeconfig
+          image: {{ include "vpce.image" (list .Values.scout.image .) }}
+          imagePullPolicy: {{ .Values.scout.image.pullPolicy }}
+          securityContext:
+            {{- include "vpce.containerSecurity" . | nindent 12 }}
+          command:
+            - sh
+            - -c
+            # Idempotent: a recreated sandbox reruns it over the read-only file
+            # the memory volume kept.
+            - rm -f /etc/scout/clusters/kubeconfig && gunzip -c /compressed/kubeconfig.gz > /etc/scout/clusters/kubeconfig && chmod 0440 /etc/scout/clusters/kubeconfig
+          volumeMounts:
+            - name: clusters-compressed
+              mountPath: /compressed
+              readOnly: true
+            - name: clusters
+              mountPath: /etc/scout/clusters
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+      {{- end }}
+      containers:
+        - name: scout
+          image: {{ include "vpce.image" (list .Values.scout.image .) }}
+          imagePullPolicy: {{ .Values.scout.image.pullPolicy }}
+          # A crash's last lines (a panic's trace) show in the pod's
+          # lastState.terminated.message.
+          terminationMessagePolicy: FallbackToLogsOnError
+          securityContext:
+            {{- include "vpce.containerSecurity" . | nindent 12 }}
+          ports:
+            - containerPort: 50051
+              name: grpc
+          {{- with include "vpce.extraEnv" .Values.scout | trim }}
+          env:
+            {{- . | nindent 12 }}
+          {{- end }}
+          envFrom:
+            - configMapRef:
+                name: scout-config
+          volumeMounts:
+            {{- if $inCluster }}
+            - name: in-cluster
+              mountPath: /etc/scout/in-cluster
+              readOnly: true
+            {{- end }}
+            {{- if $access.kubeconfigSecret }}
+            - name: clusters
+              mountPath: /etc/scout/clusters
+              readOnly: true
+            {{- end }}
+            # HOME and temporary files: the root filesystem is read-only.
+            - name: tmp
+              mountPath: /tmp
+          readinessProbe:
+            tcpSocket:
+              port: 50051
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.scout.resources | nindent 12 }}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        {{- if $inCluster }}
+        - name: in-cluster
+          configMap:
+            name: scout-kubeconfig
+        {{- end }}
+        {{- if $access.kubeconfigSecret }}
+        - name: clusters-compressed
+          secret:
+            secretName: {{ $access.kubeconfigSecret }}
+            defaultMode: 0440
+            items:
+              - key: kubeconfig.gz
+                path: kubeconfig.gz
+        - name: clusters
+          emptyDir:
+            medium: Memory
+            sizeLimit: 8Mi
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: scout
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vpce.labels" (list "scout" .) | nindent 4 }}
+spec:
+  selector:
+    {{- include "vpce.selector" (list "scout" .) | nindent 4 }}
+  ports:
+    - name: grpc
+      port: 50051
+      targetPort: grpc
+      appProtocol: kubernetes.io/h2c
+{{- if .Values.networkPolicy.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: scout
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vpce.labels" (list "scout" .) | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "vpce.selector" (list "scout" .) | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "vpce.selector" (list "envoy" .) | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: 50051
+{{- end }}

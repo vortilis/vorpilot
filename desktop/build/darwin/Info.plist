@@ -1,0 +1,91 @@
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+    <dict>
+        <key>CFBundlePackageType</key>
+        <string>APPL</string>
+        <key>CFBundleName</key>
+        <string>{{.Info.ProductName}}</string>
+        <key>CFBundleExecutable</key>
+        <string>{{.OutputFilename}}</string>
+        <key>CFBundleIdentifier</key>
+        <string>com.vortilis.vorpilot</string>
+        <key>CFBundleVersion</key>
+        <string>{{.Info.ProductVersion}}</string>
+        <key>CFBundleGetInfoString</key>
+        <string>{{.Info.Comments}}</string>
+        <key>CFBundleShortVersionString</key>
+        <string>{{.Info.ProductVersion}}</string>
+        <key>CFBundleIconFile</key>
+        <string>iconfile</string>
+        <!-- Go 1.25 requires macOS 12 Monterey or later; earlier support was
+             discontinued upstream. This key is what Launch Services actually
+             enforces, so leaving it at 11.0 let the app start on Big Sur where
+             the runtime is no longer supported — failing later and less
+             legibly than not launching at all. Keep in sync with the version
+             advertised on the download page. -->
+        <key>LSMinimumSystemVersion</key>
+        <string>12.0</string>
+        <key>NSHighResolutionCapable</key>
+        <string>true</string>
+        <!-- macOS 15 asks before an app reaches a host on the local network
+             (192.168.x, 10.x — clusters on a LAN, VPN or a local VM); without
+             this text it may refuse silently (connections fail with "no route
+             to host") instead of asking. The grant is keyed on the executable's
+             Mach-O UUID, fixed per architecture in desktop/build/ldflags.sh, so
+             it survives rebuilds and updates. -->
+        <key>NSLocalNetworkUsageDescription</key>
+        <string>VorPilot connects to the Kubernetes clusters in your kubeconfig, including clusters on your local network.</string>
+        <key>NSHumanReadableCopyright</key>
+        <string>{{.Info.Copyright}}</string>
+        {{if .Info.FileAssociations}}
+        <key>CFBundleDocumentTypes</key>
+        <array>
+          {{range .Info.FileAssociations}}
+          <dict>
+            <key>CFBundleTypeExtensions</key>
+            <array>
+              <string>{{.Ext}}</string>
+            </array>
+            <key>CFBundleTypeName</key>
+            <string>{{.Name}}</string>
+            <key>CFBundleTypeRole</key>
+            <string>{{.Role}}</string>
+            <key>CFBundleTypeIconFile</key>
+            <string>{{.IconName}}</string>
+          </dict>
+          {{end}}
+        </array>
+        {{end}}
+        {{if .Info.Protocols}}
+        <key>CFBundleURLTypes</key>
+        <array>
+          {{range .Info.Protocols}}
+            <dict>
+                <key>CFBundleURLName</key>
+                <string>com.wails.{{.Scheme}}</string>
+                <key>CFBundleURLSchemes</key>
+                <array>
+                    <string>{{.Scheme}}</string>
+                </array>
+                <key>CFBundleTypeRole</key>
+                <string>{{.Role}}</string>
+            </dict>
+          {{end}}
+        </array>
+        {{end}}
+        <!--
+          LSEnvironment PATH — safety-net baseline so that even if the
+          login-shell bootstrap (backend/pathbootstrap.go) fails (broken
+          .zshrc, missing $SHELL, 2s timeout tripped), common tool paths
+          are still available. The bootstrap runs AFTER this PATH is
+          seeded, merges into it, and typically supersedes with a richer
+          user-specific list. Keep this list tight — one entry per
+          install location actually used by supported tooling.
+        -->
+        <key>LSEnvironment</key>
+        <dict>
+            <key>PATH</key>
+            <string>/opt/homebrew/bin:/usr/local/bin:/opt/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+        </dict>
+    </dict>
+</plist>

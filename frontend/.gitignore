@@ -1,0 +1,12 @@
+dist-web/
+coverage/
+# TypeScript incremental build state
+*.tsbuildinfo
+
+# Generated proto files (regenerate with: npm run proto:generate)
+src/gen/
+
+# Wails runtime stubs and Go bindings, regenerated on every `wails build`
+# (`make desktop`): a fresh clone gets them with its first Desktop build.
+wailsjs/runtime/
+wailsjs/go/

@@ -1,0 +1,199 @@
+syntax = "proto3";
+
+package scout.v1;
+
+option go_package = "vortilis.com/vorpilot/gen/go/scout/v1;scoutv1";
+
+// ============================================================================
+// AuthService - User Permissions API (RBAC)
+// ============================================================================
+// Provides authorization-related queries for current user.
+// Uses Kubernetes SelfSubjectRulesReview API to get effective permissions.
+
+service AuthService {
+  // GetAllPermissions returns full permissions report:
+  // - cluster-scope permissions
+  // - per-namespace permissions (parallel queries)
+  // - aggregated view (union of all)
+  rpc GetAllPermissions(GetAllPermissionsRequest) returns (GetAllPermissionsResponse);
+
+  // GetPermissionsSummary returns simplified permissions:
+  // - cluster-scope permissions only
+  // - aggregated from cluster-scope (no per-namespace queries)
+  // Faster than GetAllPermissions, suitable for quick checks
+  rpc GetPermissionsSummary(GetPermissionsSummaryRequest) returns (GetPermissionsSummaryResponse);
+
+  // SetNamespaceScope replaces the client's namespace hints for a cluster —
+  // namespaces the caller says it works in, beyond the kubeconfig context's —
+  // and returns the re-evaluated scope. Desktop only: other deployments answer
+  // FAILED_PRECONDITION. Invalid names → INVALID_ARGUMENT; more hints than the
+  // limit → RESOURCE_EXHAUSTED.
+  rpc SetNamespaceScope(SetNamespaceScopeRequest) returns (NamespaceScope);
+
+  // GetNamespaceScope returns the namespaces the caller can work with in a
+  // cluster and its access to each; refresh re-evaluates at once (clears
+  // observed refusals). Desktop only, as above.
+  rpc GetNamespaceScope(GetNamespaceScopeRequest) returns (NamespaceScope);
+
+  // CheckCreateAccess asks whether the caller may create one resource type in
+  // one namespace (empty: cluster-wide / cluster-scoped) — a single
+  // SelfSubjectAccessReview with the caller's identity. Unlike
+  // GetAllPermissions it needs no licence feature and runs on any replica.
+  // An authorizer that could not decide → UNAVAILABLE (the client then lets the
+  // server-side dry-run decide); a cluster hidden from the caller →
+  // INVALID_ARGUMENT, like the other AuthService methods.
+  rpc CheckCreateAccess(CheckCreateAccessRequest) returns (CheckCreateAccessResponse);
+}
+
+// ============================================================================
+// CheckCreateAccess
+// ============================================================================
+
+message CheckCreateAccessRequest {
+  string cluster_id = 1;
+  string group = 2;     // API group, "" for core
+  string resource = 3;  // plural resource name, e.g. "deployments"
+  string namespace = 4; // "" for cluster-scoped resources or a cluster-wide check
+}
+
+message CheckCreateAccessResponse {
+  bool allowed = 1;
+  // The authorizer's reason, when it gave one (shown as a hint, may be empty).
+  string reason = 2;
+}
+
+// ============================================================================
+// GetAllPermissions
+// ============================================================================
+
+message GetAllPermissionsRequest {
+  string cluster_id = 1;
+}
+
+message GetAllPermissionsResponse {
+  // Cluster-scoped permissions (namespace="")
+  PermissionSet cluster_scope = 1;
+
+  // Per-namespace permissions
+  map<string, PermissionSet> namespaces = 2;
+
+  // Aggregated view (union across cluster + all namespaces)
+  PermissionSet aggregated = 3;
+
+  // Metadata
+  int32 namespace_count = 4;        // Total namespaces processed
+  int32 failed_namespaces = 5;      // Namespaces where query failed
+}
+
+// ============================================================================
+// GetPermissionsSummary
+// ============================================================================
+
+message GetPermissionsSummaryRequest {
+  string cluster_id = 1;
+}
+
+message GetPermissionsSummaryResponse {
+  // Cluster-scoped permissions (namespace="")
+  PermissionSet cluster_scope = 1;
+
+  // For Summary: aggregated == cluster_scope (kept for API consistency with GetAllPermissions)
+  // Client code can use same logic to process both responses
+  PermissionSet aggregated = 2;
+}
+
+// ============================================================================
+// Namespace scope (Desktop and Server direct clusters)
+// ============================================================================
+
+message SetNamespaceScopeRequest {
+  string cluster_id = 1;
+  // DNS-1123 labels; duplicates are dropped. Replaces the previous hints.
+  // Desktop only: Server answers FAILED_PRECONDITION (it finds the
+  // namespaces itself, from RoleBindings).
+  repeated string namespaces = 2;
+}
+
+message GetNamespaceScopeRequest {
+  string cluster_id = 1;
+  // Re-evaluate now instead of serving the cached evaluation (TTL 5 min). On
+  // Server at most once per 30 s per groups set, and per caller for what its
+  // own bindings add; more often the current evaluation is served.
+  bool refresh = 2;
+}
+
+message NamespaceScope {
+  // true when the caller may not list namespaces across the cluster: the
+  // namespaces below are not the cluster's list (Desktop: the kubeconfig
+  // context's plus the hints; Server: those bound to the caller's groups or
+  // to the caller itself).
+  bool limited = 1;
+  // The kubeconfig context's namespace ("default" when the context sets none).
+  // Empty on Server.
+  string context_namespace = 2;
+  // The evaluated candidates — at most SCOUT_ACCESS_SCOPE_MAX_CANDIDATES
+  // (500). Desktop: the context namespace, the hints, then (when the caller
+  // may list namespaces) the cluster's by name. Server: first the namespaces
+  // where a RoleBinding names the caller itself (at most 500 more), then
+  // those where one names one of the caller's groups, and those binding every
+  // authenticated user where the caller can read something.
+  repeated NamespaceAccess namespaces = 3;
+  // More candidates than that limit; the rest were not evaluated.
+  bool truncated = 4;
+  // A namespace missing from namespaces gives the caller nothing to read
+  // (Server: its cluster-wide rules — its groups' and its own — read no
+  // workload kind). The client may mark every unlisted namespace of a full
+  // list "no access".
+  bool unlisted_no_access = 5;
+  // Why the scope could not be built — a configuration of the cluster Scout
+  // cannot work around (it may not impersonate its access-review user, or not
+  // read RoleBindings); namespaces then holds at most the caller's own.
+  string problem = 6;
+}
+
+message NamespaceAccess {
+  string name = 1;
+  NamespaceAccessState state = 2;
+  // The kubeconfig context's namespace.
+  bool from_context = 3;
+  // Added by the client through SetNamespaceScope.
+  bool hinted = 4;
+}
+
+enum NamespaceAccessState {
+  NAMESPACE_ACCESS_STATE_UNSPECIFIED = 0;
+  // The caller may list and watch at least one resource there.
+  NAMESPACE_ACCESS_STATE_ACCESSIBLE = 1;
+  // Nothing readable — or the namespace does not exist, when the caller may
+  // not read namespaces (the API server answers both with 403).
+  NAMESPACE_ACCESS_STATE_NO_ACCESS = 2;
+  // The namespace does not exist (only known with get on namespaces).
+  NAMESPACE_ACCESS_STATE_NOT_FOUND = 3;
+  // The review did not answer for this namespace (timeout, error).
+  NAMESPACE_ACCESS_STATE_UNKNOWN = 4;
+}
+
+// ============================================================================
+// Shared Types
+// ============================================================================
+
+message PermissionSet {
+  repeated ResourceRule resource_rules = 1;
+
+  // true if K8s couldn't compute all rules (e.g., too complex RBAC)
+  bool incomplete = 2;
+}
+
+message ResourceRule {
+  // Allowed verbs: "get", "list", "watch", "create", "update", "patch", "delete", "*"
+  repeated string verbs = 1;
+
+  // API groups: "", "apps", "networking.k8s.io", "*"
+  repeated string api_groups = 2;
+
+  // Resources: "pods", "deployments", "secrets", "*"
+  repeated string resources = 3;
+
+  // Optional: specific resource names (empty = all)
+  repeated string resource_names = 4;
+}

@@ -1,0 +1,63 @@
+syntax = "proto3";
+
+package scout.v1;
+
+import "google/protobuf/struct.proto";
+import "scout/v1/common.proto";
+
+option go_package = "vortilis.com/vorpilot/gen/go/scout/v1;scoutv1";
+
+// ===================================================================
+// Service 2: ApiService - direct, one-off API requests
+// ===================================================================
+// Handles direct requests to the Kubernetes API, bypassing the caches.
+// Used to get 100% current data.
+service ApiService {
+  // Get one resource.
+  rpc GetResource(GetResourceRequest) returns (GetResourceResponse);
+
+  // Get a list of resources with pagination support.
+  rpc ListResources(ListResourcesRequest) returns (ListResourcesResponse);
+
+  // Schema of one kind from the cluster's OpenAPI v3 document — for the create
+  // form. $ref links are not expanded: the response is the kind's schema and a
+  // dictionary of the components reachable from it. The document is read on
+  // every call (no cache), with the SCOUT_RESOURCE_SCHEMA_* limits. Not gated
+  // by a license, any replica answers.
+  rpc GetResourceSchema(GetResourceSchemaRequest) returns (GetResourceSchemaResponse);
+}
+
+message GetResourceSchemaRequest {
+  string cluster_id = 1;
+  string group = 2;   // empty for core (api/v1)
+  string version = 3;
+  string kind = 4;
+}
+
+message GetResourceSchemaResponse {
+  // Schema of the kind (JSON): a single-element allOf is merged into the node,
+  // description is no longer than 200 characters, the root status is removed.
+  string schema_json = 1;
+  // Dictionary "component name → schema" (JSON) for the links
+  // "#/components/schemas/<name>" from schema_json and from the dictionary itself.
+  string definitions_json = 2;
+}
+
+message GetResourceRequest {
+  ResourceIdentifier resource = 1;
+}
+
+message GetResourceResponse {
+  google.protobuf.Struct object = 1;
+}
+
+message ListResourcesRequest {
+  ResourceSelector selector = 1;
+  int64 limit = 2;
+  string continue_token = 3;
+}
+
+message ListResourcesResponse {
+  repeated google.protobuf.Struct objects = 1;
+  string continue_token = 2;
+}

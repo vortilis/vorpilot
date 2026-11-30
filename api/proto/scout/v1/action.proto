@@ -1,0 +1,1045 @@
+syntax = "proto3";
+
+package scout.v1;
+
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+import "scout/v1/common.proto";
+
+option go_package = "vortilis.com/vorpilot/gen/go/scout/v1;scoutv1";
+
+// ===================================================================
+// ActionService - imperative and declarative operations
+// ===================================================================
+// Basic CRUD operations for managing Kubernetes resources:
+// - GET_MANIFEST: Get the YAML/JSON manifest of a resource
+// - APPLY: Apply a manifest via Server-Side Apply
+// - DELETE: Bulk delete of resources with progress
+// - LABEL: Bulk add/remove of labels with progress
+//
+// All bulk operations return streaming updates to monitor progress.
+// The service is extended with specialized operations
+// for Workloads, Nodes, CronJobs.
+service ActionService {
+  // Get the YAML/JSON manifest of an existing resource.
+  // Supports an export mode that strips runtime metadata.
+  rpc GetManifest(GetManifestRequest) returns (GetManifestResponse);
+
+  // Apply a YAML/JSON manifest using Server-Side Apply.
+  // Supports dry-run mode and force apply.
+  rpc ApplyManifest(ApplyManifestRequest) returns (ApplyManifestResponse);
+
+  // Apply a partial patch (merge or json) to one resource.
+  // Unary RPC (gRPC-Web compatible). Does not use StrategicMergePatch.
+  rpc PatchResource(PatchResourceRequest) returns (PatchResourceResponse);
+
+  // Run a bulk operation (DELETE or LABEL) with streaming progress.
+  // The client gets real-time updates for each resource.
+  rpc ExecuteBulkAction(BulkActionRequest) returns (stream BulkActionUpdate);
+
+  // Run an operation on workloads (SCALE, RESTART, SET_IMAGE, SET_ENV, SUSPEND, RESUME).
+  // Supports bulk operations with selectors and real-time progress.
+  // Operations for managing Deployment, StatefulSet, DaemonSet, ReplicaSet.
+  rpc ExecuteWorkloadAction(WorkloadActionRequest) returns (stream WorkloadActionUpdate);
+
+  // Run an operation on nodes (CORDON, UNCORDON, DRAIN).
+  // Supports bulk operations with selectors and real-time progress.
+  // Operations for managing node schedulability.
+  rpc ExecuteNodeAction(NodeActionRequest) returns (stream NodeActionUpdate);
+
+  // Run an operation on CronJobs (SUSPEND, RESUME, TRIGGER).
+  // Supports bulk operations with selectors and real-time progress.
+  // Operations for managing CronJobs.
+  rpc ExecuteCronJobAction(CronJobActionRequest) returns (stream CronJobActionUpdate);
+
+  // Download a file from a pod to the client (Pod → Client).
+  // Uses tar via exec to read files.
+  // File copy operations.
+  rpc DownloadFile(DownloadFileRequest) returns (stream FileChunk);
+
+  // Upload a file chunk by chunk from the client to a pod (Client → Pod).
+  // Uses unary calls instead of client streaming for gRPC-Web compatibility.
+  //
+  // Workflow:
+  //   1. First chunk with metadata → the server creates a session
+  //   2. Later chunks with session_id → the server accumulates them in a temp file
+  //   3. Last chunk (is_last=true) → the server finalizes and copies into the pod
+  //
+  // File copy operations (gRPC-Web compatible).
+  rpc UploadFileChunk(UploadChunkRequest) returns (UploadChunkResponse);
+
+  // Run an operation on Jobs (RETRIGGER).
+  // Supports bulk operations with selectors and real-time progress.
+  // Operations for managing standalone Jobs.
+  rpc ExecuteJobAction(JobActionRequest) returns (stream JobActionUpdate);
+}
+
+// ===================================================================
+// GET_MANIFEST
+// ===================================================================
+
+// Request for the manifest of a resource
+message GetManifestRequest {
+  // Resource identification (cluster_id, namespace, resource_type, name)
+  ResourceIdentifier resource = 1;
+
+  // Manifest format (YAML or JSON)
+  enum Format {
+    YAML = 0;  // Default: YAML format
+    JSON = 1;  // JSON format
+  }
+  Format format = 2;
+
+  // Strip runtime metadata (managedFields, resourceVersion, uid, etc.)
+  // Used to re-apply the manifest in another cluster
+  bool export = 3;
+}
+
+// Response with the manifest of a resource
+message GetManifestResponse {
+  // Manifest in the requested format (YAML or JSON string)
+  string manifest = 1;
+
+  // ResourceVersion for optimistic locking
+  // Used to check for conflicts on apply
+  string resource_version = 2;
+}
+
+// ===================================================================
+// APPLY_MANIFEST
+// ===================================================================
+
+// Request to apply a manifest
+message ApplyManifestRequest {
+  // ID of the cluster the manifest is applied to
+  string cluster_id = 1;
+
+  // Manifest in YAML or JSON format
+  // May contain one or several resources (YAML multi-doc)
+  string manifest = 2;
+
+  // Run a server-side dry-run (do not actually create the resource)
+  // Useful to validate the manifest before applying
+  bool dry_run = 3;
+
+  // Force apply - overwrite conflicting fields
+  // Warning: may overwrite changes made by other controllers
+  bool force = 4;
+
+  // Field manager name for Server-Side Apply
+  // Default: "kubectl-client-side-apply" if not set
+  string field_manager = 5;
+
+  // Mutation mode: SERVER_SIDE_APPLY (default, the current behaviour), UPDATE (full PUT)
+  // or CREATE (create only).
+  // mode=0 SERVER_SIDE_APPLY keeps the existing SSA behaviour for all old clients.
+  // UPDATE replaces the whole object; the status subresource is not touched (Update targets the main resource).
+  // CREATE never touches an existing object: a taken name is a FAILED document
+  // with reason "AlreadyExists"; force has no effect in this mode.
+  // An unknown value is rejected as a whole (InvalidArgument), not applied as SSA.
+  ApplyMode mode = 6;
+}
+
+// Manifest apply mode.
+enum ApplyMode {
+  SERVER_SIDE_APPLY = 0; // Default: the current SSA path (Patch ApplyPatchType) — unchanged
+  UPDATE = 1;            // Full PUT (resourceInterface.Update) — replaces the whole object
+  CREATE = 2;            // resourceInterface.Create — new objects only
+}
+
+// Reason one field failed validation (metav1.StatusCause of an Invalid / BadRequest error).
+message FieldCause {
+  // Field path in Kubernetes format, e.g. "spec.template.spec.containers[0].image".
+  // Empty if the server did not name a field.
+  string field = 1;
+  // Reason text from the apiserver.
+  string message = 2;
+  // metav1.CauseType: "FieldValueRequired", "FieldValueInvalid", …
+  string type = 3;
+}
+
+// Detail of a field conflict on a force=false SSA conflict.
+message FieldConflict {
+  // Path of the conflicting field (from StatusCause.Field), e.g. ".spec.replicas". STRICT.
+  string field_path = 1;
+  // Name of the owning field manager. BEST-EFFORT: parsed from the apiserver message text,
+  // empty string if it could not be recognized. NEVER turns FAILED into SUCCESS.
+  string manager = 2;
+}
+
+// Response to a manifest apply
+message ApplyManifestResponse {
+  // Apply status (extended for multi-document)
+  enum Status {
+    SUCCESS = 0;         // All succeeded (backwards compat: single-doc success)
+    FAILED = 1;          // All failed (backwards compat: single-doc failed)
+    UNCHANGED = 2;       // All unchanged (backwards compat: single-doc unchanged)
+    PARTIAL_SUCCESS = 3; // Some succeeded, some failed (multi-doc only)
+  }
+  Status status = 1;
+
+  // === Legacy fields (backwards compatibility) ===
+  // These fields are filled from results[0] for compatibility with old clients
+
+  // Resulting object after apply (if success)
+  google.protobuf.Struct object = 2;
+
+  // ResourceVersion of the created/updated object
+  string resource_version = 3;
+
+  // Error message (if status = FAILED)
+  string error_message = 4;
+
+  // === Multi-document support ===
+
+  // Per-resource results (for multi-document YAML)
+  // For single-document YAML it holds one element
+  repeated ResourceApplyResult results = 5;
+
+  // Summary counters
+  int32 total = 6;      // Total number of resources in the manifest
+  int32 successful = 7; // Number applied successfully
+  int32 failed = 8;     // Number with errors
+  int32 unchanged = 9;  // Number unchanged
+
+  // Field conflict details on a force=false SSA conflict (aggregated over all documents).
+  repeated FieldConflict conflicts = 10;
+}
+
+// Result of applying one resource in a multi-document manifest
+message ResourceApplyResult {
+  // Position of the document in the YAML (0-based index)
+  int32 document_index = 1;
+
+  // Resource identification
+  string api_version = 2; // "apps/v1", "v1"
+  string kind = 3;        // "Deployment", "ConfigMap"
+  string name = 4;        // "nginx", "app-config"
+  string namespace = 5;   // "default" or "" for cluster-scoped
+
+  // Apply result (reuse ApplyManifestResponse.Status)
+  ApplyManifestResponse.Status status = 6;
+
+  // Error message (if status = FAILED)
+  string error_message = 7;
+
+  // ResourceVersion (if status = SUCCESS or UNCHANGED)
+  string resource_version = 8;
+
+  // Action: what operation was performed on this resource
+  // Distinguishes CREATED vs UPDATED vs UNCHANGED
+  enum Action {
+    ACTION_UNSPECIFIED = 0;  // Default/unknown (error before detection)
+    CREATED = 1;             // Resource was created (didn't exist before)
+    UPDATED = 2;             // Resource was updated (existed, content changed)
+    UNCHANGED = 3;           // Resource unchanged (existed, content identical)
+  }
+  Action action = 9;
+
+  // Field conflict details for this document (force=false SSA conflict).
+  repeated FieldConflict conflicts = 10;
+
+  // Failure reason (if status = FAILED) — the metav1.StatusReason of the
+  // Kubernetes error: "Forbidden", "NotFound", "Invalid", "Conflict", … The client
+  // decides by it, without parsing error_message.
+  // Empty if the error is not a Kubernetes status (manifest parsing,
+  // cancellation, connection). Limits: a webhook rejection may arrive
+  // without a reason (code 400 without reason); Forbidden covers RBAC/PSA,
+  // quota exceeded, and writing into a namespace that is being deleted.
+  string reason = 11;
+
+  // Per-field failure causes (if reason = "Invalid" or "BadRequest" and the server
+  // passed them). The client shows them next to the form fields.
+  repeated FieldCause field_errors = 12;
+}
+
+// ===================================================================
+// PATCH_RESOURCE
+// ===================================================================
+
+// Request for a partial patch of one resource (merge or json patch).
+message PatchResourceRequest {
+  // Resource identification (cluster_id/namespace/resource_type/name). resource_type is plural.
+  ResourceIdentifier resource = 1;
+
+  enum PatchType {
+    MERGE = 0; // application/merge-patch+json  -> types.MergePatchType
+    JSON  = 1; // application/json-patch+json   -> types.JSONPatchType
+  }
+  PatchType patch_type = 2;
+
+  // Patch body (raw bytes), forwarded straight to resourceInterface.Patch without a copy. Bound 1MB.
+  bytes patch = 3;
+
+  bool dry_run = 4;
+  string field_manager = 5;
+}
+
+// Response to a patch of one resource.
+message PatchResourceResponse {
+  google.protobuf.Struct object = 1;  // object after the patch
+  string resource_version = 2;
+}
+
+// ===================================================================
+// BULK_ACTION (DELETE, LABEL)
+// ===================================================================
+
+// Request for a bulk operation
+message BulkActionRequest {
+  // Cluster ID
+  string cluster_id = 1;
+
+  // Namespace (empty for cluster-scoped resources)
+  string namespace = 2;
+
+  // Resource type: "pods", "deployments", "services", etc.
+  string resource_type = 3;
+
+  // Operation type
+  enum ActionType {
+    DELETE = 0;  // Delete resources
+    LABEL = 1;   // Add/change/remove labels
+  }
+  ActionType action = 4;
+
+  // Selection of target resources (one of the options)
+  oneof target_selector {
+    // Kubernetes label selector: "app=nginx,tier=backend"
+    string label_selector = 5;
+
+    // Kubernetes field selector: "status.phase=Failed"
+    string field_selector = 6;
+
+    // List of specific resource names
+    ResourceNameList names = 7;
+  }
+
+  // Parameters for the LABEL operation
+  LabelParams label_params = 10;
+
+  // Parameters for the DELETE operation
+  DeleteParams delete_params = 11;
+}
+
+// List of resource names
+message ResourceNameList {
+  repeated string names = 1;
+}
+
+// Parameters for the LABEL operation
+message LabelParams {
+  // Labels to add or update
+  // If a label exists, it is updated
+  map<string, string> labels = 1;
+
+  // Labels to remove (keys only)
+  repeated string remove_labels = 2;
+}
+
+// Parameters for the DELETE operation
+message DeleteParams {
+  // Grace period in seconds (default: 30)
+  // Time for graceful shutdown before forced deletion
+  int64 grace_period_seconds = 1;
+
+  // Force delete - delete immediately without a grace period
+  // Warning: may leave orphaned dependents
+  bool force = 2;
+}
+
+// ===================================================================
+// STREAMING UPDATES
+// ===================================================================
+
+// Streaming update for a bulk operation
+message BulkActionUpdate {
+  oneof update {
+    // Progress of one resource
+    TargetStatusUpdate target_status = 1;
+
+    // Final summary over all resources
+    JobSummary summary = 2;
+  }
+}
+
+// Status of one resource in a bulk operation
+message TargetStatusUpdate {
+  // Resource name
+  string resource_name = 1;
+
+  // Operation status for this resource
+  enum Status {
+    PENDING = 0;     // Waiting to be processed
+    IN_PROGRESS = 1; // Being processed
+    SUCCESS = 2;     // Completed successfully
+    FAILED = 3;      // Failed
+  }
+  Status status = 2;
+
+  // Error message (if status = FAILED)
+  string error_message = 3;
+
+  // Time of the status update
+  google.protobuf.Timestamp timestamp = 4;
+}
+
+// Final summary of a bulk operation
+message JobSummary {
+  // Total number of target resources
+  int32 total_targets = 1;
+
+  // Number processed successfully
+  int32 successful = 2;
+
+  // Number of failed operations
+  int32 failed = 3;
+
+  // Time the operation started
+  google.protobuf.Timestamp started_at = 4;
+
+  // Time the operation finished
+  google.protobuf.Timestamp completed_at = 5;
+
+  // Names of resources with errors (for debugging)
+  repeated string failed_targets = 6;
+}
+
+// ===================================================================
+// WORKLOAD OPERATIONS
+// ===================================================================
+// Specialized operations for managing workload resources:
+// - SCALE: Change the number of replicas
+// - RESTART: Restart a workload (rollout restart)
+// - SET_IMAGE: Update a container image
+// - SET_ENV: Manage environment variables
+// - SUSPEND: Stop a workload, recording what brings it back (replicas in the
+//   vortilis.com/original-replicas annotation; a DaemonSet's node selector in
+//   vortilis.com/original-node-selector plus a never-match selector key)
+// - RESUME: Bring a suspended workload back to what SUSPEND recorded
+//
+// All operations support bulk mode with selectors and streaming progress.
+
+// Workload resource types
+enum WorkloadType {
+  DEPLOYMENT = 0;   // Deployment (apps/v1)
+  STATEFULSET = 1;  // StatefulSet (apps/v1)
+  DAEMONSET = 2;    // DaemonSet (apps/v1)
+  REPLICASET = 3;   // ReplicaSet (apps/v1)
+}
+
+// Operation types on workloads
+enum WorkloadActionType {
+  SCALE = 0;      // Change the number of replicas
+  RESTART = 1;    // Restart the workload (rollout restart)
+  SET_IMAGE = 2;  // Update a container image
+  SET_ENV = 3;    // Manage environment variables
+  SUSPEND = 4;    // Stop the workload, recording how to bring it back
+  RESUME = 5;     // Bring a suspended workload back
+}
+
+// Request to run an operation on workloads
+message WorkloadActionRequest {
+  // Cluster ID
+  string cluster_id = 1;
+
+  // Namespace (required for workloads)
+  string namespace = 2;
+
+  // Workload resource type
+  WorkloadType workload_type = 3;
+
+  // Operation type
+  WorkloadActionType action = 4;
+
+  // Selection of target workloads (one of the options)
+  oneof target_selector {
+    // Kubernetes label selector: "tier=backend,app=api"
+    string label_selector = 5;
+
+    // Kubernetes field selector (for future use)
+    string field_selector = 6;
+
+    // List of specific workload names
+    ResourceNameList names = 7;
+  }
+
+  // Operation parameters (depend on the operation type)
+  oneof params {
+    ScaleParams scale = 10;         // Parameters for SCALE
+    SetImageParams image = 11;      // Parameters for SET_IMAGE
+    SetEnvParams env = 12;          // Parameters for SET_ENV
+    ResumeParams resume = 13;       // Parameters for RESUME
+    SuspendParams suspend = 14;     // Parameters for SUSPEND (optional)
+    // RESTART takes no parameters
+  }
+}
+
+// Parameters for the SUSPEND operation
+message SuspendParams {
+  // Fail a workload whose replica count cannot be recorded (no permission to
+  // change the object) instead of scaling it to 0 through the scale
+  // subresource: a caller that resumes only what was recorded — namespace
+  // Resume — would never bring it back.
+  bool require_record = 1;
+}
+
+// Parameters for the RESUME operation
+message ResumeParams {
+  // Replicas for a workload at 0 with nothing recorded. Unset: such a
+  // workload is left as it is ("nothing recorded").
+  optional int32 default_replicas = 1;
+}
+
+// Parameters for the SCALE operation
+message ScaleParams {
+  // Target number of replicas
+  // 0 = shut the workload down (all pods are removed)
+  int32 replicas = 1;
+}
+
+// Parameters for the SET_IMAGE operation
+message SetImageParams {
+  // Name of the container to update
+  // Must exist in spec.template.spec.containers
+  string container_name = 1;
+
+  // New image (for example, "nginx:1.21", "myapp:v2.0")
+  // Format: [registry/]image[:tag|@digest]
+  string image = 2;
+}
+
+// Parameters for the SET_ENV operation
+message SetEnvParams {
+  // Name of the container whose environment variables are updated
+  string container_name = 1;
+
+  // Variables to add or update
+  // If a variable exists, it is updated
+  repeated EnvVar env_vars = 2;
+
+  // Names of variables to remove
+  repeated string remove_vars = 3;
+}
+
+// Environment variable
+message EnvVar {
+  // Variable name (for example, "DATABASE_URL")
+  string name = 1;
+
+  // Direct value of the variable (for example, "postgresql://...")
+  // Used if value_source is not set
+  string value = 2;
+
+  // Source of the value (ConfigMap or Secret)
+  // If set, value is ignored
+  oneof value_source {
+    ConfigMapKeyRef config_map_ref = 10;
+    SecretKeyRef secret_ref = 11;
+  }
+}
+
+// Reference to a key in a ConfigMap
+message ConfigMapKeyRef {
+  // ConfigMap name
+  string name = 1;
+
+  // Key in the ConfigMap
+  string key = 2;
+}
+
+// Reference to a key in a Secret
+message SecretKeyRef {
+  // Secret name
+  string name = 1;
+
+  // Key in the Secret
+  string key = 2;
+}
+
+// Streaming update for a workload operation
+message WorkloadActionUpdate {
+  oneof update {
+    // Progress of one workload
+    WorkloadStatusUpdate workload_status = 1;
+
+    // Final summary over all workloads
+    JobSummary summary = 2;
+  }
+}
+
+// Status of one workload in an operation
+message WorkloadStatusUpdate {
+  // Workload resource name
+  string workload_name = 1;
+
+  // Operation status for this workload
+  enum Status {
+    PENDING = 0;     // Waiting to be processed
+    IN_PROGRESS = 1; // Being processed
+    SUCCESS = 2;     // Completed successfully
+    FAILED = 3;      // Failed
+  }
+  Status status = 2;
+
+  // For SCALE, SUSPEND and RESUME - the current number of replicas
+  // Filled when status = SUCCESS
+  int32 current_replicas = 3;
+
+  // For SCALE, SUSPEND and RESUME - the target number of replicas (for
+  // RESUME the recorded one, so it differs per workload)
+  int32 target_replicas = 4;
+
+  // Error message (if status = FAILED)
+  string error_message = 5;
+
+  // Time of the status update
+  google.protobuf.Timestamp timestamp = 6;
+
+  // A remark on a SUCCESS that did not do the obvious thing ("already at 0",
+  // "count not recorded"…), shown on the workload's row
+  string note = 7;
+
+  // What a SUCCESS changed, for callers that count it (namespace Suspend
+  // undoes a run that changed nothing). Values do not repeat Status's names:
+  // both enums share this message's scope.
+  enum Change {
+    CHANGE_APPLIED = 0;    // Changed, and recorded where the operation records
+    CHANGE_NONE = 1;       // Nothing to change (already in that state)
+    CHANGE_UNRECORDED = 2; // Changed without a record (SUSPEND without permission to annotate)
+  }
+  Change change = 8;
+}
+
+// ===================================================================
+// NODE OPERATIONS
+// ===================================================================
+// Specialized operations for managing node schedulability:
+// - CORDON: Mark a node unschedulable (no new pods are placed on it)
+// - UNCORDON: Clear unschedulable on a node (return it to service)
+// - DRAIN: Safely evict all pods from a node (respecting PDBs)
+//
+// All operations support bulk mode with selectors and streaming progress.
+
+// Request to run an operation on nodes
+message NodeActionRequest {
+  // Cluster ID
+  string cluster_id = 1;
+
+  // Node operation type
+  enum ActionType {
+    CORDON = 0;     // Mark the node unschedulable
+    UNCORDON = 1;   // Clear unschedulable on the node
+    DRAIN = 2;      // Safely evict all pods from the node
+  }
+  ActionType action = 2;
+
+  // Selection of target nodes (one of the options)
+  oneof target_selector {
+    // Kubernetes label selector: "node-role.kubernetes.io/worker=true"
+    string label_selector = 3;
+
+    // Kubernetes field selector: "spec.unschedulable=false"
+    string field_selector = 4;
+
+    // List of specific node names
+    ResourceNameList names = 5;
+  }
+
+  // Options for the DRAIN operation (used only when action=DRAIN)
+  DrainOptions drain_options = 10;
+}
+
+// Options for the DRAIN operation
+message DrainOptions {
+  // Skip DaemonSet pods on drain
+  // DaemonSet pods are managed by a controller and will be recreated
+  // Default: true
+  bool ignore_daemonsets = 1;
+
+  // Allow deleting pods with emptyDir volumes
+  // emptyDir data is lost on eviction
+  // Default: false (drain fails if there is an emptyDir)
+  bool delete_emptydir_data = 2;
+
+  // Force eviction - ignore PodDisruptionBudget
+  // Warning: may violate the availability SLA
+  // Default: false
+  bool force = 3;
+
+  // Grace period for pod termination in seconds
+  // Time for graceful shutdown before SIGKILL
+  // Default: 30
+  int64 grace_period_seconds = 4;
+
+  // Timeout of the whole drain operation in seconds
+  // If the drain does not finish in this time, the operation is aborted
+  // Default: 300 (5 minutes)
+  int64 timeout_seconds = 5;
+
+  // Use the DELETE API instead of the Eviction API
+  // The Eviction API respects PDBs, the DELETE API does not
+  // Default: false (use the Eviction API)
+  bool disable_eviction = 6;
+}
+
+// Streaming update for a node operation
+message NodeActionUpdate {
+  oneof update {
+    // Progress of one node
+    NodeStatusUpdate node_status = 1;
+
+    // Final summary over all nodes (JobSummary is reused)
+    JobSummary summary = 2;
+  }
+}
+
+// Status of one node in an operation
+message NodeStatusUpdate {
+  // Node name
+  string node_name = 1;
+
+  // Operation status for this node
+  enum Status {
+    PENDING = 0;      // Waiting to be processed
+    IN_PROGRESS = 1;  // Being processed (for DRAIN)
+    SUCCESS = 2;      // Completed successfully
+    FAILED = 3;       // Failed
+  }
+  Status status = 2;
+
+  // Progress of a DRAIN operation
+  // Filled only when action=DRAIN and status=IN_PROGRESS
+  int32 pods_to_evict = 3;   // Total number of pods to evict
+  int32 pods_evicted = 4;    // Number of pods already evicted
+  repeated string pod_names = 5;  // Names of pods being evicted
+
+  // Error message (if status = FAILED)
+  string error_message = 6;
+
+  // Time of the status update
+  google.protobuf.Timestamp timestamp = 7;
+}
+
+// ===================================================================
+// CRONJOB OPERATIONS
+// ===================================================================
+// Operations for managing CronJobs:
+// - SUSPEND: Suspend a CronJob (spec.suspend = true)
+// - RESUME: Resume a CronJob (spec.suspend = false)
+// - TRIGGER: Run a Job manually from the CronJob template
+//
+// All operations support bulk mode with selectors and streaming progress.
+
+// Request to run an operation on CronJobs
+message CronJobActionRequest {
+  // Cluster ID
+  string cluster_id = 1;
+
+  // Namespace (required for CronJobs)
+  string namespace = 2;
+
+  // CronJob operation type
+  enum ActionType {
+    SUSPEND = 0;  // Suspend the CronJob (spec.suspend = true)
+    RESUME = 1;   // Resume the CronJob (spec.suspend = false)
+    TRIGGER = 2;  // Run a Job manually from the CronJob template
+  }
+  ActionType action = 3;
+
+  // Selection of target CronJobs (one of the options)
+  oneof target_selector {
+    // Kubernetes label selector: "type=backup,env=production"
+    string label_selector = 4;
+
+    // Kubernetes field selector (for future use)
+    string field_selector = 5;
+
+    // List of specific CronJob names
+    ResourceNameList names = 6;
+  }
+
+  // Options for the TRIGGER operation (used only when action=TRIGGER)
+  TriggerOptions trigger_options = 10;
+}
+
+// Options for the TRIGGER operation
+message TriggerOptions {
+  // Prefix for the name of the created Job
+  // Default: "manual-" if not set
+  // Final name: {prefix}{cronjob-name}-{timestamp}
+  string job_name_prefix = 1;
+
+  // Extra annotations for the created Job
+  // Added to the annotations from the CronJob template
+  map<string, string> annotations = 2;
+}
+
+// Streaming update for a CronJob operation
+message CronJobActionUpdate {
+  oneof update {
+    // Progress of one CronJob
+    CronJobStatusUpdate cronjob_status = 1;
+
+    // Final summary over all CronJobs (JobSummary is reused)
+    JobSummary summary = 2;
+  }
+}
+
+// Status of one CronJob in an operation
+message CronJobStatusUpdate {
+  // CronJob resource name
+  string cronjob_name = 1;
+
+  // Operation status for this CronJob
+  enum Status {
+    PENDING = 0;      // Waiting to be processed
+    IN_PROGRESS = 1;  // Being processed (for TRIGGER)
+    SUCCESS = 2;      // Completed successfully
+    FAILED = 3;       // Failed
+  }
+  Status status = 2;
+
+  // For TRIGGER - information about the created Job
+  // Filled when action=TRIGGER and status=SUCCESS
+  string created_job_name = 3;   // Name of the created Job
+  string created_job_uid = 4;    // UID of the created Job
+
+  // Error message (if status = FAILED)
+  string error_message = 5;
+
+  // Time of the status update
+  google.protobuf.Timestamp timestamp = 6;
+}
+
+// ===================================================================
+// FILE COPY OPERATIONS
+// ===================================================================
+// Bidirectional file copy between a Pod and the client:
+// - DOWNLOAD: Download a file from a pod to the client
+// - UPLOAD: Upload a file from the client to a pod
+//
+// Uses tar over the exec API for reliable copying.
+// Supports chunked streaming for large files.
+
+// Request to download a file from a pod
+message DownloadFileRequest {
+  // Cluster ID
+  string cluster_id = 1;
+
+  // Pod namespace
+  string namespace = 2;
+
+  // Pod name
+  string pod_name = 3;
+
+  // Container name (optional)
+  // If not set, the first container in the pod is used
+  string container = 4;
+
+  // Path of the file in the pod to download
+  // May be relative or absolute
+  string source_path = 5;
+
+  // Chunk size in bytes for streaming
+  // Default: 32768 (32KB) if not set
+  // Recommended range: 16KB - 256KB
+  int32 chunk_size = 10;
+
+  // Local path on host filesystem to write the file to (embedded mode only).
+  // When set: Scout writes file directly to this path, sends progress messages only (no data).
+  // The path is a .tmp file managed by VorP — VorP renames on success, removes on error.
+  // Security: only honoured when AllowLocalTargetPath = true in DownloadConfig.
+  // Web/standalone mode: always empty — full chunk streaming is used.
+  string local_target_path = 11;
+}
+
+// Data chunk for streaming (Download/Upload)
+// Used to transfer files in parts
+message FileChunk {
+  // File metadata (sent only in the first chunk)
+  // For Download: the server sends metadata in the first chunk
+  // For Upload: the client sends metadata in the first chunk
+  FileMetadata metadata = 1;
+
+  // Raw chunk data (binary)
+  bytes data = 2;
+
+  // Offset of the chunk in the file (in bytes)
+  // Used to track progress
+  int64 offset = 3;
+
+  // Total file size in bytes
+  // Known on Download (from the tar header)
+  // May be unknown on Upload (if streaming from a pipe)
+  int64 total_size = 4;
+
+  // Last-chunk flag
+  // true = this is the last chunk, the file is fully transferred
+  bool is_last = 5;
+}
+
+// File metadata
+message FileMetadata {
+  // File name (without the path)
+  string file_name = 1;
+
+  // File size in bytes
+  int64 file_size = 2;
+
+  // File modification time
+  // Filled on Download (from the tar header)
+  google.protobuf.Timestamp modified_time = 3;
+
+  // MIME type of the file (optional)
+  // May be used for validation or display
+  string content_type = 4;
+
+  // === Upload-only fields ===
+  // Target information for the Upload operation
+  // On Upload the client sends these fields in the first chunk
+
+  // Cluster ID (for Upload)
+  string cluster_id = 10;
+
+  // Pod namespace (for Upload)
+  string namespace = 11;
+
+  // Pod name (for Upload)
+  string pod_name = 12;
+
+  // Container name (for Upload, optional)
+  string container = 13;
+
+  // Path to copy the file to in the pod (for Upload)
+  // May be relative or absolute
+  // Parent directories are created automatically
+  string destination_path = 14;
+
+  // Local file path on host filesystem (embedded mode only).
+  // When set: skip temp file, read directly from this path during finalization.
+  // Security: only used in embedded mode where client and server share filesystem.
+  // Web/standalone mode: always empty — data comes via chunk bytes.
+  string local_file_path = 15;
+}
+
+// ===================================================================
+// UPLOAD CHUNK (gRPC-Web compatible approach)
+// ===================================================================
+
+// Request to upload one chunk (unary RPC)
+// Used for step-by-step file upload through unary calls
+// instead of client streaming (for gRPC-Web compatibility)
+message UploadChunkRequest {
+  // Session ID that ties chunks together
+  // - First chunk: leave EMPTY (the server creates a session)
+  // - Later chunks: use the session_id from the first response
+  string session_id = 1;
+
+  // Data chunk (FileChunk is reused)
+  //
+  // For the first chunk:
+  //   - metadata MUST be filled
+  //   - data may be empty or hold the first chunk of data
+  //   - is_last=true if the file fits in one chunk
+  //
+  // For later chunks:
+  //   - metadata must be nil
+  //   - data holds the chunk of data
+  //   - is_last=true only for the last chunk
+  FileChunk chunk = 2;
+}
+
+// Response to an upload chunk
+message UploadChunkResponse {
+  // Session ID (returned after the first chunk)
+  // The client MUST use this ID in all later requests
+  string session_id = 1;
+
+  // Number of bytes written in this session (cumulative)
+  // Used to track progress on the client
+  int64 bytes_written = 2;
+
+  // Final response (filled ONLY for the last chunk)
+  // For intermediate chunks this field is nil
+  //
+  // Check: if (response.final_response != null) → upload finished
+  UploadFileResponse final_response = 3;
+}
+
+// Response to the Upload operation
+message UploadFileResponse {
+  // Upload status
+  enum Status {
+    SUCCESS = 0;  // File uploaded successfully
+    FAILED = 1;   // Upload failed
+  }
+  Status status = 1;
+
+  // Number of bytes written
+  // Must match the expected file_size
+  int64 bytes_written = 2;
+
+  // Final path of the file in the pod
+  // May differ from destination_path if directories were created
+  string destination_path = 3;
+
+  // Error message (if status = FAILED)
+  string error_message = 4;
+}
+
+// ===================================================================
+// JOB OPERATIONS
+// ===================================================================
+// Operations for managing standalone Jobs:
+// - RETRIGGER: Recreate a Job from an existing completed/failed Job
+//
+// All operations support bulk mode with selectors and streaming progress.
+
+message JobActionRequest {
+  string cluster_id = 1;
+  string namespace = 2;
+
+  enum ActionType {
+    ACTION_TYPE_UNSPECIFIED = 0;
+    RETRIGGER = 1;
+  }
+  ActionType action = 3;
+
+  oneof target_selector {
+    string label_selector = 4;
+    string field_selector = 5;
+    ResourceNameList names = 6;
+  }
+
+  RetriggerOptions retrigger_options = 10;
+}
+
+message RetriggerOptions {
+  string job_name_prefix = 1;          // Default: "retry", max 45 chars
+  map<string, string> annotations = 2; // Custom annotations
+}
+
+message JobActionUpdate {
+  oneof update {
+    JobStatusUpdate job_status = 1;
+    JobSummary summary = 2;            // Reuse existing JobSummary
+  }
+}
+
+message JobStatusUpdate {
+  string source_job_name = 1;
+
+  enum Status {
+    PENDING = 0;
+    IN_PROGRESS = 1;
+    SUCCESS = 2;
+    FAILED = 3;
+  }
+  Status status = 2;
+
+  string created_job_name = 3;
+  string created_job_uid = 4;
+  string error_message = 5;
+  google.protobuf.Timestamp timestamp = 6;
+}

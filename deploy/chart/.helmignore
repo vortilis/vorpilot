@@ -1,0 +1,6 @@
+# Files of the chart's directory that are not part of the package: the values
+# the chart checks render with (make chart-check) and their expected output.
+ci/
+.DS_Store
+*.swp
+*~

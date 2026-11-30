@@ -1,0 +1,586 @@
+syntax = "proto3";
+
+package scout.v1;
+
+option go_package = "vortilis.com/vorpilot/gen/go/scout/v1;scoutv1";
+
+import "google/protobuf/timestamp.proto";
+
+// ============================================================================
+// StatsService - Node usage for Cluster Health
+// ============================================================================
+// Two sources:
+//   - GetNodeStats: kubelet /stats/summary of one node via the API server
+//     proxy, with the caller's credentials (nodes/proxy), no caching.
+//   - GetClusterUsage: node CPU / memory / disk and PVC fill of the
+//     whole cluster from a Prometheus-compatible store Scout finds in the
+//     cluster, read with the cluster's base identity, cached per cluster for
+//     every viewer and filtered per caller. The client reads from kubelet
+//     whatever this does not cover.
+//   - GetUsageHistory: one object's usage over time from the same
+//     store, for its detail page.
+
+service StatsService {
+  // GetNodeStats returns node-level resource statistics and per-pod breakdown.
+  // Proxies kubelet /stats/summary via Kubernetes API Server.
+  // Each call = real kubelet round-trip (no caching).
+  rpc GetNodeStats(GetNodeStatsRequest) returns (GetNodeStatsResponse);
+
+  // GetClusterUsage returns the cluster's usage from its metrics store. Never
+  // an error for a missing or unusable store: source says so. Errors are those
+  // of GetNodeStats for the cluster itself (unknown or hidden cluster:
+  // INVALID_ARGUMENT; not ready: FAILED_PRECONDITION).
+  rpc GetClusterUsage(GetClusterUsageRequest) returns (GetClusterUsageResponse);
+
+  // GetUsageHistory returns one object's usage over a window from
+  // the cluster's metrics store, for its detail page (or the whole cluster's,
+  // for Cluster Health). Scout builds every query from the object; the client
+  // sends none. The caller must be allowed to get the object itself (the
+  // gate; for a namespace, to list its pods; for the cluster, to list nodes);
+  // the data is read with the cluster's base identity. Never an error for a
+  // missing store: source says so.
+  // Errors: unknown or hidden cluster INVALID_ARGUMENT (as GetNodeStats), not
+  // ready FAILED_PRECONDITION, a bad argument INVALID_ARGUMENT, the object
+  // refused PERMISSION_DENIED or absent NOT_FOUND, the store unreachable or
+  // busy UNAVAILABLE (retry shortly).
+  rpc GetUsageHistory(GetUsageHistoryRequest) returns (GetUsageHistoryResponse);
+}
+
+// ============================================================================
+// GetUsageHistory
+// ============================================================================
+
+// UsageTargetKind is the kind of object a history is for.
+enum UsageTargetKind {
+  USAGE_TARGET_KIND_UNSPECIFIED = 0;
+  USAGE_TARGET_KIND_POD = 1;
+  USAGE_TARGET_KIND_DEPLOYMENT = 2;
+  USAGE_TARGET_KIND_REPLICA_SET = 3;
+  USAGE_TARGET_KIND_STATEFUL_SET = 4;
+  USAGE_TARGET_KIND_DAEMON_SET = 5;
+  USAGE_TARGET_KIND_JOB = 6;
+  USAGE_TARGET_KIND_CRON_JOB = 7;
+  USAGE_TARGET_KIND_NODE = 8;
+  USAGE_TARGET_KIND_PERSISTENT_VOLUME_CLAIM = 9;
+  // Every pod of a namespace; name is the namespace. The caller must be
+  // allowed to list pods in it.
+  USAGE_TARGET_KIND_NAMESPACE = 10;
+  // The whole cluster's nodes (Cluster Health); no name. The caller must be
+  // allowed to list nodes.
+  USAGE_TARGET_KIND_CLUSTER = 11;
+}
+
+// UsageWindow is the span of a history, ending now.
+enum UsageWindow {
+  // Unspecified is one hour.
+  USAGE_WINDOW_UNSPECIFIED = 0;
+  USAGE_WINDOW_HOUR = 1;
+  USAGE_WINDOW_SIX_HOURS = 2;
+  USAGE_WINDOW_DAY = 3;
+  USAGE_WINDOW_WEEK = 4;
+}
+
+// UsageMetric names a series of a history.
+enum UsageMetric {
+  USAGE_METRIC_UNSPECIFIED = 0;
+  USAGE_METRIC_CPU = 1;              // cores
+  USAGE_METRIC_MEMORY = 2;           // bytes: working set (node_exporter nodes: total - available)
+  USAGE_METRIC_CPU_REQUESTS = 3;     // cores, kube-state-metrics
+  USAGE_METRIC_CPU_LIMITS = 4;
+  USAGE_METRIC_MEMORY_REQUESTS = 5;  // bytes, kube-state-metrics
+  USAGE_METRIC_MEMORY_LIMITS = 6;
+  USAGE_METRIC_FS_USED = 7;          // a node's disk, bytes
+  USAGE_METRIC_FS_CAPACITY = 8;
+  USAGE_METRIC_PVC_USED = 9;         // a claim's fill, bytes
+  USAGE_METRIC_PVC_CAPACITY = 10;
+}
+
+// UsageRequestsSource says where requests and limits come from.
+enum UsageRequestsSource {
+  // None known.
+  USAGE_REQUESTS_SOURCE_UNSPECIFIED = 0;
+  // Series over time (kube-state-metrics): the *_REQUESTS / *_LIMITS series.
+  USAGE_REQUESTS_SOURCE_HISTORY = 1;
+  // The current pods only: current.
+  USAGE_REQUESTS_SOURCE_CURRENT = 2;
+}
+
+// GetUsageHistoryRequest names the object and the window.
+message GetUsageHistoryRequest {
+  // cluster_id is the cluster's id (kubeconfig context or a remote cluster's key).
+  string cluster_id = 1;
+  UsageTargetKind kind = 2;
+  // namespace: empty for a node, a namespace and the cluster.
+  string namespace = 3;
+  // name: the object's; the namespace's for NAMESPACE; empty for CLUSTER.
+  string name = 4;
+  UsageWindow window = 5;
+}
+
+// UsageSeries is one metric over the history's points. values[i] is the
+// value at start + i * step_seconds; the indexes in gaps have no value (their
+// entry in values is 0).
+message UsageSeries {
+  UsageMetric metric = 1;
+  repeated double values = 2;
+  repeated uint32 gaps = 3;
+}
+
+// UsageRestart is one container restart.
+message UsageRestart {
+  google.protobuf.Timestamp at = 1;
+  string pod = 2;
+  string container = 3;
+  // oom: the termination before it was an OOM kill.
+  bool oom = 4;
+}
+
+// UsageResources are the summed requests and limits of the object's current
+// pods (Pending, Running). A limit is unset when some container has none.
+message UsageResources {
+  uint32 pods = 1;
+  double cpu_requests = 2;    // cores
+  double memory_requests = 3; // bytes
+  optional double cpu_limits = 4;
+  optional double memory_limits = 5;
+}
+
+// GetUsageHistoryResponse is the object's history.
+message GetUsageHistoryResponse {
+  // source: NONE (no usable store, reason says why; the client shows no
+  // history), DETECTING (asks again shortly), STORE.
+  UsageSource source = 1;
+  string reason = 2;
+
+  google.protobuf.Timestamp start = 3;
+  int64 step_seconds = 4;
+  uint32 points = 5;
+  // series: empty when the store has nothing of the object.
+  repeated UsageSeries series = 6;
+
+  // restarts_available: kube-state-metrics has these pods; without it there
+  // are no restart marks (none does not mean no restarts).
+  bool restarts_available = 7;
+  repeated UsageRestart restarts = 8;
+
+  UsageRequestsSource requests_source = 9;
+  // current: the current pods' sums; unset when they could not be read.
+  UsageResources current = 10;
+
+  // pods_known_since: before it older pods of the object are not named (a
+  // Deployment's ReplicaSets beyond the ones kept); unset when complete.
+  google.protobuf.Timestamp pods_known_since = 11;
+
+  // full_in_seconds: a claim's time until full at its current rate; unset
+  // when it is not filling or fills beyond the horizon.
+  optional int64 full_in_seconds = 12;
+
+  // partial: a secondary query failed (kube-state-metrics, the forecast, a
+  // node's disk); the series present are right.
+  bool partial = 13;
+  // too_large: the store refused this window for this object (too heavy);
+  // a shorter window may work.
+  bool too_large = 14;
+
+  // pods_unknown: the object's pods cannot be named — neither Scout nor the
+  // caller may list the Deployment's ReplicaSets; no series for that reason.
+  bool pods_unknown = 15;
+}
+
+// ============================================================================
+// GetClusterUsage
+// ============================================================================
+
+// GetClusterUsageRequest names the cluster.
+message GetClusterUsageRequest {
+  // cluster_id is the cluster's id (kubeconfig context or a remote cluster's key).
+  string cluster_id = 1;
+}
+
+// UsageSource says where the response's data came from.
+enum UsageSource {
+  USAGE_SOURCE_UNSPECIFIED = 0;
+  // No usable store (see reason): the client reads everything from kubelet.
+  USAGE_SOURCE_NONE = 1;
+  // Data from the store; the client reads from kubelet only what is missing.
+  USAGE_SOURCE_STORE = 2;
+  // A store detection is still running: the client reads kubelet for now
+  // and asks again on its next poll.
+  USAGE_SOURCE_DETECTING = 3;
+}
+
+// UsageFamily is the metric family node CPU and memory came from.
+enum UsageFamily {
+  USAGE_FAMILY_UNSPECIFIED = 0;
+  // cAdvisor root cgroup: the numbers of kubelet /stats/summary.
+  USAGE_FAMILY_CADVISOR = 1;
+  // node_exporter: memory is MemTotal - MemAvailable, not the working set.
+  USAGE_FAMILY_NODE_EXPORTER = 2;
+}
+
+// GetClusterUsageResponse is the cluster's usage as the caller may see it.
+message GetClusterUsageResponse {
+  UsageSource source = 1;
+
+  // reason, for USAGE_SOURCE_NONE: disabled | not_found | forbidden |
+  // unavailable | error.
+  string reason = 2;
+
+  // store names the store; set only for USAGE_SOURCE_STORE when the caller
+  // may list nodes (store details are cluster data).
+  MetricsStoreRef store = 3;
+
+  // nodes_hidden: the caller may not list nodes. nodes is empty and the
+  // client must not read nodes from kubelet either; PVCs may still be set.
+  bool nodes_hidden = 4;
+
+  UsageFamily cpu_memory_family = 5;
+
+  // nodes holds the nodes the store covers for at least one pair. A node
+  // missing here, or missing a pair, is read from kubelet by the client.
+  repeated ClusterNodeUsage nodes = 6;
+
+  // pvc_family_present: the store has kubelet volume stats. False: the client
+  // reads PVCs from kubelet.
+  bool pvc_family_present = 7;
+
+  // pvcs_hidden: the caller's readable namespaces could not be determined now;
+  // no PVC is returned (the client shows none rather than all).
+  bool pvcs_hidden = 8;
+
+  // pvcs: claims in namespaces the caller may read PVCs in.
+  repeated ClusterPvcUsage pvcs = 9;
+
+  google.protobuf.Timestamp collected_at = 10;
+}
+
+// MetricsStoreRef names the store a response came from.
+message MetricsStoreRef {
+  // kind: prometheus | victoriametrics | thanos | mimir.
+  string kind = 1;
+  string namespace = 2;
+  string service = 3;
+}
+
+// ClusterNodeUsage is one node's usage. Each pair is set together or not at
+// all.
+message ClusterNodeUsage {
+  string name = 1;
+  optional uint64 cpu_usage_nano_cores = 2;
+  optional uint64 memory_usage_bytes = 3;
+  optional uint64 fs_used_bytes = 4;
+  optional uint64 fs_capacity_bytes = 5;
+}
+
+// ClusterPvcUsage is one PersistentVolumeClaim's fill.
+message ClusterPvcUsage {
+  string namespace = 1;
+  string name = 2;
+  uint64 used_bytes = 3;
+  uint64 capacity_bytes = 4;
+}
+
+// ============================================================================
+// GetNodeStats
+// ============================================================================
+
+// GetNodeStatsRequest specifies which node to query.
+message GetNodeStatsRequest {
+  // cluster_id is the context name from kubeconfig (required).
+  string cluster_id = 1;
+
+  // node_name is the name of the Kubernetes node to query (required).
+  string node_name = 2;
+}
+
+// GetNodeStatsResponse contains node-level stats and per-pod breakdown.
+message GetNodeStatsResponse {
+  // node contains node-level resource statistics.
+  NodeStats node = 1;
+
+  // pods contains per-pod resource statistics for all pods on this node.
+  repeated PodStats pods = 2;
+}
+
+// ============================================================================
+// Node-level Statistics
+// ============================================================================
+
+// NodeStats contains resource statistics for a Kubernetes node.
+message NodeStats {
+  // name is the name of the node.
+  string name = 1;
+
+  // start_time is when the node's stats collection started.
+  google.protobuf.Timestamp start_time = 2;
+
+  // cpu contains CPU usage statistics.
+  CPUStats cpu = 3;
+
+  // memory contains memory usage statistics.
+  MemoryStats memory = 4;
+
+  // fs contains filesystem statistics for the node's root filesystem.
+  FsStats fs = 5;
+
+  // network contains network statistics.
+  NetworkStats network = 6;
+
+  // runtime contains container runtime statistics (image/container filesystem).
+  RuntimeStats runtime = 7;
+
+  // rlimit contains resource limit statistics.
+  RlimitStats rlimit = 8;
+
+  // system_containers contains stats for system-level containers (kubelet, runtime, etc.).
+  repeated SystemContainerStats system_containers = 9;
+
+  // swap contains swap memory statistics.
+  SwapStats swap = 10;
+}
+
+// CPUStats contains CPU usage statistics.
+message CPUStats {
+  // time is when the CPU stats were collected.
+  google.protobuf.Timestamp time = 1;
+
+  // usage_nano_cores is the CPU usage in nanocores (instantaneous rate).
+  optional uint64 usage_nano_cores = 2;
+
+  // usage_core_nano_seconds is the cumulative CPU usage in core-nanoseconds.
+  optional uint64 usage_core_nano_seconds = 3;
+}
+
+// MemoryStats contains memory usage statistics.
+message MemoryStats {
+  // time is when the memory stats were collected.
+  google.protobuf.Timestamp time = 1;
+
+  // available_bytes is the available memory for new workloads.
+  optional uint64 available_bytes = 2;
+
+  // usage_bytes is the total memory in use.
+  optional uint64 usage_bytes = 3;
+
+  // working_set_bytes is the amount of memory in active use.
+  optional uint64 working_set_bytes = 4;
+
+  // rss_bytes is the RSS (Resident Set Size) memory.
+  optional uint64 rss_bytes = 5;
+
+  // page_faults is the cumulative number of minor page faults.
+  optional uint64 page_faults = 6;
+
+  // major_page_faults is the cumulative number of major page faults.
+  optional uint64 major_page_faults = 7;
+}
+
+// FsStats contains filesystem usage statistics.
+message FsStats {
+  // time is when the filesystem stats were collected.
+  google.protobuf.Timestamp time = 1;
+
+  // capacity_bytes is the total capacity of the filesystem.
+  optional uint64 capacity_bytes = 2;
+
+  // used_bytes is the bytes consumed on the filesystem.
+  optional uint64 used_bytes = 3;
+
+  // available_bytes is the bytes available for non-root user.
+  optional uint64 available_bytes = 4;
+
+  // inodes is the total number of inodes.
+  optional uint64 inodes = 5;
+
+  // inodes_used is the number of used inodes.
+  optional uint64 inodes_used = 6;
+
+  // inodes_free is the number of free inodes.
+  optional uint64 inodes_free = 7;
+}
+
+// NetworkStats contains network I/O statistics.
+message NetworkStats {
+  // time is when the network stats were collected.
+  google.protobuf.Timestamp time = 1;
+
+  // name is the name of the network interface (default interface).
+  string name = 2;
+
+  // rx_bytes is the cumulative bytes received.
+  optional uint64 rx_bytes = 3;
+
+  // rx_errors is the cumulative receive errors.
+  optional uint64 rx_errors = 4;
+
+  // tx_bytes is the cumulative bytes transmitted.
+  optional uint64 tx_bytes = 5;
+
+  // tx_errors is the cumulative transmit errors.
+  optional uint64 tx_errors = 6;
+
+  // interfaces contains stats per network interface.
+  repeated InterfaceStats interfaces = 7;
+}
+
+// InterfaceStats contains statistics for a single network interface.
+message InterfaceStats {
+  // name is the name of the network interface.
+  string name = 1;
+
+  // rx_bytes is the cumulative bytes received.
+  optional uint64 rx_bytes = 2;
+
+  // rx_errors is the cumulative receive errors.
+  optional uint64 rx_errors = 3;
+
+  // tx_bytes is the cumulative bytes transmitted.
+  optional uint64 tx_bytes = 4;
+
+  // tx_errors is the cumulative transmit errors.
+  optional uint64 tx_errors = 5;
+}
+
+// RuntimeStats contains container runtime statistics.
+message RuntimeStats {
+  // image_fs contains filesystem statistics for the image filesystem.
+  FsStats image_fs = 1;
+
+  // container_fs contains filesystem statistics for the container filesystem.
+  FsStats container_fs = 2;
+}
+
+// SystemContainerStats contains simplified stats for system containers
+// (kubelet, runtime, misc). Uses CPU+Memory only; rootfs/logs not relevant for
+// system container diagnostics.
+message SystemContainerStats {
+  // name is the name of the system container (e.g., "kubelet", "runtime").
+  string name = 1;
+
+  // cpu contains CPU usage statistics.
+  CPUStats cpu = 2;
+
+  // memory contains memory usage statistics.
+  MemoryStats memory = 3;
+}
+
+// SwapStats contains swap memory statistics.
+message SwapStats {
+  // time is when the swap stats were collected.
+  google.protobuf.Timestamp time = 1;
+
+  // swap_available_bytes is the available swap space.
+  optional uint64 swap_available_bytes = 2;
+
+  // swap_usage_bytes is the swap space in use.
+  optional uint64 swap_usage_bytes = 3;
+}
+
+// RlimitStats contains resource limit statistics for the node.
+message RlimitStats {
+  // max_pid is the maximum number of PIDs allowed on the node.
+  optional uint64 max_pid = 1;
+
+  // num_of_running_processes is the current number of running processes.
+  optional uint64 num_of_running_processes = 2;
+}
+
+// ============================================================================
+// Pod-level Statistics
+// ============================================================================
+
+// PodStats contains resource statistics for a single pod.
+message PodStats {
+  // pod_ref identifies the pod.
+  PodReference pod_ref = 1;
+
+  // start_time is when the pod's stats collection started.
+  google.protobuf.Timestamp start_time = 2;
+
+  // containers contains per-container resource statistics.
+  repeated ContainerStats containers = 3;
+
+  // cpu contains aggregated CPU usage for the pod.
+  CPUStats cpu = 4;
+
+  // memory contains aggregated memory usage for the pod.
+  MemoryStats memory = 5;
+
+  // network contains network statistics for the pod.
+  NetworkStats network = 6;
+
+  // volume contains per-volume filesystem statistics.
+  repeated VolumeStats volume = 7;
+
+  // ephemeral_storage contains ephemeral storage statistics.
+  FsStats ephemeral_storage = 8;
+
+  // process_stats contains process statistics for the pod.
+  ProcessStats process_stats = 9;
+
+  // swap contains swap memory statistics for the pod.
+  SwapStats swap = 10;
+}
+
+// PodReference identifies a Kubernetes pod.
+message PodReference {
+  // name is the pod name.
+  string name = 1;
+
+  // namespace is the pod namespace.
+  string namespace = 2;
+
+  // uid is the pod UID.
+  string uid = 3;
+}
+
+// ContainerStats contains resource statistics for a single container.
+message ContainerStats {
+  // name is the container name.
+  string name = 1;
+
+  // start_time is when the container's stats collection started.
+  google.protobuf.Timestamp start_time = 2;
+
+  // cpu contains CPU usage statistics.
+  CPUStats cpu = 3;
+
+  // memory contains memory usage statistics.
+  MemoryStats memory = 4;
+
+  // rootfs contains filesystem statistics for the container's root filesystem.
+  FsStats rootfs = 5;
+
+  // logs contains filesystem statistics for the container's log files.
+  FsStats logs = 6;
+
+  // swap contains swap memory statistics.
+  SwapStats swap = 7;
+}
+
+// VolumeStats contains filesystem statistics for a mounted volume.
+message VolumeStats {
+  // name is the volume name.
+  string name = 1;
+
+  // pvc_ref references the PersistentVolumeClaim (if any).
+  PVCReference pvc_ref = 2;
+
+  // fs contains filesystem statistics.
+  FsStats fs = 3;
+}
+
+// PVCReference identifies a PersistentVolumeClaim.
+message PVCReference {
+  // name is the PVC name.
+  string name = 1;
+
+  // namespace is the PVC namespace.
+  string namespace = 2;
+}
+
+// ProcessStats contains process statistics for a pod.
+message ProcessStats {
+  // process_count is the number of processes running in the pod.
+  optional uint64 process_count = 1;
+}

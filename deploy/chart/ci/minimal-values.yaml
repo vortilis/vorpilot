@@ -1,0 +1,10 @@
+# The least an installation sets (make chart-check renders the chart with it):
+# a hostname, the OIDC client, its secrets and who gets in; everything else is
+# the default.
+gateway:
+  hostname: vorpilot.example.com
+oidc:
+  issuerUrl: https://idp.example.com/
+  clientId: vorpilot
+  existingSecret: vpce-oidc
+  allowedGroups: [platform-admins]

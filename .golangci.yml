@@ -1,0 +1,138 @@
+# .golangci.yml — the core's linter config (golangci-lint v2 schema): Scout,
+# Desktop and pkg/. `make lint` runs it over the whole tree, and so does CI
+# (job test-go): the tree is clean, and an exception below says why it exists.
+#
+# Docs: https://golangci-lint.run/docs/
+
+version: "2"
+
+issues:
+  # Report every finding: not three of a kind, not one per line.
+  max-issues-per-linter: 0
+  max-same-issues: 0
+  uniq-by-line: false
+
+run:
+  timeout: 5m
+  # tests=false — do not penalise test files for length/nesting/duplicates.
+  # Their complexity is normal (table-driven tests, setup boilerplate).
+  tests: false
+
+linters:
+  default: none
+  enable:
+    # --- Cognitive complexity (main readability signals) ---
+    - gocognit       # Sonar-style cognitive complexity
+    - gocyclo        # McCabe cyclomatic (cheap sanity check)
+    - nestif         # depth of nested ifs (Go-specific smell)
+
+    # --- Cohesion proxies (structural) ---
+    - funlen         # function length — often a sign of several responsibilities
+    - dupl           # duplicated blocks (logic "leaked" into another file = low cohesion)
+
+    # --- Hygiene (required baseline) ---
+    - govet
+    - staticcheck
+    - errcheck
+    - ineffassign
+    - unused
+
+  settings:
+    gocognit:
+      # Sonar threshold: >15 suspicious, >20 refactor
+      min-complexity: 20
+    gocyclo:
+      min-complexity: 15
+    nestif:
+      # 5 levels of nesting = red flag in Go code
+      min-complexity: 5
+    funlen:
+      # File rule: 1000 lines target. Function: 80 lines / 50 statements.
+      lines: 80
+      statements: 50
+    dupl:
+      # Tokens; lower is too noisy (boilerplate triggers it)
+      threshold: 150
+
+  exclusions:
+    # Files where the complexity is inherent (generators, vendor):
+    paths:
+      - gen           # generated proto code
+      - vendor
+    rules:
+      # execfork is a vendored fork of the k8s.io/client-go exec authenticator
+      # (internal/kubernetes/execfork/PATCHES.md). It is the vendor equivalent:
+      # its upstream code triggers the whole family of complexity/structure
+      # linters (gocognit/gocyclo/funlen on refreshCredsLocked, nestif/dupl
+      # potentially on re-vendor) and staticcheck (S1034/QF1008 in
+      # wrapCmdRunErrorLocked). Refactoring upstream idioms would break a clean
+      # re-vendor diff on a client-go upgrade. We silence the same group that
+      # `paths:` silences for vendor/gen; govet/errcheck/unused/ineffassign STAY
+      # active — they catch real bugs in our patches inside the package.
+      - path: internal/kubernetes/execfork
+        linters:
+          - gocognit
+          - gocyclo
+          - funlen
+          - nestif
+          - dupl
+          - staticcheck
+
+      # Desktop's streaming Wails bindings and file transfers: each runs one
+      # subscription's whole life — open, events, coalescing, recovery,
+      # teardown — in one loop over the gRPC stream. Splitting them is a
+      # refactor of the subscription lifecycle with its own live checks, a
+      # task of its own, not lint hygiene.
+      - path: desktop/backend/
+        text: "(\\(\\*ScoutBackend\\)\\.|Function ')(WatchResources|WatchApiDiscovery|WatchClusters|WatchNamespaceEvents|WatchExecOutput|DownloadFile|DownloadFileToDisk|downloadFileToDiskLocal)[`']"
+        linters:
+          - gocognit
+          - gocyclo
+          - funlen
+      - path: desktop/backend/files.go
+        text: "^`if err != nil` has complex nested blocks"
+        linters:
+          - nestif
+      # The action bindings each pump their own generated stream type
+      # (Execute{Job,CronJob,Node,Workload,Bulk}Action) into Wails events; one
+      # generic pump for them belongs to the same refactor.
+      - path: desktop/backend/(bulk|cronjobs|jobs|nodes|workloads)\.go
+        linters:
+          - dupl
+
+      # One flat switch over an enum, and the update's steps in order: read
+      # top to bottom, they are clearer whole than split.
+      - path: desktop/backend/
+        text: "(func `|Function ')(mapErrorCode|\\(\\*Updater\\)\\.DownloadAndApply|DownloadAndApply)[`']"
+        linters:
+          - gocyclo
+          - funlen
+
+      # Over the length or statement limit, each a straight sequence (setup of
+      # a shell, of the log files, of one event; one poll; one apply; one
+      # validation pass) that splitting would only scatter. One rule per file:
+      # other functions of the same names stay checked.
+      - path: desktop/backend/pty\.go
+        text: "Function 'CreateShell' "
+        linters: [funlen]
+      - path: desktop/backend/logging\.go
+        text: "Function 'InitFileLogging' "
+        linters: [funlen]
+      - path: desktop/backend/resources\.go
+        text: "Function 'buildSingleResourceEvent' "
+        linters: [funlen]
+      - path: internal/core/metrics/poller\.go
+        text: "Function 'doPoll' "
+        linters: [funlen]
+      - path: internal/core/operations/apply\.go
+        text: "Function 'ApplyManifest' "
+        linters: [funlen]
+      - path: internal/kubernetes/cluster_health\.go
+        text: "Function 'validateAllClusters' "
+        linters: [funlen]
+
+      # Test fixtures other packages' tests import (so not a _test.go file):
+      # their only callers are tests, which this config does not lint.
+      - path: (^|/)testing_helpers\.go$
+        linters:
+          - unused

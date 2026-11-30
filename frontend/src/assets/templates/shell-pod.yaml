@@ -1,0 +1,76 @@
+# shell-pod.yaml — Shell pod: kubectl and network tools in one namespace (vorp-shell).
+#
+# Alt+1 in Shell mode deploys it into the namespace selected in the app. The
+# "vorp-shell" names below get a per-person suffix at deploy time
+# (vorp-shell-<id>) and the namespace is filled in; an object you rename here
+# keeps your name.
+#
+# What it grants:
+#   A ServiceAccount bound to the built-in ClusterRole "edit" in this namespace.
+#   kubectl inside the pod acts as that ServiceAccount, not as you, so the
+#   cluster's audit log records the ServiceAccount. "edit" reads and writes most
+#   objects in the namespace, Secrets included.
+#   Creating the RoleBinding needs the right to grant roles in the namespace
+#   (role "admin"). Without it the app offers to deploy the pod without the
+#   binding, and kubectl in the pod then has no access.
+# Who else can use it:
+#   Anyone allowed to exec into pods of this namespace, including groups that
+#   have pods/exec across the whole cluster.
+# Lifetime:
+#   The pod stops by itself after 4 hours (activeDeadlineSeconds); Alt+1 again
+#   recreates it. Ctrl+Alt+1 removes the RoleBinding first, then the pod and the
+#   ServiceAccount.
+# Security:
+#   No host access; meets the "restricted" Pod Security Standard. Adjust this
+#   manifest to your own security model: the role, the lifetime, the image.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: vorp-shell
+  labels:
+    app.kubernetes.io/managed-by: vorpilot
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: vorp-shell
+  labels:
+    app.kubernetes.io/managed-by: vorpilot
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: edit
+subjects:
+  - kind: ServiceAccount
+    name: vorp-shell
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: vorp-shell
+  labels:
+    app.kubernetes.io/managed-by: vorpilot
+spec:
+  serviceAccountName: vorp-shell
+  activeDeadlineSeconds: 14400
+  securityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+    sysctls:
+      - name: net.ipv4.ping_group_range
+        value: "0 2147483647"
+  containers:
+    - name: shell
+      image: ghcr.io/vortilis/vorp-shell:1.35.9
+      imagePullPolicy: IfNotPresent
+      command:
+        - sleep
+        - infinity
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+            - ALL
+  restartPolicy: Never
+  terminationGracePeriodSeconds: 0

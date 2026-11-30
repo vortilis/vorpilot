@@ -1,0 +1,420 @@
+/**
+ * Router configuration
+ *
+ * URL Structure:
+ * - / → Home (no cluster context)
+ * - /c/:cluster/:resourceType → Resource list view (all namespaces)
+ * - /c/:cluster/:resourceType?ns=X → Resource list view (specific namespace)
+ * - /c/:cluster/:resourceType/:name?ns=X → Resource detail view (ns required for namespaced)
+ *
+ * Resource Type Resolution:
+ * - All routes use params.resourceType (dynamic)
+ * - useRouteContext() extracts resourceType from params
+ * - getViewConfig() provides label/icon for any resource type
+ *
+ * Desktop restart:
+ * - Wails app restart loses URL, so route is saved/restored via localStorage
+ * - See usePlatform.ts for save logic, router.isReady() for restore
+ *
+ * Legacy routes (backward compatibility):
+ * - /clusters → redirects to /
+ * - /clusters/:clusterId → redirects to /c/:cluster/pods
+ */
+import { createRouter, createWebHashHistory, type RouteRecordRaw } from 'vue-router'
+import { useContextStore } from '@/stores/contextStore'
+import { useRecentViewsStore } from '@/stores/recentViewsStore'
+import { isKnownNonAdmin } from '@/composables/useIdentity'
+import { useFilterStore } from '@/stores/filterStore'
+import { useLabelFilterStore } from '@/stores/labelFilterStore'
+import { useFieldFilterStore } from '@/stores/fieldFilterStore'
+import { getViewConfig } from '@/config/resourceViewConfig'
+import { stripColumnTerms } from '@/lib/filterParser'
+import { buildEffectivePath } from '@/lib/parseViewFilters'
+import { consumeSavedRoute } from '@/composables/usePlatform'
+import AppLayout from '@/layouts/AppLayout.vue'
+
+// Augment vue-router's RouteMeta interface to include all keys consumed by
+// router code (`isReport`, `isDetail`, `hasBackNav`, …). Partial augmentation replaces the empty default
+// in some tsconfigs — declaring all keys here prevents type-check breakage
+// at existing read sites.
+declare module 'vue-router' {
+  interface RouteMeta {
+    /** True for views under /reports/ — used by sidebar isReport*Active checks. */
+    isReport?: boolean
+    /**
+     * True for resource-detail views — used by router.afterEach + usePinAction.
+     * Without reopenOnIdentity, AppLayout also keys the view on its target
+     * (path + ns + container), so a new target remounts it.
+     */
+    isDetail?: boolean
+    /**
+     * True for views that should respond to Backspace / Escape with
+     * router.back() via the global keyboard layer. Consumed by
+     * useGlobalKeyboard ('global.back' L99-106, 'global.escape' L143-146),
+     * which triggers router.back() when `route.meta.isDetail OR
+     * route.meta.hasBackNav` is true. Detail views activate via the
+     * isDetail branch and do NOT set hasBackNav. Currently set on:
+     * /settings and all four /reports/* routes (port-forwards, topology,
+     * permissions, cluster-health).
+     */
+    hasBackNav?: boolean
+    /**
+     * A data view that remounts when the session's groups change
+     * (AppLayout keys it on dataViewEpoch), so it reopens its streams under the
+     * new groups. Never set on views holding a shell, a stream with its own
+     * identity handling or unsaved edits (exec, logs, yaml, files, deploy):
+     * those are keyed on their target instead (routeViewKey).
+     */
+    reopenOnIdentity?: boolean
+  }
+}
+
+// Lazy-loaded views
+const HomeView = () => import('@/features/clusters/ClusterPlaceholder.vue')
+const ResourceView = () => import('@/features/resources/ResourceView.vue')
+const ResourceDetailPage = () => import('@/features/resources/ResourceDetailPage.vue')
+const SettingsPage = () => import('@/features/settings/SettingsPage.vue')
+
+/**
+ * Name of the app layout route: an extension's routes go under it
+ * (extensions/types.ts routes; main.ts adds them before the first navigation).
+ */
+export const APP_LAYOUT_ROUTE = 'app'
+
+const routes: RouteRecordRaw[] = [
+  {
+    path: '/',
+    name: APP_LAYOUT_ROUTE,
+    component: AppLayout,
+    children: [
+      // Home (no cluster context)
+      {
+        path: '',
+        name: 'home',
+        component: HomeView,
+      },
+
+      // Settings page
+      {
+        path: 'settings',
+        name: 'settings',
+        component: SettingsPage,
+        meta: { hasBackNav: true },
+      },
+
+      // Compare two resources: outside /c/:cluster, the sides may sit in two
+      // clusters (the query names both, lib/resourceCompare.ts).
+      {
+        path: 'compare',
+        name: 'compare',
+        component: () => import('@/features/compare/CompareView.vue'),
+        // Left with either cluster and re-read on a changed identity
+        // (useCatalogMembership names both sides).
+        meta: { hasBackNav: true, reopenOnIdentity: true },
+      },
+
+      // Cluster-scoped routes
+      {
+        path: 'c/:cluster',
+        children: [
+          // Default redirect: admin -> cluster-health, non-admin -> pods
+          {
+            path: '',
+            redirect: (to) => {
+              const cluster = encodeURIComponent(to.params.cluster as string)
+              if (isKnownNonAdmin()) {
+                return `/c/${cluster}/pods`
+              }
+              return `/c/${cluster}/reports/cluster-health`
+            },
+          },
+
+          // Overview redirects to cluster health dashboard (or pods for non-admin)
+          {
+            path: 'overview',
+            redirect: (to) => {
+              const cluster = encodeURIComponent(to.params.cluster as string)
+              if (isKnownNonAdmin()) {
+                return `/c/${cluster}/pods`
+              }
+              return `/c/${cluster}/reports/cluster-health`
+            },
+          },
+
+          // YAML view (MUST be before :resourceType/:name)
+          // Matches: /c/:cluster/:resourceType/:name/yaml
+          {
+            path: ':resourceType/:name/yaml',
+            name: 'yaml',
+            component: () => import('@/features/resources/views/YamlView.vue'),
+            meta: { isDetail: true },
+          },
+
+          // Logs view (MUST be before :resourceType/:name)
+          // Matches: /c/:cluster/:resourceType/:name/logs
+          {
+            path: ':resourceType/:name/logs',
+            name: 'logs',
+            component: () => import('@/features/resources/views/LogsView.vue'),
+            meta: { isDetail: true },
+          },
+
+          // Exec view (MUST be before :resourceType/:name)
+          // Matches: /c/:cluster/:resourceType/:name/exec?ns=X&container=Y
+          {
+            path: ':resourceType/:name/exec',
+            name: 'exec',
+            component: () => import('@/features/resources/views/ExecView.vue'),
+            meta: { isDetail: true },
+          },
+
+          // Files view (MUST be before :resourceType/:name)
+          // Matches: /c/:cluster/:resourceType/:name/files?ns=X&container=Y
+          {
+            path: ':resourceType/:name/files',
+            name: 'files',
+            component: () => import('@/features/resources/views/FileBrowserView.vue'),
+            meta: { isDetail: true },
+          },
+
+          // Topology view (MUST be before :resourceType/:name)
+          // Matches: /c/:cluster/:resourceType/:name/topology?ns=X
+          {
+            path: ':resourceType/:name/topology',
+            name: 'resource-topology',
+            component: () => import('@/features/resources/views/TopologyRouteView.vue'),
+            meta: { isDetail: true, reopenOnIdentity: true },
+          },
+
+          // All resources view (MUST be before :resourceType/:name)
+          // Matches: /c/:cluster/:resourceType/:name/all-resources
+          // Scaffold only — the body and the click navigation come later.
+          {
+            path: ':resourceType/:name/all-resources',
+            name: 'resource-all-resources',
+            component: () => import('@/features/resources/views/NamespaceAllResourcesView.vue'),
+            meta: { isDetail: true, reopenOnIdentity: true },
+          },
+
+          // Resource detail view
+          // Matches: /c/:cluster/:resourceType/:name
+          {
+            path: ':resourceType/:name',
+            name: 'resource-detail',
+            component: ResourceDetailPage,
+            meta: { isDetail: true, reopenOnIdentity: true },
+          },
+
+          // Reports section (MUST be before :resourceType catch-all)
+          // Matches: /c/:cluster/reports/topology
+          {
+            path: 'reports/topology',
+            name: 'topology',
+            component: () => import('@/features/reports/TopologyView.vue'),
+            meta: { isReport: true, hasBackNav: true, reopenOnIdentity: true },
+          },
+
+          // Permissions report
+          {
+            path: 'reports/permissions',
+            name: 'permissions',
+            component: () => import('@/features/reports/PermissionsView.vue'),
+            meta: { isReport: true, hasBackNav: true, reopenOnIdentity: true },
+          },
+
+          // Port Forward Sessions report
+          {
+            path: 'reports/port-forwards',
+            name: 'port-forwards',
+            component: () => import('@/features/reports/PortForwardSessionsView.vue'),
+            // hasBackNav enables Esc/Backspace via the global keyboard layer.
+            // Server CE has no port-forward: the view shows a notice there.
+            meta: { isReport: true, hasBackNav: true, reopenOnIdentity: true },
+          },
+
+          // Helm releases report and a release's page (its operations included, every deployment).
+          // The report's namespace is the app's ?ns= (none: every namespace), which the sidebar's
+          // namespace selector and the report's picker both set: only that namespace's releases
+          // are listed and read.
+          {
+            path: 'reports/helm-releases',
+            name: 'helm-releases',
+            component: () => import('@/features/reports/HelmReleasesView.vue'),
+            meta: { isReport: true, hasBackNav: true, reopenOnIdentity: true },
+          },
+          {
+            path: 'reports/helm-releases/:namespace/:release',
+            name: 'helm-release',
+            component: () => import('@/features/reports/helm/HelmReleasePage.vue'),
+            meta: { isReport: true, hasBackNav: true, reopenOnIdentity: true },
+          },
+
+          // Cluster Health Dashboard (admin-gated)
+          {
+            path: 'reports/cluster-health',
+            name: 'cluster-health',
+            component: () => import('@/features/reports/ClusterHealthView.vue'),
+            meta: { isReport: true, hasBackNav: true, reopenOnIdentity: true },
+            beforeEnter: (to) => {
+              if (isKnownNonAdmin()) {
+                return `/c/${encodeURIComponent(to.params.cluster as string)}/pods`
+              }
+              // undefined return = proceed normally
+            },
+          },
+
+          // Deploy manifest view (MUST be before :resourceType catch-all)
+          // Matches: /c/:cluster/deploy
+          {
+            path: 'deploy',
+            name: 'cluster-deploy',
+            component: () => import('@/features/resources/views/DeployView.vue'),
+            meta: { isDetail: true },
+          },
+
+          // Resource list view (LAST - catch-all)
+          // Matches: /c/:cluster/:resourceType
+          {
+            path: ':resourceType',
+            name: 'resource-list',
+            component: ResourceView,
+            meta: { reopenOnIdentity: true },
+          },
+        ],
+      },
+
+      // Legacy routes (backward compatibility)
+      {
+        path: 'clusters',
+        redirect: '/',
+      },
+      {
+        path: 'clusters/:clusterId',
+        redirect: (to) => {
+          const cluster = encodeURIComponent(to.params.clusterId as string)
+          if (isKnownNonAdmin()) {
+            return `/c/${cluster}/pods`
+          }
+          return `/c/${cluster}/reports/cluster-health`
+        },
+      },
+
+      // Anything else goes home: a link to a page this build does not have
+      // (e.g. an extension's page, opened on the core alone) must not leave an empty
+      // layout. Any real route outranks it, an extension's too.
+      { path: ':pathMatch(.*)*', redirect: '/' },
+    ],
+  },
+]
+
+export const router = createRouter({
+  // Use hash history for Wails (file:// protocol)
+  history: createWebHashHistory(),
+  routes,
+})
+
+// Carry plain-text filter across sidebar navigation.
+// Column terms (status:Running) stripped — they reference resource-specific columns.
+router.beforeEach((to) => {
+  const isToListView = to.params.resourceType && !to.meta.isDetail
+  if (!isToListView) return
+
+  // Consume one-shot carry suppression flag BEFORE other guards.
+  // Must be consumed even when to.query.filter exists, otherwise
+  // the flag leaks to the next navigation (e.g., sidebar click).
+  const filterStore = useFilterStore()
+  const carryDisabled = filterStore.consumeCarryDisabled()
+
+  if (to.query.filter || to.query.drilldownFrom) return
+  if (carryDisabled) return
+  if (!filterStore.text) return
+
+  const carried = stripColumnTerms(filterStore.text)
+  if (!carried) return
+
+  return { path: to.path, query: { ...to.query, filter: carried } }
+})
+
+// Router hooks for context sync
+router.afterEach((to, from) => {
+  const cluster = to.params.cluster as string | undefined
+  const ns = (to.query.ns as string) || null
+  const resourceType = to.params.resourceType as string | undefined
+
+  // Update context store
+  if (cluster) {
+    const contextStore = useContextStore()
+    contextStore.setCluster(cluster)
+    // Don't update namespace on detail views - preserve list context for back navigation
+    if (!to.meta.isDetail) {
+      contextStore.setNamespace(ns)
+    }
+  }
+
+  // Stamp current text filter into the leaving view's recent entry.
+  // filterStore.text still holds the OLD value here (setText happens below).
+  // This ensures Recent Views badges reflect the filter that was active when leaving.
+  const filterStore = useFilterStore()
+  const fromCluster = from.params.cluster as string | undefined
+  const fromResourceType = from.params.resourceType as string | undefined
+  if (fromCluster && fromResourceType && !from.meta.isDetail) {
+    const recentViewsStore = useRecentViewsStore()
+    const effectivePath = buildEffectivePath(from.fullPath, filterStore.text)
+    recentViewsStore.updateViewPath(from.fullPath, effectivePath)
+  }
+
+  // Track recent views (only list views, not detail/home/settings)
+  if (cluster && resourceType && !to.meta.isDetail) {
+    const config = getViewConfig(resourceType)
+    const recentViewsStore = useRecentViewsStore()
+    recentViewsStore.addView({
+      path: to.fullPath,
+      cluster,
+      namespace: ns || 'All',
+      label: config.label,
+      icon: config.icon ?? 'Box',
+    })
+  }
+
+  // Update filter state
+  // Sync filter from URL → filterStore (single source of truth for persistence).
+  // On navigation: URL ?filter param drives filterStore state.
+  // Sidebar switch (no ?filter) → clears filter. Back from drilldown/detail → restores filter.
+  const filterParam = (to.query.filter as string) || ''
+  filterStore.setText(filterParam)
+
+  // Set active state (controls UI visibility, NOT filter text)
+  filterStore.setActive(!!resourceType && !to.meta.isDetail)
+
+  // URL → Store: sync labelSelector query param to labelFilterStore.
+  // afterEach timing guarantees store is populated before component mount,
+  // so subscribe() in useResourceData reads correct labelSelector on first load.
+  // Consistent with ns → contextStore pattern.
+  // NOTE: useLabelFilterStore() here is safe — afterEach callbacks run lazily
+  // (only after a navigation event), by which time app.use(createPinia()) has run.
+  const labelSelectorParam = (to.query.labelSelector as string) || ''
+  const labelFilterStore = useLabelFilterStore()
+  labelFilterStore.setFromSelector(labelSelectorParam)
+
+  // URL → Store: sync fieldSelector query param to fieldFilterStore.
+  // Same pattern as labelFilterStore above.
+  const fieldSelectorParam = (to.query.fieldSelector as string) || ''
+  const fieldFilterStore = useFieldFilterStore()
+  fieldFilterStore.setFromSelector(fieldSelectorParam)
+})
+
+// Note: No beforeEach guard for namespace requirement
+// Cluster-scoped resources (nodes, namespaces, storageclasses, etc.) don't need namespace
+// ResourceDetailPage handles a missing namespace: Secrets and ConfigMaps say it is
+// missing and open nothing, other kinds open by name
+
+// Restore route after desktop restart
+// Wails app restart loses the URL, so route is saved/restored via localStorage
+router.isReady().then(() => {
+  const savedRoute = consumeSavedRoute()
+  if (savedRoute && router.currentRoute.value.path === '/') {
+    router.replace(savedRoute)
+  }
+})
+
+export default router

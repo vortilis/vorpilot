@@ -1,0 +1,14 @@
+# The context of Dockerfile.scout: the Go module without what building
+# ./cmd/scout never reads. An extension laid in at internal/enterprise stays out
+# (the build would refuse it), and so does the Go workspace that adds its module
+# (it would name a module missing from the context): this image is the core alone.
+.git
+.tools
+bin
+build
+desktop
+frontend
+internal/enterprise
+go.work
+go.work.sum
+**/node_modules

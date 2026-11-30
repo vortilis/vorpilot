@@ -1,0 +1,46 @@
+syntax = "proto3";
+
+package scout.v1;
+
+option go_package = "vortilis.com/vorpilot/gen/go/scout/v1;scoutv1";
+
+// ===================================================================
+// SystemService - System information and health
+// ===================================================================
+// Provides system-level information about the Scout server.
+// Used for version verification, health checks, and diagnostics.
+service SystemService {
+  // GetVersion returns the build version (git commit) of the running server.
+  // Used by CI to verify that the deployed binary matches the expected commit.
+  rpc GetVersion(GetVersionRequest) returns (GetVersionResponse);
+
+  // GetConfig returns exposed server runtime configuration values.
+  // Only fields tagged expose:"true" are included. Keys are ENV variable names.
+  rpc GetConfig(GetConfigRequest) returns (GetConfigResponse);
+}
+
+// Request for GetVersion - empty, no parameters needed
+message GetVersionRequest {}
+
+// Response with version information
+message GetVersionResponse {
+  // Git commit hash (short form, e.g., "abc1234")
+  // Set at build time via ldflags
+  string version = 1;
+
+  // Build timestamp (optional, for future use)
+  string build_time = 2;
+
+  // Go version used for build (optional, for diagnostics)
+  string go_version = 3;
+}
+
+// Request for GetConfig - empty, no parameters needed
+message GetConfigRequest {}
+
+// Response with exposed configuration key-value pairs.
+// Keys are ENV variable names (e.g., "SCOUT_FIELD_MANAGER").
+// Values are string representations of current runtime values.
+message GetConfigResponse {
+  map<string, string> config = 1;
+}

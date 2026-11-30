@@ -1,0 +1,53 @@
+/**
+ * styles/bar-base.css — Shared styles for metric bar cells (pods, nodes, namespaces, workloads).
+ *
+ * Used by:
+ *   - MetricBarCell.vue (pods metrics)
+ *   - NodeMetricBarCell.vue (node CPU/MEM metrics)
+ *   - NsMetricBarCell.vue (namespace CPU/MEM metrics)
+ *   - WlMetricBarCell.vue (workload CPU/MEM metrics)
+ */
+
+.bar-track {
+  flex: 1;
+  min-width: 40px;
+  height: 6px;
+  background: var(--muted);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.bar-fill {
+  height: 100%;
+  border-radius: 3px;
+  transition: width 0.3s ease;
+}
+
+.bar-fill--overcommit {
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--status-error),
+    var(--status-error) 2px,
+    transparent 2px,
+    transparent 4px
+  ) !important;
+}
+
+.metric-label {
+  font-family: monospace;
+  font-size: 0.7rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 28px;
+  color: var(--muted-foreground);
+}
+
+.metric-label--left {
+  text-align: right;
+}
+
+.metric-label--right {
+  text-align: left;
+  opacity: 0.7;
+}

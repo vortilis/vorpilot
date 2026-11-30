@@ -1,0 +1,650 @@
+syntax = "proto3";
+
+package scout.v1;
+
+option go_package = "vortilis.com/vorpilot/gen/go/scout/v1;scoutv1";
+
+import "google/protobuf/timestamp.proto";
+
+// ============================================================================
+// HelmService - Helm releases of a cluster and the operations on them
+// ============================================================================
+// Helm keeps every revision of a release in a Secret of type
+// helm.sh/release.v1 (labels name, owner=helm, status, version, modifiedAt;
+// data.release = base64(gzip(JSON))). Scout reads those Secrets with the
+// caller's credentials — on Server, as the impersonated user — and never
+// caches them in an informer: reading Helm releases is reading Secrets. The
+// operations (rollback, uninstall, new values) run with the same credentials.
+//
+// Errors, for every method: unknown or hidden cluster INVALID_ARGUMENT, not
+// ready FAILED_PRECONDITION, Secrets refused PERMISSION_DENIED (the client says
+// "access denied" and nothing more), a release or revision absent NOT_FOUND, a
+// damaged or oversized release record DATA_LOSS.
+
+service HelmService {
+  // ListHelmReleases lists the releases of a cluster (or of one namespace):
+  // the latest revision of each. A caller who may read Secrets in only some
+  // namespaces gets the releases there (partial = true).
+  rpc ListHelmReleases(ListHelmReleasesRequest) returns (ListHelmReleasesResponse);
+
+  // GetHelmReleaseSummaries reads the named revisions in full, for rows a
+  // labels-only list returned: chart, versions, description. At most 50 per
+  // call (INVALID_ARGUMENT above).
+  rpc GetHelmReleaseSummaries(GetHelmReleaseSummariesRequest) returns (GetHelmReleaseSummariesResponse);
+
+  // GetHelmReleaseHistory lists the revisions of one release, newest first.
+  rpc GetHelmReleaseHistory(GetHelmReleaseHistoryRequest) returns (GetHelmReleaseHistoryResponse);
+
+  // GetHelmRelease returns one revision in full: notes, values, manifest,
+  // subcharts, hooks, the resources of its manifest and the chart's README.
+  rpc GetHelmRelease(GetHelmReleaseRequest) returns (GetHelmReleaseResponse);
+
+  // GetHelmReleaseFailure explains a revision whose operation failed or is
+  // still pending: Helm's error, the hooks and how their last run went, and
+  // the resources of the manifest that are not ready. Read with the caller's
+  // credentials: what it may not read is reported as forbidden, not skipped.
+  rpc GetHelmReleaseFailure(GetHelmReleaseFailureRequest) returns (GetHelmReleaseFailureResponse);
+
+  // PlanHelmOperation checks an operation before the user confirms it: the
+  // permissions it needs that the caller lacks, why it is refused outright
+  // (the release this server runs from), what an uninstall removes and keeps,
+  // and whether a GitOps controller manages the release.
+  rpc PlanHelmOperation(PlanHelmOperationRequest) returns (PlanHelmOperationResponse);
+
+  // RunHelmOperation runs a rollback, a redeploy (a rollback to the current
+  // revision), an uninstall, a values upgrade or a chart upgrade with the
+  // caller's credentials, streaming its
+  // progress and then its result. The operation does not depend on the
+  // stream: a client that goes away leaves it running to the end.
+  rpc RunHelmOperation(RunHelmOperationRequest) returns (stream HelmOperationUpdate);
+
+  // PreviewHelmValues renders an upgrade with new user values from the chart
+  // the latest revision stores, reviews the permissions applying it and
+  // running its upgrade hooks need and has the API server dry-run apply each
+  // object of both, with the caller's credentials: the manifest it would
+  // apply, the hooks it would run and what stands in the way. By default only
+  // the parent is rendered, the subcharts stay as they were, and values aimed
+  // at a subchart are refused (INVALID_ARGUMENT naming the keys); full_render
+  // fetches the subcharts and renders the whole chart.
+  rpc PreviewHelmValues(PreviewHelmValuesRequest) returns (PreviewHelmValuesResponse);
+
+  // PreviewHelmChartUpgrade renders an upgrade to another version of the
+  // release's chart, downloaded from a chart source, with new user values:
+  // the whole chart renders, its subcharts as the archive vendors them. The
+  // permission review and the per-object dry run are PreviewHelmValues'. A
+  // chart missing a dependency its Chart.yaml names is refused
+  // (FAILED_PRECONDITION).
+  rpc PreviewHelmChartUpgrade(PreviewHelmChartUpgradeRequest) returns (PreviewHelmChartUpgradeResponse);
+
+  // ListHelmSources lists the chart sources this deployment reads: on a
+  // server the administrator's list (none: no outbound request at all), on
+  // Desktop the user's Helm repositories. Credentials are never returned.
+  rpc ListHelmSources(ListHelmSourcesRequest) returns (ListHelmSourcesResponse);
+
+  // GetHelmChartUpdates answers, for each chart (name and installed version),
+  // the newest version the sources hold above it — the report's "update
+  // available". Charts no source holds come back with no source.
+  rpc GetHelmChartUpdates(GetHelmChartUpdatesRequest) returns (GetHelmChartUpdatesResponse);
+
+  // GetHelmChartVersions lists a chart's versions per source that holds it.
+  rpc GetHelmChartVersions(GetHelmChartVersionsRequest) returns (GetHelmChartVersionsResponse);
+
+  // SearchHelmCharts finds charts by name or description in the configured
+  // sources' indexes (an OCI source answers an exact chart name only), and in
+  // Artifact Hub when it is on (ListHelmSourcesResponse.artifact_hub).
+  rpc SearchHelmCharts(SearchHelmChartsRequest) returns (SearchHelmChartsResponse);
+
+  // GetHelmChart is one version of a chart from a source or Artifact Hub: its
+  // description, README, default values, values schema, Kubernetes range and
+  // CRDs.
+  rpc GetHelmChart(GetHelmChartRequest) returns (GetHelmChartResponse);
+
+  // PreviewHelmInstall checks an install before it runs: the release name,
+  // the chart's Kubernetes range, the render with the user's values (dry run),
+  // the permissions it needs and what the API server says to each object.
+  // RunHelmOperation (kind INSTALL) runs it only with the archive previewed.
+  rpc PreviewHelmInstall(PreviewHelmInstallRequest) returns (PreviewHelmInstallResponse);
+}
+
+message SearchHelmChartsRequest {
+  string query = 1;
+}
+
+message HelmChartSearchResult {
+  string source = 1;       // "" for a chart Artifact Hub lists
+  string name = 2;
+  string version = 3;      // the newest version (pre-releases left out)
+  string app_version = 4;
+  string description = 5;
+  bool deprecated = 6;
+  // A chart Artifact Hub lists: the catalog's repository name (pass it as
+  // artifact_hub_repository), the repository's address and the catalog's
+  // marks. Unset for a chart of the sources.
+  string artifact_hub_repository = 7;
+  string repository_url = 8;
+  bool signed = 9;
+  bool official = 10;
+  bool verified_publisher = 11;
+}
+
+message SearchHelmChartsResponse {
+  repeated HelmChartSearchResult results = 1;
+  repeated string errors = 2;  // "source: reason" for sources not read
+  bool truncated = 3;          // more matched than the answer holds
+}
+
+message GetHelmChartRequest {
+  // Where the chart is: a source's name, or (instead) an Artifact Hub
+  // repository's name — exactly one of them.
+  string source = 1;
+  string chart = 2;
+  string version = 3;
+  string artifact_hub_repository = 4;
+}
+
+message GetHelmChartResponse {
+  string name = 1;
+  string version = 2;
+  string app_version = 3;
+  string description = 4;
+  string readme = 5;
+  string values_yaml = 6;         // the chart's default values, as written
+  string values_schema_json = 7;  // values.schema.json, "" when none
+  string kube_version = 8;        // Chart.yaml kubeVersion, "" when none
+  bool deprecated = 9;
+  repeated string crds = 10;      // names of the definitions in crds/
+  string digest = 11;             // sha256 of the archive
+  string home = 12;
+  repeated string sources = 13;
+  // A chart from Artifact Hub: its versions there (newest first), the
+  // repository's address, where the archive is (https://… or oci://…), and
+  // the catalog's marks. Its details come from the catalog alone (no archive
+  // is fetched to look at it): digest and crds stay empty, the preview has
+  // them. A source's chart has its versions in GetHelmChartVersions.
+  repeated string versions = 14;
+  string repository_url = 15;
+  string content_url = 16;
+  bool signed = 17;
+  bool official = 18;
+  bool verified_publisher = 19;
+}
+
+message PreviewHelmInstallRequest {
+  string cluster_id = 1;
+  string namespace = 2;
+  string name = 3;               // the release name
+  string source = 4;
+  string chart = 5;
+  string chart_version = 6;
+  string values_yaml = 7;        // the user's overrides only, not the defaults
+  bool create_namespace = 8;
+  string artifact_hub_repository = 9;  // instead of source (GetHelmChartRequest)
+}
+
+message PreviewHelmInstallResponse {
+  // Why the install cannot run at all (the name taken or invalid, the chart's
+  // Kubernetes range, a protected chart); empty otherwise. Nothing else is
+  // set when it is.
+  string blocked_reason = 1;
+  string manifest = 2;
+  repeated HelmHook hooks = 3;
+  repeated HelmPermissionGap denied = 4;
+  bool permissions_unknown = 5;
+  repeated string apply_errors = 6;  // "Kind name: reason"
+  repeated string notes = 7;         // what is checked later, or left alone
+  string chart_digest = 8;           // pass to RunHelmOperation
+  bool namespace_missing = 9;
+  int32 timeout_seconds = 10;
+}
+
+message ListHelmSourcesRequest {}
+
+message HelmSource {
+  string name = 1;
+  string kind = 2;    // "http" or "oci"
+  string url = 3;
+  // "server" (the administrator's list), "helm" (the user's Helm), "app"
+  // (Desktop's own list), or a word of the extension that added the source.
+  string origin = 4;
+}
+
+message ListHelmSourcesResponse {
+  repeated HelmSource sources = 1;
+  // outbound_enabled: false on a server with no sources configured.
+  bool outbound_enabled = 2;
+  // artifact_hub: the search also covers Artifact Hub and its charts install.
+  bool artifact_hub = 3;
+}
+
+message HelmChartRef {
+  string name = 1;
+  string version = 2;  // installed version
+  // The installed chart's home and sources (HelmReleaseSummary): a source
+  // whose chart of that name names other ones is another project's.
+  string home = 3;
+  repeated string sources = 4;
+}
+
+message GetHelmChartUpdatesRequest {
+  repeated HelmChartRef charts = 1;
+}
+
+message HelmChartUpdate {
+  string name = 1;
+  string version = 2;           // installed version, as asked
+  string source = 3;            // the source with the newest version; "" when none holds the chart
+  string latest = 4;            // newest version above the installed one; "" when up to date
+  string latest_app_version = 5;
+  int32 newer_count = 6;
+  // ambiguous: several sources hold the chart (the page lets the user pick).
+  bool ambiguous = 7;
+}
+
+message GetHelmChartUpdatesResponse {
+  repeated HelmChartUpdate updates = 1;
+  // errors: sources that could not be read ("name: message"); the rest answered.
+  repeated string errors = 2;
+}
+
+message GetHelmChartVersionsRequest {
+  string chart = 1;
+  string current_version = 2;
+  string home = 3;              // as in HelmChartRef
+  repeated string sources = 4;
+}
+
+message HelmChartVersion {
+  string version = 1;
+  string app_version = 2;
+  string changelog = 3;  // a link from the chart's annotations; "" when none
+  bool newer = 4;        // above current_version (semver)
+}
+
+message HelmChartSourceVersions {
+  string source = 1;
+  repeated HelmChartVersion versions = 2;  // newest first
+  string error = 3;                        // the source could not be read
+  // foreign: the source's chart of that name is another project's (its home
+  // and sources share nothing with the installed chart's): listed, not offered.
+  bool foreign = 4;
+}
+
+message GetHelmChartVersionsResponse {
+  repeated HelmChartSourceVersions sources = 1;
+}
+
+message PreviewHelmValuesRequest {
+  string cluster_id = 1;
+  string namespace = 2;
+  string name = 3;
+  // values_yaml: the new user values, whole (they replace the previous ones).
+  string values_yaml = 4;
+  // full_render: fetch the subcharts from their repositories and render the
+  // whole chart (subchart values, conditions and tags then apply); refused
+  // with FAILED_PRECONDITION when the plan's full_render_unavailable says so.
+  bool full_render = 5;
+}
+
+// HelmSubchartVersion is the version of a subchart a full render fetches.
+message HelmSubchartVersion {
+  string values_key = 1;         // alias, else name
+  string chart = 2;              // the chart's own name
+  string version = 3;            // the version fetched
+  string installed_version = 4;  // what the cluster runs now (helm.sh/chart label); "" unknown
+  // from_range: neither the lock nor the version the cluster runs pins it
+  // (no lock; the running version unknown, outside the range or gone from
+  // the source); version is the newest within range, which the user confirms
+  // (RunHelmOperationRequest.subchart_versions).
+  bool from_range = 5;
+  string range = 6;
+  string source = 7;             // the chart source it comes from
+  string digest = 8;             // the archive's "sha256:<hex>", which the run must fetch again
+}
+
+message PreviewHelmValuesResponse {
+  string manifest = 1;
+  // parent_only: the chart has subcharts, rendered from the previous revision.
+  bool parent_only = 2;
+  // global_changes: leaf paths under "global" that change ("global.region");
+  // with parent_only they reach the parent only.
+  repeated string global_changes = 3;
+  // denied: permissions applying the new manifest needs that the caller
+  // lacks (dropped objects need delete); permissions_unknown: some could not
+  // be reviewed.
+  repeated HelmPermissionGap denied = 4;
+  bool permissions_unknown = 5;
+  // apply_errors: what the API server refused when each object of the new
+  // manifest was dry-run applied and each of its upgrade hooks' dry-run
+  // created ("Kind name: message").
+  repeated string apply_errors = 6;
+  // hooks: the upgrade hooks (pre- and post-upgrade) applying would run;
+  // denied covers what running them takes (create, watch, delete).
+  repeated HelmHook hooks = 7;
+  // A full render: the subcharts fetched, and the disabled ones it cannot
+  // turn on (the release keeps no condition or alias for them).
+  repeated HelmSubchartVersion subchart_versions = 8;
+  repeated string disabled_subcharts = 9;
+  // revision: the latest revision previewed against, which the run expects
+  // (RunHelmOperationRequest.expected_revision).
+  int32 revision = 10;
+}
+
+message PreviewHelmChartUpgradeRequest {
+  string cluster_id = 1;
+  string namespace = 2;
+  string name = 3;
+  string source = 4;         // the chart source's name (ListHelmSources)
+  string chart_version = 5;  // the version to upgrade to
+  // values_yaml: the new user values, whole (they replace the previous ones).
+  string values_yaml = 6;
+}
+
+message PreviewHelmChartUpgradeResponse {
+  string manifest = 1;
+  // The chart's default values before and after, as a release stores them
+  // (the enabled subcharts' defaults merged in), as YAML with sorted keys.
+  string default_values_from_yaml = 2;
+  string default_values_to_yaml = 3;
+  // dropped_values: paths of the user's values the old chart's defaults
+  // declared and the new chart's do not (likely renamed or removed).
+  repeated string dropped_values = 4;
+  string app_version = 5;  // the new chart's appVersion
+  // As in PreviewHelmValuesResponse.
+  repeated HelmPermissionGap denied = 6;
+  bool permissions_unknown = 7;
+  repeated string apply_errors = 8;
+  repeated HelmHook hooks = 9;
+  // chart_digest: the new version's archive ("sha256:<hex>"); revision: the
+  // latest revision previewed against. The run expects both unchanged.
+  string chart_digest = 10;
+  int32 revision = 11;
+}
+
+// HelmOperationKind is an operation that changes a release.
+enum HelmOperationKind {
+  HELM_OPERATION_KIND_UNSPECIFIED = 0;
+  // Roll back to a revision; to the current revision it is a redeploy.
+  HELM_OPERATION_KIND_ROLLBACK = 1;
+  HELM_OPERATION_KIND_UNINSTALL = 2;
+  // Upgrade with new user values from the stored chart (see PreviewHelmValues).
+  HELM_OPERATION_KIND_UPGRADE_VALUES = 3;
+  // Upgrade to another version of the chart from a chart source (see
+  // PreviewHelmChartUpgrade).
+  HELM_OPERATION_KIND_UPGRADE_CHART = 4;
+  // Install a chart from a chart source or Artifact Hub as a new release (see
+  // PreviewHelmInstall).
+  HELM_OPERATION_KIND_INSTALL = 5;
+}
+
+message PlanHelmOperationRequest {
+  string cluster_id = 1;
+  string namespace = 2;
+  string name = 3;
+  HelmOperationKind kind = 4;
+  int32 revision = 5;  // the rollback target
+}
+
+// HelmPermissionGap is one permission the operation needs and the caller
+// lacks.
+message HelmPermissionGap {
+  string verb = 1;
+  string group = 2;
+  string resource = 3;
+  string namespace = 4;  // "" for a cluster-scoped resource
+}
+
+message PlanHelmOperationResponse {
+  int32 current_revision = 1;
+  repeated HelmPermissionGap denied = 2;
+  // permissions_unknown: some reviews could not be evaluated; the operation
+  // may still fail on permissions.
+  bool permissions_unknown = 3;
+  // blocked_reason: why the operation is refused whatever the permissions;
+  // "" when it is not.
+  string blocked_reason = 4;
+  // For an uninstall: what it deletes and what stays by its resource policy.
+  repeated HelmResource removed = 5;
+  repeated HelmResource kept = 6;
+  // gitops_owner: the GitOps object that manages the release ("Flux
+  // HelmRelease apps/web"), which will undo the operation on its next sync;
+  // "" when none was found.
+  string gitops_owner = 7;
+  // timeout_seconds: how long the server lets the operation run (its helm
+  // --timeout), for the equivalent command the dialog shows.
+  int32 timeout_seconds = 8;
+  // full_render_unavailable: for a values upgrade of a chart with subcharts,
+  // why they cannot be fetched for a full render ("" when they can).
+  string full_render_unavailable = 9;
+}
+
+message RunHelmOperationRequest {
+  string cluster_id = 1;
+  string namespace = 2;
+  string name = 3;
+  HelmOperationKind kind = 4;
+  int32 revision = 5;       // the rollback target
+  bool keep_history = 6;    // uninstall: leave the records (status uninstalled)
+  string values_yaml = 7;   // an upgrade: the new user values, whole; an install: the overrides
+  // A chart upgrade or an install: the chart source's name and the version.
+  string source = 8;
+  string chart_version = 9;
+  // A values upgrade rendered in full (see PreviewHelmValuesRequest), with
+  // the versions the user confirmed for subcharts picked within their range
+  // (values key → version; HelmSubchartVersion.from_range); the others are
+  // fetched at the lock's version or the one the cluster runs.
+  bool full_render = 10;
+  map<string, string> subchart_versions = 11;
+  // What the preview showed, which an upgrade must still find (refused with
+  // FAILED_PRECONDITION when not): the latest revision, the chart archive's
+  // digest, and each fetched subchart's (values key → digest). Unset: not
+  // checked.
+  int32 expected_revision = 12;
+  string chart_digest = 13;
+  map<string, string> subchart_digests = 14;
+  // An install: the chart's name (with source and chart_version), and
+  // whether to create the namespace. chart_digest is required for it.
+  string chart = 15;
+  bool create_namespace = 16;
+  // An install from Artifact Hub: the catalog's repository, instead of source.
+  string artifact_hub_repository = 17;
+}
+
+message HelmOperationUpdate {
+  oneof update {
+    // progress: one line of Helm's own account of the operation.
+    string progress = 1;
+    HelmOperationResult result = 2;
+  }
+}
+
+message HelmOperationResult {
+  bool success = 1;
+  string error = 2;            // Helm's error when it failed
+  repeated string kept = 3;    // uninstall: "Kind/name" left by resource policy
+}
+
+// HelmReleaseSummary is one revision of a release, as a table row.
+message HelmReleaseSummary {
+  string name = 1;
+  string namespace = 2;
+  int32 revision = 3;
+  // Helm's status: deployed, failed, pending-install, pending-upgrade,
+  // pending-rollback, uninstalling, uninstalled, superseded, unknown.
+  string status = 4;
+  string chart = 5;          // chart name
+  string chart_version = 6;
+  string app_version = 7;
+  google.protobuf.Timestamp updated = 8;
+  // Helm's description of the revision's operation ("Install complete",
+  // "Upgrade \"x\" failed: ..."). Empty when only the labels were read.
+  string description = 9;
+  // The chart's home and sources (Chart.yaml): which project it is, so a
+  // source holding another chart of the same name is not taken for it.
+  string chart_home = 10;
+  repeated string chart_sources = 11;
+}
+
+message ListHelmReleasesRequest {
+  string cluster_id = 1;
+  string namespace = 2; // empty: every namespace the caller may read
+  // labels_only: the rows from the release Secrets' labels alone (name,
+  // namespace, revision, status, updated), without reading any record, so a
+  // large list answers at once; GetHelmReleaseSummaries fills in the rest.
+  bool labels_only = 3;
+}
+
+message ListHelmReleasesResponse {
+  repeated HelmReleaseSummary releases = 1;
+  // partial: the caller may not read Secrets across the cluster; the list
+  // covers only the namespaces where it may.
+  bool partial = 2;
+  // Releases whose latest record could not be read in full (damaged,
+  // oversized, refused): listed from their labels only. 0 with labels_only.
+  int32 unreadable = 3;
+  // labels_only: the rows are the labels alone, as asked. A Scout that does
+  // not know the request field answers with full rows and leaves this false,
+  // so the client knows there is nothing more to read.
+  bool labels_only = 4;
+}
+
+// HelmRevisionRef names one revision of a release.
+message HelmRevisionRef {
+  string namespace = 1;
+  string name = 2;
+  int32 revision = 3;
+}
+
+message GetHelmReleaseSummariesRequest {
+  string cluster_id = 1;
+  repeated HelmRevisionRef releases = 2;
+}
+
+message GetHelmReleaseSummariesResponse {
+  // One per release asked, in its order. A record that could not be read
+  // (gone, damaged, oversized, refused) gives a row of the ref alone: name,
+  // namespace and revision, nothing else.
+  repeated HelmReleaseSummary releases = 1;
+  int32 unreadable = 2;
+}
+
+message GetHelmReleaseHistoryRequest {
+  string cluster_id = 1;
+  string namespace = 2;
+  string name = 3;
+}
+
+message GetHelmReleaseHistoryResponse {
+  repeated HelmReleaseSummary revisions = 1; // newest first
+  // Revisions older than the ones read in full (a release kept with a long
+  // history) come from their labels only: no chart version or description.
+  int32 labels_only = 2;
+}
+
+message GetHelmReleaseRequest {
+  string cluster_id = 1;
+  string namespace = 2;
+  string name = 3;
+  int32 revision = 4; // 0: the latest
+}
+
+// HelmSubchart is a first-level dependency of the release's chart. Helm keeps
+// no subchart templates in the release; their defaults and the user's values
+// live under the subchart's key (its alias, else its name).
+message HelmSubchart {
+  string name = 1;
+  string alias = 2;
+  string version = 3;      // as the chart's dependency names it (may be a range)
+  string repository = 4;   // https://, oci://, file:// or empty
+  string condition = 5;
+  bool enabled = 6;
+  string values_key = 7;   // alias, else name
+  string default_values_yaml = 8;
+  string user_values_yaml = 9;
+  // tags: the dependency's tags; values under tags.<tag> switch it like its
+  // condition (empty for a disabled one: Helm keeps no tags for it).
+  repeated string tags = 10;
+}
+
+// HelmLastRun is how a hook's last run went.
+message HelmLastRun {
+  google.protobuf.Timestamp started = 1;
+  google.protobuf.Timestamp completed = 2;
+  string phase = 3; // Unknown, Running, Succeeded, Failed
+}
+
+message HelmHook {
+  string name = 1;
+  string kind = 2;
+  string namespace = 3;
+  string path = 4;                  // template path (# Source)
+  repeated string events = 5;       // pre-install, post-upgrade, ...
+  int32 weight = 6;
+  repeated string delete_policies = 7;
+  HelmLastRun last_run = 8;
+}
+
+// HelmResource is one object of the rendered manifest.
+message HelmResource {
+  string api_version = 1;
+  string kind = 2;
+  string namespace = 3;   // the release's namespace for a namespaced object without one
+  string name = 4;
+  string source = 5;      // template path from "# Source"
+  // subchart: the subchart the template belongs to, "" for the chart itself;
+  // a nested one is "a/b".
+  string subchart = 6;
+  // resource_type: the object's resource as the UI keys it ("pods",
+  // "apps.deployments", a CRD's "group.plural"); "" when the cluster does not
+  // serve the kind.
+  string resource_type = 7;
+}
+
+message GetHelmReleaseResponse {
+  HelmReleaseSummary summary = 1;
+  string notes = 2;
+  google.protobuf.Timestamp first_deployed = 3;
+  string chart_description = 4;
+  string kube_version = 5;           // the chart's kubeVersion constraint
+  string user_values_yaml = 6;       // what the user set (helm get values)
+  string default_values_yaml = 7;    // the chart's values.yaml as stored
+  string computed_values_yaml = 8;   // both coalesced (helm get values --all)
+  string manifest = 9;
+  repeated HelmSubchart subcharts = 10;
+  repeated HelmHook hooks = 11;
+  repeated HelmResource resources = 12;
+  // The chart's README.md as Helm stored it with the release; "" when the
+  // chart has none or it is larger than the reader shows.
+  string readme = 13;
+}
+
+message GetHelmReleaseFailureRequest {
+  string cluster_id = 1;
+  string namespace = 2;
+  string name = 3;
+  int32 revision = 4; // 0: the latest
+}
+
+// HelmResourceState is a resource of the manifest and whether it is ready.
+message HelmResourceState {
+  HelmResource resource = 1;
+  // READY, NOT_READY, MISSING (not in the cluster), FORBIDDEN (the caller may
+  // not read it), UNKNOWN (could not be read or judged).
+  string state = 2;
+  string reason = 3;   // short, machine-like (ProgressDeadlineExceeded, Pending, ...)
+  string message = 4;  // human text from the object's status
+}
+
+message GetHelmReleaseFailureResponse {
+  HelmReleaseSummary summary = 1;
+  // pending_seconds: how long a pending-* revision has waited (0 otherwise).
+  int64 pending_seconds = 2;
+  // The hooks of the revision with their last run, the failed and running
+  // ones first.
+  repeated HelmHook hooks = 3;
+  // The manifest's resources that are not ready (and the ones that could not
+  // be judged); ready ones are left out.
+  repeated HelmResourceState resources = 4;
+  int32 resources_checked = 5;
+  // truncated: the manifest has more resources than are checked in one call.
+  bool truncated = 6;
+}

@@ -1,0 +1,220 @@
+<!--
+  Sparkline — a small SVG line chart over a fixed set of points:
+  the line broken at gaps, dashed reference lines (requests, limits,
+  capacity), restart marks, an optional shaded span at the start, and a
+  hover readout. No chart library: the geometry is sparklineGeometry.ts.
+  The SVG stretches to its container's width (preserveAspectRatio="none",
+  strokes not scaled); colors come from theme tokens.
+-->
+<template>
+  <div class="sparkline" :style="{ height: `${height}px` }">
+    <svg
+      ref="svgRef"
+      class="sparkline-svg"
+      :viewBox="`0 0 ${WIDTH} ${height}`"
+      preserveAspectRatio="none"
+      role="img"
+      :aria-label="label"
+      @pointermove="onPointerMove"
+      @pointerleave="hover = null"
+    >
+      <rect
+        v-if="shadeX !== null && shadeX > 0"
+        class="sparkline-shade"
+        x="0"
+        y="0"
+        :width="shadeX"
+        :height="height"
+      >
+        <title>{{ shadeLabel }}</title>
+      </rect>
+      <path
+        v-for="(d, i) in geometry.references"
+        :key="`ref-${i}`"
+        :d="d"
+        class="sparkline-ref"
+        :class="`sparkline-ref-${references[i]?.tone}`"
+        vector-effect="non-scaling-stroke"
+      />
+      <path :d="geometry.path" class="sparkline-line" :style="{ stroke: color }" vector-effect="non-scaling-stroke" />
+      <!-- A zero-length round-capped line: a dot the stretched viewBox does not squash. -->
+      <line
+        v-for="(dot, i) in geometry.dots"
+        :key="`dot-${i}`"
+        :x1="dot.x"
+        :x2="dot.x"
+        :y1="dot.y"
+        :y2="dot.y"
+        class="sparkline-dot"
+        :style="{ stroke: color }"
+        vector-effect="non-scaling-stroke"
+      />
+      <line
+        v-for="(marker, i) in placedMarkers"
+        :key="`marker-${i}`"
+        :x1="marker.x"
+        :x2="marker.x"
+        y1="0"
+        :y2="height"
+        class="sparkline-marker"
+        :class="{ 'sparkline-marker-oom': marker.oom }"
+        vector-effect="non-scaling-stroke"
+      >
+        <title>{{ marker.label }}</title>
+      </line>
+      <line
+        v-if="hover !== null"
+        :x1="hoverX"
+        :x2="hoverX"
+        y1="0"
+        :y2="height"
+        class="sparkline-cursor"
+        vector-effect="non-scaling-stroke"
+      />
+    </svg>
+    <div v-if="hover !== null" class="sparkline-readout" :class="hoverX > WIDTH / 2 ? 'left' : 'right'">
+      <span class="sparkline-time">{{ hoverTime }}</span>
+      <span>{{ hoverValue }}</span>
+      <span v-for="ref in hoverReferences" :key="ref.label" class="sparkline-readout-ref">{{ ref.label }} {{ ref.text }}</span>
+      <span
+        v-for="(marker, i) in hoverMarkers"
+        :key="`hm-${i}`"
+        class="sparkline-readout-marker"
+        :class="{ oom: marker.oom }"
+      >{{ marker.label }}</span>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+/**
+ * Sparkline — see the template comment. Dumb over props: the caller passes
+ * values on evenly spaced points (startMs + i·stepMs) and formats them.
+ */
+import { computed, ref } from 'vue'
+import {
+  formatChartTime, indexAtX, sparklineGeometry, xAt, xAtTime, type SparklineMarker, type SparklineReference,
+} from './sparklineGeometry'
+
+const props = withDefaults(defineProps<{
+  values: (number | null)[]
+  startMs: number
+  stepMs: number
+  format: (v: number) => string
+  /** The chart's accessible name. */
+  label: string
+  color?: string
+  references?: SparklineReference[]
+  markers?: SparklineMarker[]
+  /** Shade the chart before this time (e.g. pods not known then). */
+  shadeUntilMs?: number
+  shadeLabel?: string
+  height?: number
+}>(), {
+  color: 'var(--chart-1)',
+  references: () => [],
+  markers: () => [],
+  shadeUntilMs: undefined,
+  shadeLabel: '',
+  height: 64,
+})
+
+/** The viewBox width; the SVG is stretched to the container. */
+const WIDTH = 600
+const HEADROOM = 0.1
+
+const svgRef = ref<SVGSVGElement | null>(null)
+const hover = ref<number | null>(null)
+
+const geometry = computed(() => sparklineGeometry(
+  { values: props.values, references: props.references },
+  { width: WIDTH, height: props.height, headroom: HEADROOM },
+))
+
+const n = computed(() => props.values.length)
+
+const placedMarkers = computed(() => props.markers
+  .map(m => ({ ...m, x: xAtTime(m.atMs, props.startMs, props.stepMs, n.value, WIDTH) }))
+  .filter((m): m is SparklineMarker & { x: number } => m.x !== null))
+
+const shadeX = computed(() => {
+  if (props.shadeUntilMs === undefined) return null
+  const endMs = props.startMs + (n.value - 1) * props.stepMs
+  if (props.shadeUntilMs <= props.startMs) return null
+  if (props.shadeUntilMs >= endMs) return WIDTH
+  return xAtTime(props.shadeUntilMs, props.startMs, props.stepMs, n.value, WIDTH)
+})
+
+function onPointerMove(event: PointerEvent) {
+  const svg = svgRef.value
+  if (!svg) return
+  const rect = svg.getBoundingClientRect()
+  hover.value = indexAtX(((event.clientX - rect.left) / rect.width) * WIDTH, n.value, WIDTH)
+}
+
+const hoverX = computed(() => (hover.value === null ? 0 : xAt(hover.value, n.value, WIDTH)))
+
+const hoverTime = computed(() =>
+  hover.value === null ? '' : formatChartTime(props.startMs + hover.value * props.stepMs))
+
+const hoverValue = computed(() => {
+  if (hover.value === null) return ''
+  const v = props.values[hover.value]
+  return v === null || v === undefined ? 'no data' : props.format(v)
+})
+
+/** Marks within half a step of the hovered point (a 1px mark is hard to point at). */
+const hoverMarkers = computed(() => {
+  const i = hover.value
+  if (i === null) return []
+  const at = props.startMs + i * props.stepMs
+  return props.markers.filter(m => Math.abs(m.atMs - at) <= props.stepMs / 2)
+})
+
+const hoverReferences = computed(() => {
+  const i = hover.value
+  if (i === null) return []
+  return props.references.flatMap(ref => {
+    const v = ref.values ? ref.values[i] : ref.value
+    return v === null || v === undefined ? [] : [{ label: ref.label, text: props.format(v) }]
+  })
+})
+</script>
+
+<style scoped>
+.sparkline { position: relative; width: 100%; }
+.sparkline-svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.sparkline-line { fill: none; stroke-width: 1.5; stroke-linejoin: round; }
+.sparkline-dot { stroke-width: 3; stroke-linecap: round; }
+.sparkline-ref { fill: none; stroke-width: 1; stroke-dasharray: 4 3; }
+.sparkline-ref-request { stroke: var(--muted-foreground); }
+.sparkline-ref-limit { stroke: var(--color-status-error); }
+.sparkline-ref-capacity { stroke: var(--muted-foreground); stroke-dasharray: 2 2; }
+.sparkline-ref-quota { stroke: var(--chart-5); stroke-dasharray: 6 3; }
+.sparkline-marker { stroke: var(--color-status-warning); stroke-width: 1; }
+.sparkline-marker-oom { stroke: var(--color-status-error); stroke-width: 1.5; }
+.sparkline-cursor { stroke: var(--border); stroke-width: 1; }
+.sparkline-shade { fill: var(--muted); opacity: 0.6; }
+.sparkline-readout {
+  position: absolute;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 2px 6px;
+  font-size: 0.7rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.sparkline-readout.left { left: 4px; }
+.sparkline-readout.right { right: 4px; }
+.sparkline-time { color: var(--muted-foreground); }
+.sparkline-readout-ref { color: var(--muted-foreground); }
+.sparkline-readout-marker { color: var(--color-status-warning); }
+.sparkline-readout-marker.oom { color: var(--color-status-error); }
+</style>

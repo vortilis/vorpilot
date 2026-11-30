@@ -1,0 +1,21 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "VorPilot",
+  "outputfilename": "vorpilot",
+  "frontend:dir": "../frontend",
+  "frontend:install": "npm install",
+  "frontend:build": "npm run build",
+  "frontend:dev:watcher": "npm run dev",
+  "frontend:dev:serverUrl": "auto",
+  "author": {
+    "name": "Vortilis",
+    "email": "support@vortilis.com"
+  },
+  "info": {
+    "productName": "VorPilot",
+    "companyName": "Vortilis",
+    "productVersion": "1.0.0",
+    "comments": "VorPilot — Kubernetes management desktop client",
+    "copyright": "Copyright 2026 The VorPilot Authors. Licensed under the Apache License 2.0."
+  }
+}

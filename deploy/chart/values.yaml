@@ -1,0 +1,245 @@
+# Values of the vpce chart (VorPilot Server CE). Install it into a namespace of
+# its own (vp-ce in deploy/docs/server-ce.md): the resource names are fixed, so
+# one installation per namespace. Required: gateway.hostname, oidc.issuerUrl,
+# oidc.clientId, the OIDC client's secret (oidc.existingSecret, or
+# oidc.clientSecret and oidc.cookieSecret) and who gets in (oidc.allowedGroups,
+# or oidc.allowAnyUser).
+
+# The cluster DNS domain, for the in-cluster addresses Envoy routes to.
+clusterDomain: cluster.local
+
+# Pod placement for every pod of the chart, the Envoy Gateway proxy included
+# (e.g. a dedicated node pool with a taint). Each component may set its own
+# `scheduling` (scout, frontend, envoy, oauth2Proxy, gateway); per field the
+# component's wins over this one. A field is replaced, not merged. The proxy pod
+# takes no priorityClassName (EnvoyProxy has none). Each Deployment's component
+# also takes `extraEnv`: container env entries (valueFrom allowed) appended
+# after the chart's own.
+scheduling:
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  topologySpreadConstraints: []
+  priorityClassName: ""
+
+# Secrets every pod of the chart pulls its images with, the Envoy Gateway proxy
+# included: images from a private registry or mirror. Each entry is a Secret
+# name in this namespace (kubernetes.io/dockerconfigjson) or {name: <Secret>}.
+# Example: imagePullSecrets: [registry-key]
+imagePullSecrets: []
+
+scout:
+  image:
+    repository: ghcr.io/vortilis/vorpilot-scout-ce
+    tag: ""  # default: the chart's appVersion
+    pullPolicy: IfNotPresent
+  resources:
+    requests: {cpu: 100m, memory: 192Mi}
+  # Scout's log level: DEBUG, INFO, WARN or ERROR. Every successful API call is
+  # logged only at DEBUG (a request and a response line each).
+  logLevel: INFO
+  # json (one object per line, for log collectors), text, or colored (Scout's
+  # console layout; the chart turns its colors off).
+  logFormat: json
+  # More Scout settings as environment variables (SCOUT_*), added to the
+  # chart's own; a key set here replaces the chart's.
+  env: {}
+  # Chart sources for the Helm releases pages (newer chart versions, upgrades).
+  # Empty: Scout makes no outbound chart request at all. Scout reaches only
+  # these hosts for indexes and tags, and none that resolves to an internal
+  # address unless the source sets allowInternal (an in-cluster repository);
+  # chart archives may also come from public hosts the index or registry
+  # names (GitHub releases, a CDN). A private source names a Secret in this
+  # namespace with keys username and password (credentialsSecret): the chart
+  # lets Scout read exactly those Secrets. Credentials never go in the URL.
+  # Example:
+  #   helmSources:
+  #     - {name: bitnami, kind: oci, url: oci://registry-1.docker.io/bitnamicharts}
+  #     - {name: internal, kind: http, url: http://charts.charts.svc:8080, allowInternal: true}
+  #     - {name: private, kind: http, url: https://charts.example.com, credentialsSecret: charts-example-creds}
+  helmSources: []
+  # Artifact Hub (artifacthub.io): "Install chart" also searches the public
+  # catalog and installs a chart it lists from the repository the catalog
+  # names — public addresses only, never with credentials. Off: Scout makes no
+  # request to the catalog. Leave it off in a closed network.
+  artifactHub:
+    enabled: false
+  # The clusters Scout shows: its own cluster and the clusters of a kubeconfig
+  # Secret, either or both. Every signed-in user works with Scout's permissions
+  # on them: Server CE does not act as the individual user. Scout reads them at
+  # start; deploy/add-clusters.sh restarts it after changing the Secret.
+  clusterAccess:
+    # Scout's own cluster through its ServiceAccount, bound to clusterRole on
+    # the whole cluster. The built-in roles are view (read-only, no Secrets),
+    # edit and admin; exec into pods and other changes need edit or more — and
+    # edit and admin read the Secrets of every namespace, for every signed-in
+    # user.
+    inCluster:
+      enabled: true
+      name: local
+      clusterRole: view
+    # More clusters: a Secret of this namespace holding a gzip-compressed
+    # kubeconfig under the key kubeconfig.gz, which deploy/add-clusters.sh
+    # creates and extends from your kubeconfig. Empty: none. Its users need
+    # tokens or certificates: the image carries no exec credential plugins
+    # (cloud CLIs).
+    kubeconfigSecret: ""
+
+frontend:
+  image:
+    repository: ghcr.io/vortilis/vorpilot-frontend-ce
+    tag: ""  # default: the chart's appVersion
+    pullPolicy: IfNotPresent
+  resources:
+    requests: {cpu: 15m, memory: 24Mi}
+
+# The Envoy that serves the UI and Scout's gRPC-Web API behind one address and
+# asks oauth2-proxy whether each request is signed in.
+envoy:
+  image:
+    repository: envoyproxy/envoy
+    # The distroless build: no shell, runs as uid 65532 (the pod's
+    # securityContext); debug with `kubectl debug`, not `kubectl exec`.
+    tag: distroless-v1.39.6
+    pullPolicy: IfNotPresent
+  resources:
+    requests: {cpu: 30m, memory: 48Mi}
+  # A line per request on stdout (time, method, protocol, status, duration).
+  accessLog: true
+
+# The OIDC client of your identity provider. Its redirect URI is
+# https://<gateway.hostname>/oauth2/callback.
+oidc:
+  issuerUrl: ""
+  clientId: ""
+  # A Secret of this namespace with the keys client-secret and cookie-secret
+  # (32 random bytes, base64: openssl rand -base64 32 | tr '+/' '-_').
+  # After rotating it in place, restart oauth2-proxy
+  # (kubectl rollout restart deployment/oauth2-proxy).
+  existingSecret: ""
+  # Or both values here, and the chart creates the Secret.
+  clientSecret: ""
+  cookieSecret: ""
+  # The scopes asked for. Providers differ: some reject "groups" (send the groups
+  # claim by their own settings instead), some refresh a session only with
+  # "offline_access" (Dex, Keycloak) — without it the user signs in again when
+  # the ID token expires.
+  scope: openid email profile groups
+  emailClaim: email
+  groupsClaim: groups
+  # The gate: only members of these groups get in (the groupsClaim of the ID
+  # token). Required, unless allowAnyUser lets in every user the provider signs
+  # in — with a provider that lets anyone register, that is anyone.
+  allowedGroups: []
+  allowAnyUser: false
+  emailDomains: ["*"]
+  # The provider's endpoints, when oauth2-proxy should not discover them from
+  # the issuer (e.g. a token endpoint reached inside the cluster). All three, or
+  # none.
+  endpoints:
+    login: ""
+    redeem: ""
+    jwks: ""
+  # PEM certificates of a private CA that signs the provider's certificate.
+  caBundle: ""
+  # Accept any certificate of the provider. For tests only.
+  insecureSkipVerify: false
+
+oauth2Proxy:
+  image:
+    repository: quay.io/oauth2-proxy/oauth2-proxy
+    tag: v7.15.6
+    pullPolicy: IfNotPresent
+  resources:
+    requests: {cpu: 20m, memory: 32Mi}
+  cookieRefresh: 5m
+  # More oauth2-proxy flags (--name=value).
+  extraArgs: []
+
+# Gateway API only: gRPC-Web streams need HTTP/2 end to end, which Ingress
+# controllers do not promise.
+gateway:
+  hostname: ""
+  # Create a Gateway for the UI. false: attach the route to a Gateway of yours
+  # (parentRef), whose HTTPS listener serves gateway.hostname.
+  create: true
+  className: eg
+  # Port of the HTTPS listener, for controllers that bind a listener to one of
+  # their own entry points by port and publish it on 443. The UI must be
+  # reachable at https://<hostname>/ (port 443): the sign-in's callback URL is.
+  listenerPort: 443
+  # Standard Gateway API fields the controller carries over to what it creates
+  # for the Gateway (e.g. load balancer annotations, a fixed address).
+  infrastructure:
+    annotations: {}
+    labels: {}
+  # Envoy Gateway turns these addresses into the proxy Service's externalIPs,
+  # which clusters with DenyServiceExternalIPs refuse (GKE: "Use of external IPs
+  # is denied by admission control"): the Gateway then never gets an address.
+  # There, pin the address with envoyService.loadBalancerIP instead.
+  addresses: []
+  # The proxy's Service (Envoy Gateway only, with create true): loadBalancerIP,
+  # loadBalancerSourceRanges, annotations.
+  envoyService: {}
+  parentRef:
+    name: ""
+    namespace: ""
+    sectionName: ""
+  # Envoy Gateway's own resources. false for any other Gateway API controller;
+  # the Gateway and the route stay standard Gateway API.
+  envoyGateway:
+    enabled: true
+    # Where Envoy Gateway runs its proxies (for the proxy's VPA).
+    controllerNamespace: envoy-gateway-system
+    # HTTP/2 PING keepalive toward browsers, so a vanished client releases its
+    # streams in about interval + timeout. Needs EnvoyPatchPolicy enabled in
+    # Envoy Gateway; without it the policy stays unaccepted and has no effect.
+    clientKeepalive:
+      enabled: true
+      interval: 30s
+      timeout: 30s
+    # HTTP/2 windows of the UI listener and of its route, above Envoy Gateway's
+    # defaults (64Ki per stream), which cap a file upload at a few MiB/s.
+    flowControl:
+      enabled: true
+      client:
+        streamWindow: 1Mi
+        connectionWindow: 4Mi
+        bufferLimit: 1Mi
+        connectionLimit: 8192
+        idleTimeout: 5m
+      backend:
+        streamWindow: 1Mi
+        connectionWindow: 16Mi
+        bufferLimit: 1Mi
+
+# The UI certificate, in the Secret secretName of this namespace, for the Gateway
+# this chart creates (with a Gateway of yours, its listener holds the
+# certificate and these values are not used).
+tls:
+  # A cert-manager ClusterIssuer that issues it (a DNS-01 solver: the Gateway
+  # listens on HTTPS only). Empty: the Secret holds a certificate of yours.
+  clusterIssuer: ""
+  secretName: vpce-tls
+
+# Only Envoy reaches Scout, the web UI and oauth2-proxy. Scout does not check
+# who calls it — the sign-in in front of Envoy is the only gate — so these
+# policies are what keeps other pods from using Scout's cluster permissions
+# directly. They need a network plugin that enforces NetworkPolicy; turn them
+# off only where something else isolates the namespace.
+networkPolicy:
+  enabled: true
+
+# Vertical Pod Autoscaler objects for every pod (needs the VPA in the cluster;
+# InPlaceOrRecreate needs VPA 1.4 or later). With Envoy Gateway, the Gateway
+# then carries an EnvoyProxy of its own, which takes the place of one set on the
+# GatewayClass.
+vpa:
+  enabled: false
+  updateMode: InPlaceOrRecreate
+  scout: {minAllowed: {cpu: 50m, memory: 128Mi}, maxAllowed: {cpu: "2", memory: 4Gi}}
+  frontend: {minAllowed: {cpu: 5m, memory: 8Mi}, maxAllowed: {cpu: 200m, memory: 128Mi}}
+  envoy: {minAllowed: {cpu: 10m, memory: 24Mi}, maxAllowed: {cpu: "1", memory: 512Mi}}
+  oauth2Proxy: {minAllowed: {cpu: 10m, memory: 16Mi}, maxAllowed: {cpu: 500m, memory: 256Mi}}
+  # The Gateway's proxy (Envoy Gateway, a Gateway this chart creates).
+  gatewayProxy: {minAllowed: {cpu: 10m, memory: 32Mi}, maxAllowed: {cpu: "2", memory: 1Gi}}

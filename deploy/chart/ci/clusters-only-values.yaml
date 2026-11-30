@@ -1,0 +1,15 @@
+# Only the clusters of a Secret (make chart-check renders the chart with it):
+# no access to the installation's own cluster, so no ClusterRoleBinding and no
+# generated kubeconfig.
+gateway:
+  hostname: vorpilot.example.com
+oidc:
+  issuerUrl: https://idp.example.com/
+  clientId: vorpilot
+  existingSecret: vpce-oidc
+  allowedGroups: [platform-admins]
+scout:
+  clusterAccess:
+    inCluster:
+      enabled: false
+    kubeconfigSecret: clusters

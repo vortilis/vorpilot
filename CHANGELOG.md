@@ -1,0 +1,156 @@
+# Changelog
+
+All notable changes to the VorPilot open core — VorPilot Desktop and VorPilot
+Server CE — are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+A `vX.Y.Z` tag of this repository releases Server CE, and the Desktop app may
+be released from the same tag later. Each release needs a
+`## [X.Y.Z] - YYYY-MM-DD` section here: CI refuses a tag without one, and the
+section becomes the release's notes. Entries under a version go into
+subsections named after what they change:
+
+- `### Server CE — added` (also `changed`, `deprecated`, `fixed`, `removed`,
+  `security`)
+- `### Desktop — added` (and the same kinds)
+- `### Desktop and Server CE — added` (and the same kinds): shared code, such
+  as the web UI or Scout
+
+No other `###` heading is accepted in a version's section. The Desktop app's
+notes are its subsections (`Desktop` and `Desktop and Server CE`) of every
+version since its previous release (`scripts/release-notes`).
+
+## [Unreleased]
+
+## [0.13.0] - 2026-11-30
+
+### Server CE — added
+
+- Each release lists the chart in the Helm chart repository at https://vortilis.github.io/charts (`helm repo add vorpilot https://vortilis.github.io/charts`), next to the OCI chart, and carries the cluster scripts (`add-clusters.sh`, `remove-clusters.sh`) as release files.
+- A demonstration on one machine: `docker compose -f deploy/demo/compose.yaml up -d` starts a small cluster with sample workloads, an identity provider with two users (Dex and glauth) and Server CE in front of them at https://localhost:8443.
+
+### Server CE — changed
+
+- The images carry the standard OCI labels of their source, licence and title.
+
+### Desktop — changed
+
+- Updates are verified with the public releases' key, whichever public repository the build checks; the update check reads up to 100 releases, so Server-only releases in between no longer hide a newer Desktop release.
+- Debug builds write their logs to the platform's place for a user's logs: `~/Library/Logs/VorPilot` on macOS, `%LOCALAPPDATA%\VorPilot\logs` on Windows, `$XDG_STATE_HOME/VorPilot/logs` on Linux.
+
+### Desktop — fixed
+
+- Building the Desktop app on Linux uses WebKitGTK 4.1 (the `webkit2_41` tag), and a failed toolchain install stops the build instead of building with another Go.
+
+### Desktop and Server CE — added
+
+- Helm release page: a README tab with the chart's README.md as Helm stored it with the shown revision, when the chart has one.
+
+### Desktop and Server CE — changed
+
+- VorPilot's open core is licensed under the Apache License 2.0.
+- The Helm releases table shows at once, however many releases the cluster has: names, namespaces, statuses and revisions first, then the chart and app versions of each as its record is read, the rows under the current filter first. The chart update check runs once all rows are read.
+- The Helm releases report follows the namespace chosen in the sidebar, and opens at it: only that namespace's releases are listed and read, so a cluster with thousands of releases stays fast. The report's own namespace picker lists the namespaces that hold releases, with how many, and changes the same namespace. A namespace whose Secrets you may not read says so and offers every namespace instead.
+- The event watcher no longer writes a log line for every event it receives.
+
+## [0.12.1] - 2026-11-29
+
+### Desktop and Server CE — fixed
+
+- A resource table offers Create only for kinds people create: no longer for Nodes, Events, Leases, ControllerRevisions, CSINodes, VolumeAttachments, IPAddresses and ResourceSlices, whose objects the cluster creates itself.
+
+## [0.12.0] - 2026-11-29
+
+### Server CE — added
+
+- `imagePullSecrets` in the chart: every pod pulls its images with the Secrets it names, the Envoy Gateway proxy included — for images in a private registry or mirror.
+- `SCOUT_BULK_ACTION_WORKERS`, `SCOUT_BULK_ACTION_QPS` and `SCOUT_BULK_ACTION_BURST` (4, 30 and 60 by default) bound a bulk action against its cluster: how many resources of one namespace and kind change at once, and the Kubernetes API requests per second it may send. The web UI runs up to three namespaces or kinds of a selection at a time.
+
+### Desktop — added
+
+- Several kubeconfig files at once: Settings → Kubeconfig selects any number of them, merged the way kubectl merges a `KUBECONFIG` list, in the order they were picked; a cluster's terminal gets the same merged kubeconfig. Names that more than one selected file defines (a context, cluster or user) are listed before Apply, with the file whose definition is used. The one file selected in an earlier version stays selected.
+
+### Desktop — changed
+
+- A cluster that refuses the connection shows what its server says about it in a Kubernetes `Warning` header — for example a hub asking to renew kubectl access — not only the generic "provide credentials".
+
+### Desktop — fixed
+
+- A file browser download that ran longer than 12 minutes was stopped without a word and its progress dialog never closed.
+
+### Desktop and Server CE — added
+
+- File browser: a download or upload in progress can be cancelled from its progress dialog; the rest of a batch is not started. A cancelled upload may leave an incomplete file in the container.
+- Suspend and Resume for Deployments, StatefulSets, ReplicaSets and DaemonSets (Shift+P and Shift+Alt+P, toolbar, context menu, one or a selection): Suspend scales each workload to 0 and records its replica count — a DaemonSet's pods leave every node and its node selector is recorded — and Resume brings each back to its own count. Resume asks for the replicas of workloads at 0 with nothing recorded and leaves running ones as they are. Suspending workloads in a protected namespace such as kube-system asks with a warning. A ReplicaSet a Deployment controls is suspended through its Deployment.
+
+### Desktop and Server CE — changed
+
+- Namespace Suspend and Resume run on the same Scout actions as the bulk actions, a few at a time — about as fast as a bulk scale — and share their records with workload Suspend and Resume: either Resume brings back a workload either Suspend stopped, and Resume namespace brings back everything suspended in the namespace, CronJobs suspended with the CronJob action included. Workloads started meanwhile are left as they are.
+- Namespace Suspend no longer deletes HPAs: an HPA does not scale a workload at 0 and works again once it is resumed. HPAs a namespace Suspend of an earlier version deleted are not restored — resume such namespaces before updating. An HPA with `minReplicas: 0` (HPAScaleToZero) or a KEDA scaler can start a suspended workload by itself.
+- A scale up of a suspended workload drops its recorded count, so a later Resume does not bring back the old one.
+
+### Desktop and Server CE — fixed
+
+- File browser: a download that receives no data for 60 seconds fails as stalled instead of waiting forever.
+- Bulk actions on many resources (scale, restart, image, env, label, delete) start at once: the first result shows right away instead of after a silent pause (about 40 s for 200 Deployments), and they run a few at a time, so 200 Deployments scale in about 11 s instead of two minutes. A resource that no longer exists fails on its own row; an unreachable cluster or a rejected sign-in stops the action with its reason.
+- The progress dialog of a bulk action shows how many resources are done and failed and, on a long run, about how long is left, and keeps the running one in view. Cancel stops the action — restart included — and the dialog shows what was done, what failed and what never started; while it runs, the close button is Cancel and a click outside the dialog does nothing.
+- Same-named resources in different namespaces or of different kinds each keep their own row in a progress dialog, Namespace Suspend and Resume included; before, the second one stayed pending and the dialog never completed.
+- Install chart: the chart's README is highlighted as Markdown, its YAML examples as YAML; before, it showed as plain text.
+- Job retrigger and CronJob trigger, suspend and resume on several objects run under the bulk progress dialog with Cancel, like the other bulk actions, and are no longer cut off after 30 seconds. On Desktop, objects of several namespaces no longer mix up their results.
+- Namespace Suspend and Resume can be cancelled: the run stops where it is, what was done stays done, and the namespace stays marked so it can go on. A Suspend that suspended nothing is undone (mark and GitOps), and GitOps comes back on only once the namespace is resumed in full.
+- A restart, image or env change whose every target failed is reported the same in Desktop and Server CE, each failed workload with its reason.
+
+### Desktop and Server CE — security
+
+- The code editors (YAML, Helm values and manifests, comparisons) run on Monaco 0.58 (was 0.55.1). The copy of DOMPurify it bundles to sanitize the markdown it renders (hovers, editor messages) is now 3.4.17, without the published advisories of the older one.
+
+## [0.11.0] - 2026-11-26
+
+### Desktop and Server CE — added
+
+- Helm releases: a report of every release with its status, chart and app version, and the newer chart version a source holds; a release page with the failure reason (failing pods, hook events and logs), history with diffs, values, subcharts, manifest and resources.
+- Helm operations, each previewed with your permissions (every object and hook dry-run) and shown as the equivalent `helm` command: rollback, redeploy, uninstall (optionally keeping the history), new values (rendered in full when the subcharts can be fetched, the parent chart alone otherwise) and upgrade to another chart version.
+- Install chart: find a chart in the chart sources (grouped by source), pick a version, override values next to the chart's defaults and README, then preview it with your permissions — the release name, every object and hook, new CRDs and namespaces — before installing it as a new release. Desktop also takes a chart's `oci://` address.
+- Chart sources. Server CE reads the repositories and registries in `scout.helmSources`: private ones take a credentials Secret, in-cluster ones `allowInternal`; with no list it makes no outbound chart request. Desktop reads your Helm repositories and its own list in Settings, OCI registries included, with passwords in the system keychain. A source is tried before it is saved.
+- Artifact Hub: with `scout.artifactHub.enabled` (Server CE) the search also covers the public catalog, and a chart it lists installs from the repository the catalog names, at public addresses only and never with credentials. Desktop has it on.
+
+## [0.10.1] - 2026-11-25
+
+### Server CE — added
+
+- Metrics for monitoring: requests, Kubernetes API calls and size per cluster, open subscriptions and cache per cluster; every metric carries a `role` label.
+- Access log: one line per request with the call, cluster and result (`SCOUT_ACCESS_LOG`, on by default).
+
+### Server CE — changed
+
+- The metric label `cluster` is now `target_cluster`.
+
+## [0.10.0] - 2026-11-25
+
+### Desktop and Server CE — added
+
+- Compare two resources, also across clusters (right-click a row: "Compare the 2 selected" or "Compare with…").
+- Copy rows as CSV and export them to CSV or JSON: the selected rows or every filtered row across all pages, with every column.
+- Action dialogs show the same operation as a `kubectl` command, with a Copy button.
+
+### Desktop and Server CE — fixed
+
+- Labels and Set env: an entry removed and added again under the same name is now set, not removed.
+
+## [0.9.1] - 2026-11-24
+
+### Server CE — security
+
+- oauth2-proxy v7.15.6 (was v7.7.1, which has published authentication bypasses). The chart's flags pass its configuration check unchanged. A plain `helm upgrade --reuse-values` keeps the old image: upgrade with your values file or `--reset-then-reuse-values`, and update the tag if your values pin it.
+
+### Server CE — changed
+
+- Envoy `distroless-v1.39.6` (was v1.37.2), running as uid 65532: the image has no shell, so debug its pods with `kubectl debug -it <envoy-pod> --image=busybox --target=envoy` instead of `kubectl exec`. Upgrade with your values file (`-f values.yaml`) or `--reset-then-reuse-values` (Helm 3.14+): plain `--reuse-values` keeps the previous chart's defaults, the old Envoy image among them.
+
+## [0.9.0] - 2026-11-23
+
+### Server CE — changed
+
+- From this version on, each release's notes are kept in this changelog.

@@ -1,0 +1,266 @@
+syntax = "proto3";
+
+package scout.v1;
+
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+import "scout/v1/common.proto";
+import "scout/v1/discovery.proto";
+import "scout/v1/types.proto";
+
+option go_package = "vortilis.com/vorpilot/gen/go/scout/v1;scoutv1";
+
+// ===================================================================
+// Service 3: WatchService - streaming resource updates
+// ===================================================================
+// Handles real-time monitoring of changes in Kubernetes clusters.
+// Uses informers and caches to deliver events efficiently.
+service WatchService {
+  // Get a stream of resource changes in real time
+  rpc WatchResources(WatchResourcesRequest) returns (stream ResourceUpdate);
+
+  // Get a stream of Discovery API changes
+  rpc WatchDiscoveryAPI(WatchDiscoveryRequest) returns (stream DiscoveryUpdate);
+
+  // Get the list of active subscriptions
+  rpc ListSubscriptions(ListSubscriptionsRequest) returns (ListSubscriptionsResponse);
+
+  // Get information about a specific subscription
+  rpc GetSubscription(GetSubscriptionRequest) returns (GetSubscriptionResponse);
+
+  // Get subscription statistics
+  rpc GetSubscriptionStats(GetSubscriptionStatsRequest) returns (GetSubscriptionStatsResponse);
+}
+
+// Request to subscribe to resource changes
+message WatchResourcesRequest {
+  string cluster_id = 1;              // Cluster ID
+  string resource_type = 2;           // Resource type (pods, services, etc.)
+  string namespace = 3;               // Namespace (empty for cluster-scoped)
+  string label_selector = 4;          // Filter by labels
+  string field_selector = 5;          // Filter by fields
+  bool include_bulk_sync = 6;         // Include the initial sync
+  reserved 7;                         // dropped: was `string resource_version` (path unreachable from the shipped client)
+  reserved "resource_version";
+
+  // Table Cells API
+  // Include server-side table cells in events
+  // If true:
+  // - TABLE_DEFINITION with the columns is sent as the first message
+  // - Each event carries cells[] with the data for the table
+  // - the custom_resources map holds dynamic resources (GPU, hugepages)
+  bool include_table_cells = 10;
+
+  // Include the full object in events (default: true)
+  // If false + include_table_cells=true:
+  // - Events carry only cells[] and custom_resources (table-only mode)
+  // - ~50x less traffic for table views
+  // - Enrichment still runs (cells are extracted from the enriched object)
+  // Error: include_object=false + include_table_cells=false → InvalidArgument
+  bool include_object = 11;
+
+  // Use JSON encoding for structured_data (for gRPC-Web clients)
+  // When true: structured_data_json is populated instead of structured_data
+  // Default: false (use google.protobuf.Struct for native gRPC)
+  //
+  // NOTE: Only effective in table-only mode:
+  //   include_table_cells=true AND include_object=false
+  // Otherwise structured_data is not populated regardless of this flag.
+  bool prefer_json_encoding = 15;
+
+  // Periodic repair interval in minutes (0 = server default, -1 = repair only
+  // after a dropped event, >0 = interval). The repair compares the informer
+  // cache with what the stream has delivered and sends only the difference as
+  // ADDED/MODIFIED/DELETED events; events Scout fails to deliver trigger it
+  // within seconds. A full BULK_SYNC_START → ADDED → BULK_SYNC_END cycle is sent
+  // only on subscribe and on recovery. The name is kept for compatibility.
+  int32 bulk_sync_interval_min = 16;
+}
+
+// Resource update in the stream
+message ResourceUpdate {
+  enum EventType {
+    ADDED = 0;
+    MODIFIED = 1;
+    DELETED = 2;
+    BULK_SYNC_START = 3;             // Start of a bulk sync
+    BULK_SYNC_END = 4;               // End of a bulk sync
+    STATE_UPDATE = 5;                // Subscription state update
+    HEARTBEAT = 6;                   // Heartbeat to check the connection
+    ERROR = 7;                       // Subscription error
+    SUBSCRIPTION_CLOSED = 8;         // Subscription closed
+
+    // NEW: metrics-specific events
+    METRICS_UPDATE = 9;              // Update of usage metrics only (without the full pod spec)
+    METRICS_DEGRADED = 10;           // Metrics-server unavailable
+    METRICS_RESTORED = 11;           // Metrics-server restored
+
+    // NEW (Resilience): connection recovery
+    RECONNECTED = 12;                // The informer restored its connection after an ERROR
+                                     // Triggers a full resync of resources
+                                     // error_info carries the recovery context (downtime duration)
+
+    // NEW (Table Cells API): table column definition
+    TABLE_DEFINITION = 13;           // Sent first when include_table_cells=true
+                                     // Carries table_definition with the columns to display
+  }
+
+  EventType event_type = 1;
+  google.protobuf.Struct object = 2;          // Kubernetes object (NULL for METRICS_UPDATE/DEGRADED/RESTORED)
+  google.protobuf.Struct old_object = 3;      // Previous version (for MODIFIED)
+  google.protobuf.Timestamp timestamp = 4;   // Event time
+
+  // Event metadata
+  SubscriptionMetadata metadata = 5;
+
+  // Error information (for EventType.ERROR)
+  ErrorInfo error_info = 6;
+
+  // Bulk sync information
+  BulkSyncInfo bulk_sync_info = 7;
+
+  // NEW: Optional usage metrics (pods only)
+  // Filled if:
+  // - resource_type == "pods"
+  // - metrics-server is available in the cluster
+  // - the metrics are not stale (<4 minutes since the last update)
+  //
+  // If at least one condition is not met, the field stays empty (nil).
+  // This is not an error - graceful degradation.
+  //
+  // Backward compatibility: old clients ignore this field.
+  optional PodUsageMetrics usage_metrics = 20;
+
+  // NEW: Resource identification for METRICS_UPDATE
+  // Filled for event_type = METRICS_UPDATE when object = NULL
+  // Lets clients identify the resource without the full object
+  string resource_uid = 21;        // Resource UID (k8s object UID)
+  string resource_name = 22;       // Resource name
+  string resource_namespace = 23;  // Resource namespace (empty string for cluster-scoped resources)
+
+  // NEW (Table Cells API): Server-side table cells
+  // Filled when include_table_cells=true in the request
+
+  // Table cells - rows to show in the table
+  // The order matches the columns from TABLE_DEFINITION
+  // Filled for ADDED, MODIFIED, DELETED, BULK_SYNC events
+  repeated string cells = 24;
+
+  // Custom resources - dynamic resources (GPU, hugepages, etc.)
+  // Pods only, an empty map for other resources
+  // Key format: "{resource_name}_{req|lim}"
+  // Examples: "nvidia.com/gpu_req", "hugepages-2Mi_lim"
+  map<string, string> custom_resources = 25;
+
+  // Table definition - column definition (for the TABLE_DEFINITION event)
+  // Uses PrinterColumn from discovery.proto
+  TableDefinition table_definition = 26;
+
+  // NEW: Structured data for cells mode
+  // Populated when include_table_cells=true AND include_object=false
+  // Contains: "labels" (map), and resource-specific fields (status, taints, etc.)
+  // Resource-specific fields:
+  // - Pod: labels + status (full status object) + nodeName (from spec.nodeName)
+  // - Node: labels + taints (from spec.taints)
+  // - Service: labels + externalIPs + selector + endpoints (via EndpointEnricher)
+  // - All other: labels only
+  google.protobuf.Struct structured_data = 27;
+
+  // NEW: Resource creation timestamp in UTC
+  // Populated when include_table_cells=true AND include_object=false
+  // Extracted from metadata.creationTimestamp
+  google.protobuf.Timestamp creation_timestamp = 28;
+
+  // JSON-encoded structured data (for gRPC-Web clients)
+  // Populated when prefer_json_encoding=true in request
+  // Contains same data as structured_data but as JSON bytes
+  // Client should parse: JSON.parse(new TextDecoder().decode(structured_data_json))
+  bytes structured_data_json = 29;
+
+  // Batched pod metrics for METRICS_UPDATE events
+  // When populated, contains metrics for all changed pods in one message.
+  // Client should check len(batch_metrics) > 0 first, fall back to usage_metrics.
+  // Only populated for EventType.METRICS_UPDATE.
+  repeated BatchPodMetrics batch_metrics = 30;
+}
+
+// Request to subscribe to the Discovery API
+message WatchDiscoveryRequest {
+  string cluster_id = 1;              // Cluster ID
+  repeated string api_groups = 2;     // API groups to monitor
+}
+
+// Discovery API update
+message DiscoveryUpdate {
+  enum EventType {
+    API_GROUP_ADDED = 0;
+    API_GROUP_MODIFIED = 1;
+    API_GROUP_REMOVED = 2;
+    API_RESOURCE_ADDED = 3;
+    API_RESOURCE_MODIFIED = 4;
+    API_RESOURCE_REMOVED = 5;
+  }
+
+  EventType event_type = 1;
+  google.protobuf.Struct api_group = 2;       // APIGroup object
+  google.protobuf.Struct api_resource = 3;    // APIResource object
+  google.protobuf.Timestamp timestamp = 4;   // Event time
+}
+
+// ===================================================================
+// MESSAGES FOR SUBSCRIPTION MANAGEMENT
+// ===================================================================
+
+// Request for the list of subscriptions
+message ListSubscriptionsRequest {
+  string cluster_id = 1;             // Filter by cluster (optional)
+  string resource_type = 2;          // Filter by resource type (optional)
+  string namespace = 3;              // Filter by namespace (optional)
+  SubscriptionStatus status = 4;     // Filter by status (optional)
+  int32 page_size = 5;               // Page size
+  string page_token = 6;             // Page token
+}
+
+// Response with the list of subscriptions
+message ListSubscriptionsResponse {
+  repeated SubscriptionInfo subscriptions = 1; // List of subscriptions
+  string next_page_token = 2;        // Token of the next page
+  int32 total_count = 3;             // Total number of subscriptions
+}
+
+// Request for information about a subscription
+message GetSubscriptionRequest {
+  string subscription_id = 1;        // Subscription ID
+}
+
+// Response with information about a subscription
+message GetSubscriptionResponse {
+  SubscriptionInfo subscription = 1; // Subscription information
+}
+
+// Request for subscription statistics
+message GetSubscriptionStatsRequest {
+  string cluster_id = 1;             // Filter by cluster (optional)
+  string resource_type = 2;          // Filter by resource type (optional)
+  bool include_individual_stats = 3; // Include statistics for each subscription
+}
+
+// Response with subscription statistics
+message GetSubscriptionStatsResponse {
+  SubscriptionStats aggregate_stats = 1;        // Aggregated statistics
+  repeated SubscriptionInfo individual_stats = 2; // Per-subscription statistics
+  google.protobuf.Timestamp collected_at = 3;   // Time the statistics were collected
+}
+
+// ===================================================================
+// TABLE CELLS API - Server-Side Table Cell Extraction
+// ===================================================================
+
+// Table column definition for a resource type
+// Sent as the first message when include_table_cells=true
+message TableDefinition {
+  // List of columns to display
+  // The order matches the order of values in cells[]
+  // Uses PrinterColumn from discovery.proto
+  repeated PrinterColumn columns = 1;
+}

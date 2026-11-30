@@ -1,0 +1,622 @@
+syntax = "proto3";
+
+package scout.v1;
+
+import "google/protobuf/timestamp.proto";
+import "scout/v1/types.proto";
+import "scout/v1/observability.proto";  // For ErrorCode enum
+
+option go_package = "vortilis.com/vorpilot/gen/go/scout/v1;scoutv1";
+
+// ===================================================================
+// Service 5: SessionService - interactive sessions
+// ===================================================================
+// Manages long-lived interactive sessions.
+// Supports Port-Forward (embedded/remote modes) and Exec.
+service SessionService {
+  // ============= PORT-FORWARD =============
+
+  // Port-Forward Setup (unary - for all clients)
+  // Detects the mode (embedded/remote) automatically from the peer address
+  // Embedded: Scout creates a TCP listener locally
+  // Remote: Scout generates a JWT token, a local helper opens the session
+  rpc CreatePortForward(PortForwardRequest) returns (PortForwardResponse);
+
+  // Port-Forward Attach is the sole bidirectional RPC in Scout.
+  // It is the data plane of a native port-forward helper and is never exposed through
+  // gRPC-Web. The first v1 messages MUST be ClientHello then ServerHello;
+  // legacy raw payload frames are rejected rather than treated as v1.
+  rpc AttachPortForward(stream PortForwardData) returns (stream PortForwardData);
+
+  // ============= HELPER APIs =============
+
+  // Check whether port-forward to a pod/service is possible
+  // Returns can_forward=true/false + the list of available pods (for services)
+  rpc CanPortForward(CanPortForwardRequest) returns (CanPortForwardResponse);
+
+  // Get the list of exposed ports of a pod/service
+  // Helps the UI show the available ports to choose from
+  rpc ListExposedPorts(ListExposedPortsRequest) returns (ListExposedPortsResponse);
+
+  // Resolve service endpoints (get the list of a service's pods)
+  // Returns detailed information about all pods behind the service
+  rpc ResolveServiceEndpoints(ResolveServiceEndpointsRequest) returns (ResolveServiceEndpointsResponse);
+
+  // Get the list of active port-forward sessions
+  // For monitoring and managing active sessions
+  rpc ListPortForwardSessions(ListPortForwardSessionsRequest) returns (ListPortForwardSessionsResponse);
+
+  // Close a session (graceful shutdown)
+  // Stops a port-forward session cleanly
+  rpc CloseSession(CloseSessionRequest) returns (CloseSessionResponse);
+
+  // ============= EXEC - Interactive Shell =============
+
+  // Exec: Create session (unary)
+  // Creates an interactive exec session in a pod's container
+  // Returns a session_id for use in SendExecInput/WatchExecOutput
+  rpc CreateExecSession(ExecSessionRequest) returns (ExecSessionResponse);
+
+  // Exec: Send input (unary, can be called multiple times)
+  // Sends data (keystrokes, commands) or control signals into the exec session
+  // "Dumb pipe" - Scout just passes the data to stdin without batching
+  // Client-side batching is recommended (50ms), but special chars must be sent immediately
+  rpc SendExecInput(SendInputRequest) returns (SendInputResponse);
+
+  // Exec: Watch output (server-streaming)
+  // Receives stdout/stderr/exit events from the exec session in real time
+  // The stream stays open until the process ends or the session is closed
+  rpc WatchExecOutput(WatchOutputRequest) returns (stream ExecOutput);
+
+  // Exec: Close session (unary)
+  // Closes the exec session cleanly and frees its resources
+  rpc CloseExecSession(CloseExecSessionRequest) returns (CloseExecSessionResponse);
+}
+
+// ===================================================================
+// MESSAGES FOR THE SESSION SERVICE - PORT-FORWARD
+// ===================================================================
+
+// Request to create a port-forward session
+message PortForwardRequest {
+  string cluster_name = 1;  // Cluster name from the kubeconfig
+  string namespace = 2;     // Namespace of the pod or service
+
+  // Target: pod or service
+  oneof target {
+    string pod_name = 3;      // Pod name (direct port-forward to a pod)
+    ServiceTarget service = 10; // Service target (port-forward to one of the service's pods)
+  }
+
+  int32 port = 4;           // Port to forward (pod port or service port)
+  int32 local_port = 5;     // Desired local port (0 = ephemeral)
+
+  // Optional forced mode
+  // If not set (AUTO) - the mode is detected automatically from the peer address
+  // EMBEDDED: Scout creates a TCP listener locally (for desktop apps)
+  // REMOTE: Scout generates a token, a local helper is required (for browsers)
+  PortForwardMode force_mode = 6;
+
+  // Protocol mode (KEP-4006): AUTO/WEBSOCKET/SPDY
+  // AUTO (default): WebSocket v2 → SPDY v1 automatic negotiation
+  // WEBSOCKET: Force v2 (K8s 1.31+)
+  // SPDY: Force v1 (legacy, all K8s versions)
+  PortForwardProtocol protocol = 11;
+
+  // Idempotency key of this creation attempt, remote mode only:
+  // up to 64 characters of [A-Za-z0-9-], one per user action. A repeat with
+  // the same key while the session still waits for its helper returns that
+  // session with a fresh token instead of creating another; the same key with
+  // a different target is InvalidArgument. Empty = no deduplication.
+  string request_id = 12;
+}
+
+// Port-forward mode
+enum PortForwardMode {
+  AUTO = 0;       // Automatic detection (default)
+  EMBEDDED = 1;   // Force embedded mode
+  REMOTE = 2;     // Force remote mode
+}
+
+// PortForwardProtocol - protocol for port-forward (KEP-4006)
+// Lets you choose between the WebSocket (v2) and SPDY (v1) protocols
+// AUTO (default): automatic WebSocket attempt → SPDY fallback
+enum PortForwardProtocol {
+  PORTFORWARD_PROTOCOL_AUTO = 0;       // Default: v2 → v1 negotiation (KEP-4006)
+  PORTFORWARD_PROTOCOL_WEBSOCKET = 1;  // Force v2 WebSocket tunneling
+  PORTFORWARD_PROTOCOL_SPDY = 2;       // Force v1 SPDY (legacy, all K8s versions)
+}
+
+// Service target for port-forward
+message ServiceTarget {
+  string service_name = 1;  // Service name
+
+  // Multi-pod selector strategy
+  enum PodSelectionStrategy {
+    FIRST_AVAILABLE = 0;    // Pick the first ready pod
+    ROUND_ROBIN = 1;        // Round-robin between ready pods
+  }
+  PodSelectionStrategy strategy = 2;
+}
+
+// Response to a port-forward request
+// Holds either a LocalPortForward (embedded mode) or a RemoteSession (remote mode)
+message PortForwardResponse {
+  string session_id = 1;    // Unique session ID
+  oneof result {
+    LocalPortForward local = 2;   // Embedded: Scout created a TCP listener
+    RemoteSession remote = 3;     // Remote: a local helper is needed
+  }
+}
+
+// LocalPortForward - result for embedded mode
+// Scout created a TCP listener on localhost, the client can connect right away
+message LocalPortForward {
+  int32 local_port = 1;     // Port Scout listens on (may differ from the requested one)
+  string status = 2;        // "ACTIVE", "ERROR"
+  string message = 3;       // Extra information or an error
+}
+
+// RemoteSession - result for remote mode
+// Scout prepared the session, but a local helper must create the TCP listener
+message RemoteSession {
+  string session_id = 1;        // Session ID (needed for AttachPortForward)
+  string token = 2;             // JWT token (TTL 5 minutes)
+  string server_address = 3;    // gRPC server address (e.g., "grpcs://scout.company.com:50051")
+  int32 expires_in = 4;         // Token lifetime in seconds (300)
+  int32 local_port = 5;         // Requested local port (for information)
+}
+
+// PortForwardData is the versioned AttachPortForward envelope. Fields 1-4 are
+// retained only for generated-code source compatibility while the v1 rollout
+// is integrated. A v1 peer MUST reject them before ClientHello/ServerHello and
+// MUST NOT interpret them as protocol-v1 traffic.
+message PortForwardData {
+  oneof data_type {
+    bytes payload = 1;
+    StreamError error = 2;
+    StreamReconnected reconnected = 3;
+    StreamClosed closed = 4;
+
+    PortForwardClientHello client_hello = 10;
+    PortForwardServerHello server_hello = 11;
+    PortForwardFrame frame = 12;
+    PortForwardTerminalError terminal_error = 13;
+  }
+}
+
+// PortForwardWireProtocol identifies incompatible data-plane protocols. Each
+// side speaks exactly one version; a mismatch fails the handshake explicitly.
+enum PortForwardWireProtocol {
+  PORT_FORWARD_WIRE_PROTOCOL_UNSPECIFIED = 0;
+  // V1 had no per-connection flow control. It is no longer accepted.
+  PORT_FORWARD_WIRE_PROTOCOL_V1 = 1;
+  // V2 is V1 plus a receive window per connection (PortForwardWindow).
+  PORT_FORWARD_WIRE_PROTOCOL_V2 = 2;
+}
+
+// PortForwardClientHello MUST be the helper's first stream message.
+message PortForwardClientHello {
+  PortForwardWireProtocol protocol_version = 1;
+  // Actual loopback port bound by the helper. Zero means that the helper does
+  // not report it.
+  uint32 local_port = 2;
+  // Bytes of DATA the helper accepts per connection beyond what it has
+  // reported consumed. Between the negotiated max_frame_bytes and 16 MiB.
+  uint32 connection_window_bytes = 3;
+}
+
+// PortForwardServerHello MUST be Scout's first stream message after accepting
+// the requested version. Limits are authoritative for this attachment.
+message PortForwardServerHello {
+  PortForwardWireProtocol accepted_version = 1;
+  uint32 max_frame_bytes = 2;
+  uint32 max_connections = 3;
+  uint32 writer_queue_capacity = 4;
+  // Bytes of DATA Scout accepts per connection beyond what it has reported
+  // consumed. Between max_frame_bytes and 16 MiB.
+  uint32 connection_window_bytes = 5;
+}
+
+// PortForwardFrame multiplexes one logical TCP connection. Helper OPEN request
+// IDs are non-zero, strictly increasing in receive order, and never reused for
+// the lifetime of an attachment. Later frames reuse the accepted OPEN ID.
+//
+// Flow control is per connection and per direction. A sender keeps the DATA
+// bytes it has sent minus the receiver's last reported consumed_bytes within
+// the receiver's connection window; with no credit left it stops reading its
+// own source, so only that connection waits. A receiver never waits for room:
+// DATA beyond the window is a PROTOCOL error of that connection.
+//
+// DATA, HALF_CLOSE, CLOSE and a target-side ERROR (TARGET_IO) of a live
+// connection follow the connection's earlier frames. An ERROR for a connection
+// being abandoned (PROTOCOL, OPEN_FAILED, BACKPRESSURE) may overtake its DATA.
+// HALF_CLOSE, CLOSE and ERROR spend no window.
+message PortForwardFrame {
+  uint64 connection_id = 1;
+
+  oneof frame_type {
+    PortForwardOpen open = 10;
+    PortForwardPayload data = 11;
+    PortForwardHalfClose half_close = 12;
+    PortForwardClose close = 13;
+    PortForwardConnectionError error = 14;
+    PortForwardWindow window = 15;
+  }
+}
+
+// PortForwardWindow reports the total DATA bytes of this connection that the
+// receiver has handed on (to the local socket or the Kubernetes stream). The
+// receiver sends it once the total has grown by at least a quarter of its
+// window since the last report, ahead of queued DATA. A value below the last
+// one or above the bytes sent is a PROTOCOL error of the connection; a value
+// equal to the last one, or for a connection already gone, is ignored.
+// The total also acknowledges delivery, so a resumable session can replay
+// the unacknowledged tail from a buffer the size of the window.
+message PortForwardWindow {
+  uint64 consumed_bytes = 1;
+}
+
+enum PortForwardOpenState {
+  PORT_FORWARD_OPEN_STATE_UNSPECIFIED = 0;
+  PORT_FORWARD_OPEN_STATE_REQUEST = 1;
+  PORT_FORWARD_OPEN_STATE_ACCEPTED = 2;
+}
+
+// PortForwardOpen uses a caller-generated nonce so an accepted OPEN can be
+// correlated without relying on connection-ID reuse or frame timing.
+message PortForwardOpen {
+  PortForwardOpenState state = 1;
+  bytes nonce = 2;
+}
+
+message PortForwardPayload {
+  bytes data = 1;
+}
+
+// PortForwardHalfClose means the sender will send no more DATA for this
+// connection. It does not close the reverse direction.
+message PortForwardHalfClose {}
+
+enum PortForwardConnectionCloseReason {
+  PORT_FORWARD_CONNECTION_CLOSE_REASON_UNSPECIFIED = 0;
+  PORT_FORWARD_CONNECTION_CLOSE_REASON_NORMAL = 1;
+  PORT_FORWARD_CONNECTION_CLOSE_REASON_LOCAL_RESET = 2;
+  PORT_FORWARD_CONNECTION_CLOSE_REASON_REMOTE_RESET = 3;
+  PORT_FORWARD_CONNECTION_CLOSE_REASON_SESSION_CLOSING = 4;
+}
+
+message PortForwardClose {
+  PortForwardConnectionCloseReason reason = 1;
+  string message = 2;
+}
+
+enum PortForwardConnectionErrorCode {
+  PORT_FORWARD_CONNECTION_ERROR_CODE_UNSPECIFIED = 0;
+  PORT_FORWARD_CONNECTION_ERROR_CODE_OPEN_FAILED = 1;
+  PORT_FORWARD_CONNECTION_ERROR_CODE_PROTOCOL = 2;
+  PORT_FORWARD_CONNECTION_ERROR_CODE_BACKPRESSURE = 3;
+  PORT_FORWARD_CONNECTION_ERROR_CODE_TARGET_IO = 4;
+}
+
+message PortForwardConnectionError {
+  PortForwardConnectionErrorCode code = 1;
+  string message = 2;
+}
+
+enum PortForwardTerminalErrorCode {
+  PORT_FORWARD_TERMINAL_ERROR_CODE_UNSPECIFIED = 0;
+  PORT_FORWARD_TERMINAL_ERROR_CODE_UNSUPPORTED_VERSION = 1;
+  PORT_FORWARD_TERMINAL_ERROR_CODE_HANDSHAKE_TIMEOUT = 2;
+  PORT_FORWARD_TERMINAL_ERROR_CODE_PROTOCOL = 3;
+  PORT_FORWARD_TERMINAL_ERROR_CODE_AUTHORITY_STALE = 4;
+  PORT_FORWARD_TERMINAL_ERROR_CODE_POLICY_DENIED = 5;
+  PORT_FORWARD_TERMINAL_ERROR_CODE_SESSION_CLOSED = 6;
+  PORT_FORWARD_TERMINAL_ERROR_CODE_SERVER_SHUTDOWN = 7;
+}
+
+// PortForwardTerminalError terminates the entire attachment. Version failures
+// enumerate versions the sender can accept so old/new peers fail explicitly.
+message PortForwardTerminalError {
+  PortForwardTerminalErrorCode code = 1;
+  string message = 2;
+  repeated PortForwardWireProtocol supported_versions = 3;
+}
+
+// StreamError - SPDY connection error with a reconnect attempt
+message StreamError {
+  scout.v1.ErrorCode error_code = 1;  // Classified error code
+  string message = 2;                  // Human-readable error message
+  int32 reconnect_attempt = 3;         // Reconnect attempt number (1-N)
+}
+
+// StreamReconnected - successful reconnect after an error
+message StreamReconnected {
+  int32 attempt = 1;                   // After which attempt it succeeded (1-N)
+  string message = 2;                  // Reconnect information
+}
+
+// StreamClosed - final close of the stream with a reason
+message StreamClosed {
+  scout.v1.ErrorCode error_code = 1;   // Error code (if the close was caused by an error)
+  string message = 2;                  // Human-readable message
+  CloseReason reason = 3;              // Classified close reason
+}
+
+// ===================================================================
+// MESSAGES FOR THE HELPER APIs
+// ===================================================================
+
+// ============= CanPortForward - capability check =============
+
+// Request to check whether port-forward is possible
+message CanPortForwardRequest {
+  string cluster_name = 1;  // Cluster name
+  string namespace = 2;     // Namespace
+
+  oneof target {
+    string pod_name = 3;      // Pod name
+    string service_name = 4;  // Service name
+  }
+}
+
+// Response with the check result
+message CanPortForwardResponse {
+  bool can_forward = 1;     // true if port-forward is possible
+  string reason = 2;        // If can_forward=false, the explanation
+
+  // For services: list of available pods
+  repeated PodEndpoint available_pods = 3;
+}
+
+// ============= ListExposedPorts - list of ports =============
+
+// Request for the list of exposed ports
+message ListExposedPortsRequest {
+  string cluster_name = 1;  // Cluster name
+  string namespace = 2;     // Namespace
+
+  oneof target {
+    string pod_name = 3;      // Pod name
+    string service_name = 4;  // Service name
+  }
+}
+
+// Response with the list of ports
+message ListExposedPortsResponse {
+  repeated ExposedPort ports = 1;  // List of exposed ports
+}
+
+// ============= ResolveServiceEndpoints - get a service's pods =============
+
+// Request to resolve a service's endpoints
+message ResolveServiceEndpointsRequest {
+  string cluster_name = 1;  // Cluster name
+  string namespace = 2;     // Service namespace
+  string service_name = 3;  // Service name
+}
+
+// Response with the list of endpoints and service metadata
+message ResolveServiceEndpointsResponse {
+  repeated ServiceEndpoint endpoints = 1;  // List of endpoints (pods)
+
+  // Service metadata
+  string service_type = 2;  // Service type: "ClusterIP", "NodePort", "LoadBalancer", "ExternalName"
+  string cluster_ip = 3;    // ClusterIP of the service
+  string external_ip = 4;   // External IP (for LoadBalancer)
+}
+
+// ============= ListPortForwardSessions - list of active sessions =============
+
+// Request for the list of active port-forward sessions
+message ListPortForwardSessionsRequest {
+  string cluster_name = 1;  // Filter by cluster (optional, empty = all clusters)
+  string namespace = 2;     // Filter by namespace (optional, empty = all namespaces)
+}
+
+// Response with the list of active sessions
+message ListPortForwardSessionsResponse {
+  repeated PortForwardSessionInfo sessions = 1;  // List of active sessions
+}
+
+// Information about one port-forward session
+message PortForwardSessionInfo {
+  string session_id = 1;           // Unique session ID
+  string cluster_name = 2;         // Cluster name
+  string namespace = 3;            // Namespace
+  string target_type = 4;          // Target type: "pod" or "service"
+  string target_name = 5;          // Target name (pod name or service name)
+  int32 local_port = 6;            // Local port
+  int32 pod_port = 7;              // Port on the pod
+  google.protobuf.Timestamp created_at = 8;  // Session creation time
+  string mode = 9;                 // Mode: "embedded" or "remote"
+
+  // Health status (checked periodically through a SPDY probe)
+  string health_status = 10;       // Health status: "healthy" / "unhealthy" / "degraded" / "unknown"
+  google.protobuf.Timestamp last_health_check = 11;  // Time of the last health check
+  google.protobuf.Timestamp last_healthy = 12;       // Time of the last healthy status
+  string health_error = 13;        // Health check error (if unhealthy/degraded)
+  string remote_state = 14;       // Remote helper lifecycle: pending-helper/attached/closing/closed
+}
+
+// ============= CloseSession - close a session =============
+
+// Request to close a port-forward session
+message CloseSessionRequest {
+  string session_id = 1;  // ID of the session to close
+}
+
+// Response to closing a session
+message CloseSessionResponse {
+  bool success = 1;       // true if the session was closed successfully
+  string message = 2;     // Extra information or the reason for an error
+}
+
+// ===================================================================
+// MESSAGES FOR THE SESSION SERVICE - EXEC
+// ===================================================================
+
+// ============= CreateExecSession - create an exec session =============
+
+// Request to create an exec session
+message ExecSessionRequest {
+  string cluster_name = 1;  // Cluster name from the kubeconfig
+  string namespace = 2;     // Pod namespace
+  string pod_name = 3;      // Pod name
+  string container = 4;     // Container name (optional, defaults to first container)
+  repeated string command = 5;  // Command to run (e.g., ["/bin/sh"], ["/bin/bash"])
+  bool tty = 6;             // Enable TTY (true for an interactive terminal)
+  TerminalSize initial_size = 7;  // Initial terminal size (rows x cols)
+  SessionProtocol protocol = 8;   // Protocol mode (AUTO/WEBSOCKET/SPDY, default: AUTO)
+}
+
+// Response to creating an exec session
+message ExecSessionResponse {
+  string session_id = 1;    // Unique session ID
+  string status = 2;        // Status: "READY", "ERROR"
+  string message = 3;       // Error message (if status = "ERROR")
+}
+
+// ============= SendExecInput - send data to an exec session =============
+
+// Request to send input to an exec session
+message SendInputRequest {
+  string session_id = 1;    // Session ID
+
+  // One of the input types:
+  oneof input {
+    bytes data = 2;              // Keystroke/command data (raw bytes)
+    TerminalSize resize = 3;     // Terminal resize event
+    ControlSignal signal = 4;    // Control signal (Ctrl+C, etc.)
+    CloseStdin close_stdin = 5;  // End of the command's input (sessions without a TTY)
+  }
+}
+
+// CloseStdin ends the command's input: the command reads EOF once the data
+// already sent has been delivered. The session keeps running — stdout and
+// stderr arrive on WatchExecOutput as usual, and the stream ends with the
+// ExitEvent (exit 0) or an ErrorEvent (a failed command). Send it after the
+// last data request has returned; data sent afterwards is refused. A repeated
+// close succeeds while the command runs; after it ended the session is not
+// active. Sessions with a TTY refuse it: there the end of stdin detaches the
+// output, it is not an EOF. A byte 0x04 is not an EOF without a TTY — it is
+// written to the command as is.
+message CloseStdin {}
+
+// Response to sending input
+message SendInputResponse {
+  bool success = 1;         // true if the data was sent successfully
+  string error = 2;         // Error message (if success = false)
+}
+
+// Control signal for an exec session
+message ControlSignal {
+  enum Signal {
+    SIGINT = 0;   // Ctrl+C (interrupt)
+    SIGTERM = 1;  // Graceful termination
+    SIGKILL = 2;  // Force kill
+  }
+  Signal signal = 1;
+}
+
+// ============= WatchExecOutput - get output from an exec session =============
+
+// Request to subscribe to the output of an exec session
+message WatchOutputRequest {
+  string session_id = 1;    // Session ID
+}
+
+// Output message from an exec session (server-streaming)
+// Resilience support: Enhanced exit events, error events, session state
+message ExecOutput {
+  oneof output {
+    bytes stdout = 1;               // Standard output
+    bytes stderr = 2;               // Error output
+    ExitEvent exit = 3;             // The process ended (enhanced)
+    ErrorEvent error = 4;           // Session error (non-terminal)
+    SessionState state = 5;         // Session status change
+  }
+
+  google.protobuf.Timestamp timestamp = 10;  // Event timestamp
+}
+
+// ExitEvent - extended process-exit event
+// Includes the exit code, signal, and a classified reason (OOMKilled detection!)
+message ExitEvent {
+  int32 exit_code = 1;              // Process exit code
+  string signal = 2;                // Signal (if killed by a signal)
+  ExitReason reason = 3;            // Classified exit reason (OOM/SIGNAL/NORMAL/etc)
+  string message = 4;               // Human-readable message
+}
+
+// ErrorEvent - exec session error. Always the last message of the output
+// stream: the session is over once it is sent. recoverable tells whether a new
+// session may succeed (a transient network or timeout failure), not that this
+// one continues.
+message ErrorEvent {
+  scout.v1.ErrorCode error_code = 1;  // Classified error code
+  string message = 2;                  // Human-readable error message
+  bool recoverable = 3;                // true: a new session may succeed; this stream still ends
+}
+
+// SessionState - exec session status change
+message SessionState {
+  SessionStatus status = 1;          // New session status
+  string message = 2;                // Extra information
+}
+
+// ============= CloseExecSession - close an exec session =============
+
+// Request to close an exec session
+message CloseExecSessionRequest {
+  string session_id = 1;    // ID of the session to close
+}
+
+// Response to closing an exec session
+message CloseExecSessionResponse {
+  bool success = 1;         // true if the session was closed successfully
+  string message = 2;       // Extra information or the reason for an error
+}
+
+// ===================================================================
+// ENUMS FOR SESSION RESILIENCE
+// ===================================================================
+
+// SessionProtocol - protocol for exec/portforward (KEP-4006)
+// Lets you choose between the WebSocket (v5) and SPDY (v4) protocols
+// AUTO (default): automatic WebSocket attempt → SPDY fallback
+enum SessionProtocol {
+  PROTOCOL_AUTO = 0;       // Default: v5 → v4 fallback (KEP-4006)
+  PROTOCOL_WEBSOCKET = 1;  // Force v5 WebSocket (requires K8s 1.30+)
+  PROTOCOL_SPDY = 2;       // Force v4 SPDY (legacy, all K8s versions)
+}
+
+// CloseReason - reason a port-forward session was closed
+enum CloseReason {
+  CLOSE_REASON_UNSPECIFIED = 0;      // Unspecified reason
+  CLOSE_REASON_POD_DELETED = 1;       // Pod was deleted
+  CLOSE_REASON_POD_NOT_FOUND = 2;     // Pod not found
+  CLOSE_REASON_NETWORK_ERROR = 3;     // Network error
+  CLOSE_REASON_TIMEOUT = 4;           // Reconnect timeout exceeded
+  CLOSE_REASON_CLIENT_DISCONNECT = 5; // Client disconnected
+}
+
+// ExitReason - reason an exec process ended
+enum ExitReason {
+  EXIT_REASON_UNSPECIFIED = 0;        // Unspecified reason
+  EXIT_REASON_NORMAL = 1;             // Normal exit (exit 0 or non-zero)
+  EXIT_REASON_SIGNAL = 2;             // Killed by signal (SIGTERM, SIGKILL)
+  EXIT_REASON_OOM = 3;                // OOMKilled (critical for debugging!)
+  EXIT_REASON_CONTAINER_CRASHED = 4;  // Container crashed
+  EXIT_REASON_POD_DELETED = 5;        // Pod was deleted
+  EXIT_REASON_CONNECTION_LOST = 6;    // Network error to the K8s API
+}
+
+// SessionStatus - exec session status
+enum SessionStatus {
+  SESSION_STATUS_UNSPECIFIED = 0;     // Unspecified status
+  SESSION_STATUS_STARTING = 1;        // Session is starting (TODO: future)
+  SESSION_STATUS_RUNNING = 2;         // Session is active (TODO: future)
+  SESSION_STATUS_TERMINATED = 3;      // Process ended
+  SESSION_STATUS_LOST = 4;            // Connection lost (unrecoverable)
+}

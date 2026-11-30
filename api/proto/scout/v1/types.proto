@@ -1,0 +1,171 @@
+syntax = "proto3";
+
+package scout.v1;
+
+import "google/protobuf/timestamp.proto";
+import "scout/v1/common.proto";
+
+option go_package = "vortilis.com/vorpilot/gen/go/scout/v1;scoutv1";
+
+// ===================================================================
+// SPECIALIZED TYPES
+// ===================================================================
+// This file holds complex domain-specific types used
+// by several services. It imports only common.proto.
+
+// Subscription metadata (for WatchService)
+message SubscriptionMetadata {
+  string subscription_id = 1;         // Subscription ID
+  string cluster_id = 2;              // Cluster ID
+  string resource_type = 3;           // Resource type
+  string namespace = 4;               // Namespace
+  SubscriptionStatus status = 5;      // Subscription status
+  int64 sequence_number = 6;          // Event sequence number
+  SubscriptionConfig config = 7;      // Subscription configuration
+  SubscriptionStats stats = 8;        // Subscription statistics
+  google.protobuf.Timestamp created_at = 9;     // Creation time
+  google.protobuf.Timestamp last_activity = 10; // Last activity
+  // Where the data of an all-namespaces subscription comes from.
+  // UNSPECIFIED when namespace is set (or from an older Scout).
+  SubscriptionScope scope = 11;
+  // The namespaces data currently comes from (scope NAMESPACES only).
+  repeated string scope_namespaces = 12;
+  // More namespaces are readable than the subscription serves (scope NAMESPACES).
+  bool scope_truncated = 13;
+}
+
+// SubscriptionScope: the source of an all-namespaces subscription.
+enum SubscriptionScope {
+  SUBSCRIPTION_SCOPE_UNSPECIFIED = 0;
+  // One informer across the cluster — the caller may list it everywhere.
+  SUBSCRIPTION_SCOPE_CLUSTER = 1;
+  // Merged from the namespaces the caller may read (Desktop, RBAC in part of
+  // the namespaces).
+  SUBSCRIPTION_SCOPE_NAMESPACES = 2;
+}
+
+// Subscription status
+enum SubscriptionStatus {
+  SUBSCRIPTION_INITIALIZING = 0;
+  SUBSCRIPTION_SYNCHRONIZING = 1;
+  SUBSCRIPTION_LIVE = 2;
+  SUBSCRIPTION_DISCONNECTED = 3;
+}
+
+// Subscription configuration (extended)
+message SubscriptionConfig {
+  int32 buffer_size = 1;             // Event buffer size
+  int32 heartbeat_interval_seconds = 2; // Heartbeat interval in seconds
+  bool enable_compression = 3;        // Enable compression
+  int32 max_retry_count = 4;         // Maximum number of retries
+  repeated string watch_fields = 5;   // Fields to watch for changes
+}
+
+// Subscription statistics
+message SubscriptionStats {
+  int64 events_sent = 1;             // Events sent
+  int64 events_dropped = 2;          // Events dropped
+  int64 errors_count = 3;            // Number of errors
+  google.protobuf.Timestamp last_event_time = 4; // Time of the last event
+  google.protobuf.Timestamp last_heartbeat_time = 5; // Time of the last heartbeat
+  double average_latency_ms = 6;     // Average latency in ms
+}
+
+// Bulk sync information
+message BulkSyncInfo {
+  int64 total_objects = 1;           // Total number of objects
+  int64 processed_objects = 2;       // Objects processed
+  int64 remaining_objects = 3;       // Objects remaining
+  bool is_complete = 4;              // Whether the sync is complete
+  google.protobuf.Timestamp started_at = 5;   // Start time
+  google.protobuf.Timestamp estimated_completion = 6; // Estimated completion time
+}
+
+// Usage metrics for one pod
+message PodUsageMetrics {
+  google.protobuf.Timestamp measured_at = 1;
+  string cpu_total = 2;              // Aggregated CPU usage (was cpu_usage)
+  string memory_total = 3;           // Aggregated Memory usage (was memory_usage)
+  repeated ContainerUsage containers = 4;  // Per-container breakdown
+}
+
+// Usage metrics for one container inside a pod
+message ContainerUsage {
+  string name = 1;
+  string cpu = 2;
+  string memory = 3;
+}
+
+// Batched pod metrics for METRICS_UPDATE events
+// Contains metrics for one pod within a batch update
+message BatchPodMetrics {
+  string resource_uid = 1;           // UID of the pod (may be empty for metrics-server data)
+  string resource_name = 2;          // Pod name
+  string resource_namespace = 3;     // Pod namespace
+  PodUsageMetrics usage_metrics = 4; // Metrics for this pod
+}
+
+// Subscription information
+message SubscriptionInfo {
+  SubscriptionMetadata metadata = 1;  // Subscription metadata
+  string client_info = 2;            // Client information
+  repeated string active_filters = 3; // Active filters
+}
+
+// Pod phase (from the K8s API)
+enum PodPhase {
+  POD_PHASE_UNKNOWN = 0;
+  POD_PHASE_PENDING = 1;
+  POD_PHASE_RUNNING = 2;
+  POD_PHASE_SUCCEEDED = 3;
+  POD_PHASE_FAILED = 4;
+  POD_PHASE_TERMINATING = 5;
+}
+
+// Event source component
+message EventSource {
+  string component = 1;        // "kubelet", "scheduler", "controller-manager"
+  string host = 2;             // Node hostname
+}
+
+// Object involved in the event
+message InvolvedObject {
+  string kind = 1;             // Pod, Deployment, Node, Service, etc.
+  string name = 2;
+  string namespace = 3;        // Empty for cluster-scoped resources
+  string uid = 4;
+  string api_version = 5;      // "v1", "apps/v1", etc.
+  string resource_version = 6;
+  string field_path = 7;       // e.g., "spec.containers{nginx}"
+}
+
+// Terminal size (for Exec)
+message TerminalSize {
+  uint32 rows = 1;          // Number of rows
+  uint32 cols = 2;          // Number of columns
+}
+
+// Information about a pod endpoint
+message PodEndpoint {
+  string pod_name = 1;      // Pod name
+  string pod_ip = 2;        // Pod IP address
+  bool is_ready = 3;        // true if the pod is ready (all containers ready)
+}
+
+// Information about an exposed port
+message ExposedPort {
+  int32 port = 1;           // Port number
+  string name = 2;          // Port name (for example, "http", "postgres", "grpc")
+  string protocol = 3;      // Protocol: "TCP" or "UDP"
+  int32 target_port = 4;    // For services: targetPort (the port on the pod)
+  string container_name = 5; // For pods: name of the container that exposes this port
+}
+
+// Information about one endpoint (pod) of a service
+message ServiceEndpoint {
+  string pod_name = 1;      // Pod name
+  string pod_ip = 2;        // Pod IP address
+  bool is_ready = 3;        // true if the pod is ready
+  string node_name = 4;     // Name of the node the pod runs on
+  repeated int32 ports = 5; // List of ports this pod exposes
+}

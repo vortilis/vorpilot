@@ -1,0 +1,210 @@
+syntax = "proto3";
+
+package scout.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "vortilis.com/vorpilot/gen/go/scout/v1;scoutv1";
+
+// ===================================================================
+// COMMON BASE TYPES
+// ===================================================================
+// This file holds the base primitive types used
+// by all services. It does NOT import our other proto files.
+
+// Base request with a cluster ID
+message ClusterRequest {
+  string cluster_id = 1; // Cluster ID (context name)
+}
+
+// Identification of a specific resource
+message ResourceIdentifier {
+  string cluster_id = 1;
+  string namespace = 2;
+  string resource_type = 3;
+  string name = 4;
+}
+
+// Selector for choosing a set of resources
+message ResourceSelector {
+  string cluster_id = 1;
+  string namespace = 2;
+  string resource_type = 3;
+  string label_selector = 4;
+  string field_selector = 5;
+}
+
+// Information about a cluster
+message ClusterInfo {
+  string name = 1;
+  string server = 2;
+  string context = 3;
+  string namespace = 4;
+  bool is_active = 5;
+  ClusterStatus status = 6;
+
+  // Kubernetes version (e.g. "v1.28.3")
+  // Empty string if unavailable or not yet fetched
+  string version = 7;
+
+  // Username from the kubeconfig
+  string username = 8;
+
+  // Time of the last health check. For a remote cluster — the last completed
+  // check, whatever its result; its change alone is not published as a
+  // WatchClusters event (ListClusters/GetCluster return the current value).
+  google.protobuf.Timestamp last_check = 9;
+
+  // Error message if the health check failed
+  // Empty string if the cluster is reachable
+  string error_message = 10;
+
+  // Machine-readable REASON for the current status — ORTHOGONAL to ClusterStatus
+  // (status = "is it serving?", reason = "why / what should the user do?").
+  // Companion to error_message (human text).
+  ClusterStatusReason reason = 11;
+
+  // Stable routing key of the cluster — what the client
+  // passes as cluster_id / cluster_name / GetClusterRequest.name.
+  // Direct cluster: equals `context` (the kubeconfig context name).
+  // Remote cluster: the extension's key, and `context` equals it too.
+  // Not to be confused with `name`: for direct it is the kubeconfig cluster entry name, for
+  // a remote cluster it is the display name; neither is a key.
+  // Empty string — a response from an old scout: `context` serves as the key.
+  string id = 12;
+
+  // Source of the cluster list record. Scout fills DIRECT for every
+  // direct cluster in ALL messages (ListClusters, GetCluster, WatchClusters
+  // events) and CLUSTER_PROVIDER_REMOTE for remote ones an extension serves. UNSPECIFIED comes
+  // only from an old scout — the client treats it as DIRECT.
+  // Remote record: context = id = the extension's key, name is the display
+  // name (the extension may change it on a collision with a direct context),
+  // server/username/namespace are empty. status/reason/last_check/error_message
+  // are the health of its connection (see ClusterStatus).
+  ClusterProvider provider = 13;
+
+  // Public registration phase — filled ONLY for provider=CLUSTER_PROVIDER_REMOTE.
+  // Always UNSPECIFIED for direct. Orthogonal to `status`: health
+  // is checked only in ACTIVE; in other phases the status of a remote cluster is
+  // UNKNOWN, the phase itself says why.
+  ClusterPhase phase = 14;
+
+  // A remote cluster's connections per serving replica —
+  // keep in sync with Cluster.tunnel_replicas.
+  TunnelReplicas tunnel_replicas = 15;
+}
+
+// Partial loss of a remote cluster's connections across the server replicas
+// that hold them. The field is present only while the cluster is not
+// connected to all the replicas it should be: provider=CLUSTER_PROVIDER_REMOTE, phase ACTIVE,
+// the replica that serves the extension's cluster list polled the replicas
+// and connected < expected. Otherwise the field is absent — both with a full
+// set and when the replicas are unknown, so a replica restart or a surge pod
+// in a rollout does not produce events for every remote cluster. It does not
+// change the status: requests go to a replica that holds the connection, so a
+// cluster connected to at least one replica is served; connected = 0 is also
+// visible in the check status.
+// Appearance, change and disappearance arrive as MODIFIED with STATUS_ONLY.
+message TunnelReplicas {
+  // To how many replicas the cluster must hold a connection: min(ready
+  // replicas that answered the poll, their server count).
+  uint32 expected = 1;
+  // Of those — replicas with a verified connection of this cluster.
+  uint32 connected = 2;
+}
+
+// Cluster status.
+//
+// Remote cluster (provider=CLUSTER_PROVIDER_REMOTE): the status is set by the replica that
+// serves the extension's cluster list from an active check over the
+// cluster's connection — only in the ACTIVE phase:
+//   - HEALTHY — the check passed on the current version of the access credential and is fresh
+//     (not older than the configured freshness period);
+//   - DEGRADED — the check fails a set number of times in a row, the failure is
+//     recoverable (serving replica, connection, API, 401, RBAC, temporarily
+//     unavailable credential); the status itself does not break open sessions;
+//   - UNHEALTHY — the failure has lasted the set time (1 min by default) or
+//     longer; the cluster is connected to no serving replica for as many
+//     checks in a row as DEGRADED needs —
+//     immediately, skipping DEGRADED; a terminal failure (access revoked, credential
+//     expired) — from the first check; held until the first successful check;
+//   - UNKNOWN — there has been no check yet, the result is stale (including when the
+//     checking replica lacked its own resources for the check), or the phase is not ACTIVE.
+// The reason is carried by reason, the time of the last check by last_check.
+enum ClusterStatus {
+  CLUSTER_STATUS_UNKNOWN = 0;
+  CLUSTER_STATUS_HEALTHY = 1;
+  CLUSTER_STATUS_UNHEALTHY = 2;
+  CLUSTER_STATUS_UNVERIFIED = 3;  // exec-auth cluster awaiting click-to-connect
+  // Recoverable failure of a remote cluster. An old client that does not know the
+  // value treats it as UNKNOWN (mapper parity).
+  CLUSTER_STATUS_DEGRADED = 4;
+}
+
+// Reason the cluster is in its current status — ORTHOGONAL to
+// ClusterStatus. Lets the UI render, for example, "needs sign-in" (grey,
+// click-to-connect) apart from a real failure, without parsing the free text of
+// error_message.
+enum ClusterStatusReason {
+  CLUSTER_STATUS_REASON_UNSPECIFIED = 0;  // no specific reason / healthy
+  CLUSTER_STATUS_REASON_NEEDS_AUTH = 1;   // exec sign-in expired — re-authentication needed
+
+  // Remote cluster. The check runs with the cluster's own access credential,
+  // not the user's: user failures do not land here.
+  CLUSTER_STATUS_REASON_TUNNEL_UNAVAILABLE = 2;   // L1: the cluster is not connected or its connection does not answer
+  CLUSTER_STATUS_REASON_GATEWAY_UNAVAILABLE = 3;  // Scout could not reach the replica that serves the connection
+  CLUSTER_STATUS_REASON_API_UNAVAILABLE = 4;      // L2: connected, the cluster's Kubernetes API is unavailable or not ready
+  CLUSTER_STATUS_REASON_AUTH_REJECTED = 5;        // L3: the API rejected the cluster's access credential (401), the extension still serves this version
+  CLUSTER_STATUS_REASON_RBAC_MISSING = 6;         // L3: the access identity lacks the impersonate permission
+  CLUSTER_STATUS_REASON_ACCESS_REVOKED = 7;       // access to the cluster revoked (terminal)
+  CLUSTER_STATUS_REASON_ACCESS_UNAVAILABLE = 8;   // access credential expired (terminal) or temporarily unavailable
+  // future: FORBIDDEN, CERT_EXPIRED, THROTTLED, …
+}
+
+// Source of a cluster list record.
+// Public enum: an extension maps its own registry's values to it explicitly,
+// without a numeric cast.
+enum ClusterProvider {
+  // An old scout does not fill the field. The client treats UNSPECIFIED as
+  // DIRECT: earlier the list held only kubeconfig clusters.
+  CLUSTER_PROVIDER_UNSPECIFIED = 0;
+  CLUSTER_PROVIDER_DIRECT = 1;  // kubeconfig context
+  CLUSTER_PROVIDER_REMOTE = 2;  // remote cluster an extension serves, under the extension's key
+}
+
+// Public registration phase of a remote cluster. Filled only
+// when provider=CLUSTER_PROVIDER_REMOTE; UNSPECIFIED for direct. The phase is the durable state of
+// the registration, not connection liveness: a disconnect does not change the phase.
+// Revoke is a phase change (MODIFIED with REVOKED), not removal of the record from
+// the list; deleting the registration arrives as REMOVED.
+enum ClusterPhase {
+  CLUSTER_PHASE_UNSPECIFIED = 0;  // direct cluster or an old scout
+  CLUSTER_PHASE_PENDING = 1;      // registration created, not yet activated (including after recovery)
+  CLUSTER_PHASE_ACTIVE = 2;       // activated; discovery is available only in this phase
+  CLUSTER_PHASE_REVOKED = 3;      // access to the cluster revoked
+  CLUSTER_PHASE_ERROR = 4;        // registration in an error state
+}
+
+// Error information
+message ErrorInfo {
+  enum ErrorCode {
+    UNKNOWN = 0;
+    INFORMER_ERROR = 1;              // Informer error
+    CLUSTER_UNREACHABLE = 2;         // Cluster unreachable
+    PERMISSION_DENIED = 3;           // No access permission
+    RESOURCE_NOT_FOUND = 4;          // Resource not found
+    RATE_LIMITED = 5;                // Request limit exceeded
+    INTERNAL_ERROR = 6;              // Internal server error
+
+    // NEW (Resilience): Extra error codes for detailed classification
+    AUTHENTICATION_FAILED = 7;       // 401 Unauthorized, invalid credentials
+    API_SERVER_ERROR = 8;            // 500+ API server errors
+    WATCH_EXPIRED = 9;               // 410 Gone, resourceVersion too old
+  }
+
+  ErrorCode code = 1;                // Error code
+  string message = 2;                // Error description
+  string details = 3;                // Extra details
+  bool is_retryable = 4;             // Whether the operation can be retried
+  google.protobuf.Timestamp timestamp = 5;   // Time of the error
+}

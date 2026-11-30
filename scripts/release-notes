@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+"""release-notes — a release's notes from CHANGELOG.md (the repository root's).
+
+  release-notes ce X.Y.Z
+      The whole ## [X.Y.Z] section: the notes of the core's release (Server CE
+      and the open core), written by CI to the tag's release object.
+  release-notes desktop X.Y.Z [--since A.B.C]
+      Only the Desktop subsections (### Desktop …, ### Desktop and Server CE …)
+      of every version above A.B.C up to X.Y.Z, newest first: the Desktop app is
+      not released for every version, and its notes cover everything since its
+      last release. Without --since, X.Y.Z alone. With more than one version
+      that has Desktop changes, each one is headed ## X.Y.Z.
+  release-notes check X.Y.Z
+      Exit 0 when the ## [X.Y.Z] section exists and is not empty.
+
+A missing or empty ## [X.Y.Z] section (blank lines and headings only), or one
+with a ### subsection the header of CHANGELOG.md does not name, is an error
+(exit 1) in every mode: a release is never published without its notes, and
+no entry drops silently out of the Desktop app's. Options: --changelog PATH.
+"""
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from pathlib import Path
+
+VERSION_HEADING = re.compile(r"^## \[(\d+)\.(\d+)\.(\d+)\]")
+SECTION_HEADING = re.compile(r"^## ")
+SUBSECTION_HEADING = re.compile(r"^### ")
+DESKTOP_SUBSECTION = re.compile(r"^### Desktop\b")
+# The subsections the header of CHANGELOG.md names: a version's own section
+# may use these only, so an entry under another heading cannot drop silently
+# out of the Desktop app's notes.
+KNOWN_SUBSECTION = re.compile(
+    r"^### (Server CE|Desktop|Desktop and Server CE) — (added|changed|deprecated|fixed|removed|security)$")
+FENCE = re.compile(r"^\s*(```|~~~)")
+
+
+def is_heading(line: str, pattern: re.Pattern, fenced: bool) -> bool:
+    return not fenced and bool(pattern.match(line))
+
+
+def parse_version(text: str) -> tuple[int, int, int]:
+    match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", text)
+    if not match:
+        raise ValueError(f"version must be X.Y.Z, got {text!r}")
+    return tuple(int(part) for part in match.groups())  # type: ignore[return-value]
+
+
+def sections(changelog: str) -> dict[tuple[int, int, int], list[str]]:
+    """Each ## [X.Y.Z] section's lines, without its heading. A "## " inside a
+    fenced code block is text, not a heading."""
+    result: dict[tuple[int, int, int], list[str]] = {}
+    current: list[str] | None = None
+    fenced = False
+    for line in changelog.splitlines():
+        if is_heading(line, SECTION_HEADING, fenced):
+            match = VERSION_HEADING.match(line)
+            current = None
+            if match:
+                current = result.setdefault(tuple(int(part) for part in match.groups()), [])  # type: ignore[arg-type]
+            continue
+        if FENCE.match(line):
+            fenced = not fenced
+        if current is not None:
+            current.append(line)
+    return result
+
+
+def has_entries(lines: list[str]) -> bool:
+    """Anything besides blank lines and headings."""
+    return any(line.strip() and not line.startswith("#") for line in lines)
+
+
+def unknown_subsections(lines: list[str]) -> list[str]:
+    fenced, unknown = False, []
+    for line in lines:
+        if FENCE.match(line):
+            fenced = not fenced
+        elif is_heading(line, SUBSECTION_HEADING, fenced) and not KNOWN_SUBSECTION.match(line):
+            unknown.append(line)
+    return unknown
+
+
+def trimmed(lines: list[str]) -> list[str]:
+    start, end = 0, len(lines)
+    while start < end and not lines[start].strip():
+        start += 1
+    while end > start and not lines[end - 1].strip():
+        end -= 1
+    return lines[start:end]
+
+
+def desktop_part(lines: list[str]) -> list[str]:
+    """The Desktop subsections of one version's section."""
+    kept: list[str] = []
+    keep = fenced = False
+    for line in lines:
+        if is_heading(line, SUBSECTION_HEADING, fenced):
+            keep = bool(DESKTOP_SUBSECTION.match(line))
+            if keep and kept:
+                kept = trimmed(kept) + [""]
+        elif FENCE.match(line):
+            fenced = not fenced
+        if keep:
+            kept.append(line)
+    return trimmed(kept)
+
+
+def version_text(version: tuple[int, int, int]) -> str:
+    return ".".join(str(part) for part in version)
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(description="A release's notes from CHANGELOG.md.")
+    parser.add_argument("mode", choices=["ce", "desktop", "check"])
+    parser.add_argument("version")
+    parser.add_argument("--since", help="desktop: the last version the Desktop app was released as")
+    parser.add_argument("--changelog", default=str(Path(__file__).resolve().parent.parent / "CHANGELOG.md"))
+    args = parser.parse_args(argv)
+
+    try:
+        version = parse_version(args.version)
+        since = parse_version(args.since) if args.since else None
+    except ValueError as err:
+        print(f"error: {err}", file=sys.stderr)
+        return 2
+    path = Path(args.changelog)
+    try:
+        all_sections = sections(path.read_text(encoding="utf-8"))
+    except OSError as err:
+        print(f"error: cannot read {path}: {err}", file=sys.stderr)
+        return 1
+    own = trimmed(all_sections.get(version, []))
+    if not has_entries(own):
+        state = "is empty" if version in all_sections else "is missing"
+        print(f"error: the ## [{args.version}] section of {path.name} {state} — "
+              "a release needs its notes there", file=sys.stderr)
+        return 1
+    unknown = unknown_subsections(own)
+    if unknown:
+        print(f"error: the ## [{args.version}] section of {path.name} has subsections the header does not "
+              f"name: {'; '.join(unknown)} — use '### Server CE|Desktop|Desktop and Server CE — "
+              "added|changed|deprecated|fixed|removed|security'", file=sys.stderr)
+        return 1
+
+    if args.mode == "check":
+        return 0
+    if args.mode == "ce":
+        print("\n".join(own))
+        return 0
+
+    if since is not None and since >= version:
+        print(f"error: --since {args.since} is not below {args.version}", file=sys.stderr)
+        return 2
+    if since is None:
+        covered = [version]
+    else:
+        covered = sorted((v for v in all_sections if since < v <= version), reverse=True)
+    parts = [(v, desktop_part(all_sections[v])) for v in covered]
+    parts = [(v, lines) for v, lines in parts if lines]
+    if not parts:
+        print("No changes in the Desktop app.")
+    elif len(parts) == 1:
+        print("\n".join(parts[0][1]))
+    else:
+        out: list[str] = []
+        for v, lines in parts:
+            if out:
+                out.append("")
+            out.append(f"## {version_text(v)}")
+            out.append("")
+            out.extend(lines)
+        print("\n".join(out))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

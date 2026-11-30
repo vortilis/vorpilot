@@ -1,0 +1,267 @@
+syntax = "proto3";
+
+package scout.v1;
+
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+import "scout/v1/common.proto";
+
+option go_package = "vortilis.com/vorpilot/gen/go/scout/v1;scoutv1";
+
+// ===================================================================
+// Service 1: ClusterService - cluster management
+// ===================================================================
+// Provides information about the available clusters.
+service ClusterService {
+  // Get the list of all available clusters
+  rpc ListClusters(ListClustersRequest) returns (ListClustersResponse);
+
+  // Get information about one cluster
+  rpc GetCluster(GetClusterRequest) returns (GetClusterResponse);
+
+  // Stream of changes to the cluster list: a snapshot as a series of ADDED, then deltas.
+  // The source is the kubeconfig; with an extension that serves remote clusters the
+  // list also contains them (provider=CLUSTER_PROVIDER_REMOTE).
+  rpc WatchClusters(google.protobuf.Empty) returns (stream ClusterUpdate);
+
+  // Force a health revalidation of clusters.
+  // Non-blocking: returns right after the validation goroutine starts.
+  // Results are delivered through the WatchClusters stream as MODIFIED events.
+  //
+  // Remote clusters: cluster_name is looked up first in the kubeconfig: a
+  // direct context of any name is revalidated as usual. A cluster_name not found
+  // in the kubeconfig whose shape the extension's remote provider owns is a
+  // remote record:
+  //   - on the replica that serves the extension's cluster list (the one Envoy
+  //     routes to), if the viewer sees the record and it is ACTIVE, a health
+  //     check starts (at most once per the configured minimum interval):
+  //     validation_triggered=true, clusters_count=0, the result is a MODIFIED in
+  //     WatchClusters;
+  //   - otherwise the response is syntactic: validation_triggered=false,
+  //     clusters_count=0 without an error — it does not reveal whether such a cluster exists.
+  // An empty cluster_name on this replica also starts a check of all ACTIVE
+  // remote clusters visible to the viewer; they are not counted in clusters_count.
+  // Without such an extension — NotFound, as before.
+  rpc ForceRevalidate(ForceRevalidateRequest) returns (ForceRevalidateResponse);
+
+  // ProbeCluster performs an explicit, user-initiated probe against a single
+  // cluster (typically one in CLUSTER_STATUS_UNVERIFIED). 5s server-side
+  // timeout; exec credential plugins are invoked with InteractiveMode=Never.
+  //
+  // Remote clusters: cluster_name is looked up first in the kubeconfig: a
+  // direct context of any name is probed as usual. A cluster_name not found in
+  // the kubeconfig whose shape the extension's remote provider owns is a remote
+  // record:
+  //   - on the replica that serves the extension's cluster list (the one Envoy
+  //     routes to), if the viewer sees the record and it is ACTIVE, a health check runs, waiting at
+  //     most two check timeouts (client build + check); the response is the
+  //     published status (HEALTHY/DEGRADED/UNHEALTHY/UNKNOWN) and
+  //     error_message, and if this check failed — its text, even when the
+  //     status has not changed yet (below the DEGRADED threshold). Within the
+  //     minimum interval there is no new check — the response comes from the
+  //     current status. A status change is published as a MODIFIED event;
+  //   - otherwise (including when the replica stopped serving that list while waiting)
+  //     the response is syntactic: status=UNKNOWN with an empty error_message and no
+  //     error — it does not reveal whether such a cluster exists.
+  // Without such an extension — NotFound, as before.
+  rpc ProbeCluster(ProbeClusterRequest) returns (ProbeClusterResponse);
+}
+
+// Request for the list of clusters
+message ListClustersRequest {}
+
+// Response with the list of clusters
+message ListClustersResponse {
+  repeated ClusterInfo clusters = 1;
+
+  // True if the initial validation is still running
+  // (cluster statuses may be UNKNOWN)
+  bool validation_in_progress = 2;
+
+  // Time of the last full validation of all clusters
+  google.protobuf.Timestamp last_validation = 3;
+}
+
+// Request for information about a cluster
+message GetClusterRequest {
+  // Cluster key — ClusterInfo.context (= ClusterInfo.id): for direct, the name
+  // of the kubeconfig context, for a remote cluster — the extension's key.
+  // Despite the field name, this is not ClusterInfo.name.
+  string name = 1;
+}
+
+// Response with information about a cluster
+message GetClusterResponse {
+  ClusterInfo cluster = 1;
+}
+
+// Request to force a revalidation.
+message ForceRevalidateRequest {
+  // Cluster key to revalidate — ClusterInfo.context (the same key as in
+  // GetClusterRequest.name): for direct, the name of the kubeconfig context, for a
+  // remote cluster — the extension's key.
+  // Empty string = revalidate ALL clusters.
+  string cluster_name = 1;
+}
+
+// Response to a revalidation request.
+message ForceRevalidateResponse {
+  // True if a validation was started.
+  // False if a validation is already running (periodic or a previous force).
+  // For a remote record (a cluster_name not found in the kubeconfig whose shape
+  // the extension's remote provider owns): true if the replica that serves the
+  // extension's cluster list started a health check of an ACTIVE cluster visible
+  // to the viewer; otherwise false with no gRPC error.
+  bool validation_triggered = 1;
+
+  // Number of clusters queued for validation.
+  // 0 if validation_triggered = false; for a remote record (same caveat as
+  // validation_triggered) — 0. Remote clusters are not counted in this number in
+  // any request, including revalidation of all.
+  //
+  // ⚠️ This is a SNAPSHOT of len(clusters) taken when the gate is acquired, BEFORE the pass
+  // starts (TryAcquireValidationGate / KickInitialValidation), not the number checked.
+  // Do not compare it directly with ValidationProgress.total: a kubeconfig
+  // hot-reload could have happened between the two reads. The identity
+  // registered = total + skipped holds INSIDE a pass, not between two RPCs —
+  // how many clusters the pass did not take is given by ValidationProgress.skipped.
+  int32 clusters_count = 2;
+}
+
+// ProbeClusterRequest — explicit click-to-connect probe.
+message ProbeClusterRequest {
+  // Cluster key — ClusterInfo.context: for direct, the name of the kubeconfig context,
+  // for a remote cluster — the extension's key.
+  string cluster_name = 1;
+}
+
+// ProbeClusterResponse — result of an explicit click-to-connect probe.
+message ProbeClusterResponse {
+  // Resulting status (HEALTHY / UNHEALTHY). For a remote record (a cluster_name not
+  // found in the kubeconfig whose shape the extension's remote provider owns) —
+  // the status after the check on the replica that serves the extension's cluster
+  // list (HEALTHY/DEGRADED/UNHEALTHY/UNKNOWN), or UNKNOWN with no gRPC error if
+  // no check ran (another replica, or the record is not visible to the viewer or not
+  // ACTIVE).
+  ClusterStatus status = 1;
+  // Populated when status = UNHEALTHY (for a remote record — on DEGRADED, and also
+  // when this very check failed although the status is still HEALTHY).
+  // Empty string if no check ran.
+  string error_message = 2;
+}
+
+// Cluster in a WatchClusters event. Near-duplicate of ClusterInfo:
+// keep fields with the same meaning in sync.
+message Cluster {
+  // Stable routing key — the same as ClusterInfo.id: for direct it equals
+  // `context`, for a remote cluster — the extension's key. The value for direct
+  // has not changed since the field appeared.
+  string id = 1;
+  ClusterStatus status = 2;  // ClusterStatus from common.proto
+  string server = 3;
+  string name = 4;
+
+  // Extra fields (match ClusterInfo for consistency)
+  string context = 5;
+  string namespace = 6;
+  string version = 7;
+  string username = 8;
+  google.protobuf.Timestamp last_check = 9;
+  string error_message = 10;
+
+  // Machine-readable reason for the status — keep in sync with ClusterInfo.reason
+  // (the two messages are near-duplicates). From common.proto.
+  ClusterStatusReason reason = 11;
+
+  // Source of the record — keep in sync with ClusterInfo.provider.
+  // DIRECT for every direct cluster in every event, CLUSTER_PROVIDER_REMOTE for remote ones an extension serves;
+  // UNSPECIFIED — only from an old scout, the client treats it as DIRECT.
+  ClusterProvider provider = 12;
+
+  // Public registration phase — keep in sync with ClusterInfo.phase.
+  // Filled only for provider=CLUSTER_PROVIDER_REMOTE, UNSPECIFIED for direct.
+  // A phase change (including revoke → REVOKED, recovery → PENDING) arrives as
+  // MODIFIED, not REMOVED.
+  ClusterPhase phase = 13;
+
+  // A remote cluster's connections per serving replica — keep in sync with
+  // ClusterInfo.tunnel_replicas. From common.proto.
+  TunnelReplicas tunnel_replicas = 14;
+}
+
+// Kind of a validation pass — which trigger started it.
+// The client filters itself: VorPilot shows only INITIAL, but the same progress
+// is needed by a forced pass ("Recheck all").
+enum ValidationPassKind {
+  VALIDATION_PASS_KIND_UNSPECIFIED = 0;
+  VALIDATION_PASS_KIND_INITIAL = 1;    // first pass (including one raised by KickInitialValidation)
+  VALIDATION_PASS_KIND_PERIODIC = 2;   // ValidationInterval tick
+  VALIDATION_PASS_KIND_FORCED = 3;     // ForceRevalidate for all clusters
+}
+
+// Progress summary of one validation pass.
+// Absolute values, not increments: NotifyWatchers sends without blocking and, when a
+// watcher's buffer is full, DROPS the message, so losing an intermediate
+// event is harmless.
+message ValidationProgress {
+  int32 done = 1;                 // absolute value, not an increment
+  int32 total = 2;                // sum of the four validateAllClusters buckets
+  ValidationPassKind kind = 3;
+  bool finished = 4;              // terminal message of the pass
+
+  // How many REGISTERED clusters the pass did not take into work.
+  //
+  // Within ONE pass the identity registered = total + skipped holds: every
+  // cluster of the sort either lands in one of the four buckets or is dropped
+  // by the IsBackgroundPaused arm (cluster_health.go). So the client does not need
+  // a separate "registered" field — it is recovered by addition.
+  //
+  // 0 in a healthy state. A non-zero value means some clusters dropped out of
+  // the check (today — the sticky cooldown), and the progress denominator is smaller
+  // than the number of clusters in the kubeconfig.
+  //
+  // A client that does not know this field ignores it (proto3 additive).
+  int32 skipped = 5;
+}
+
+message ClusterUpdate {
+  enum Action {
+    ADDED = 0;
+    MODIFIED = 1;
+    REMOVED = 2;
+    HEARTBEAT = 3;  // Stream liveness indicator (no cluster data)
+
+    // Progress of a validation pass. `cluster` is NOT filled — as with
+    // HEARTBEAT; the data is in `progress`.
+    //
+    // ⚠️ CONTRACT FOR CLIENTS.
+    // A client IGNORES an unknown Action: it must NOT coerce it to ADDED "by default",
+    // and an event with an empty `cluster` must NOT be expanded into an empty Cluster —
+    // otherwise the client shows a phantom cluster with an empty key. Both
+    // transports behave this way: gRPC-Web —
+    // frontend/src/services/adapters/grpcWeb-mappers-core.ts, where
+    // mapClusterAction returns null for an unknown value, and
+    // mapClusterUpdate drops such an event and any ADDED/MODIFIED/REMOVED without
+    // `cluster`; Wails — backend/clusters.go (WatchClusters), where an event with
+    // a nil Cluster is dropped.
+    //
+    // ADDED is the zero value: an event with an unset action reads as
+    // ADDED, and older clients treated an unknown Action the same way in
+    // gRPC-Web. So new service Actions are not introduced without
+    // strict need (this enum is deliberately not extended).
+    VALIDATION_PROGRESS = 4;
+  }
+
+  // Kind of change (filled for action=MODIFIED)
+  enum ChangeType {
+    CHANGE_TYPE_UNSPECIFIED = 0;    // Not set (default)
+    CHANGE_TYPE_STATUS_ONLY = 1;     // Status only (HEALTHY/UNHEALTHY)
+    CHANGE_TYPE_METADATA = 2;        // Namespace, name, description
+    CHANGE_TYPE_CONFIGURATION = 3;   // Endpoint, certificates, auth (critical!)
+  }
+
+  Action action = 1;
+  Cluster cluster = 2;
+  ChangeType change_type = 3;  // New field!
+  ValidationProgress progress = 4;  // filled only when action=VALIDATION_PROGRESS
+}

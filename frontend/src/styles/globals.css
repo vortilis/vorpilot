@@ -1,0 +1,719 @@
+/**
+ * globals.css - Global styles and theme definitions
+ *
+ * Theme system:
+ * - 4 themes: dark (default), light, monokai, dracula
+ * - Switched via data-theme attribute on <html>
+ * - Uses oklch colors for shadcn-vue compatibility
+ * - VorP semantic tokens mapped to shadcn variables
+ */
+@import "tailwindcss";
+@config "../../tailwind.config.ts";
+
+@plugin "tailwindcss-animate";
+
+@custom-variant dark (&:is(.dark *));
+
+/* ============================================
+   THEME VARIABLES MAPPING (Tailwind v4)
+   ============================================ */
+@theme inline {
+  /* Border radius */
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  /* shadcn color mappings */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  /* Sidebar colors */
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* VorP semantic tokens */
+  --color-surface-primary: var(--background);
+  --color-surface-secondary: var(--muted);
+  --color-surface-elevated: var(--card);
+  --color-text-primary: var(--foreground);
+  --color-text-secondary: var(--muted-foreground);
+  --color-status-success: var(--status-success);
+  --color-status-warning: var(--status-warning);
+  --color-status-error: var(--status-error);
+  --color-status-info: var(--status-info);
+  --color-interactive-hover: var(--interactive-hover);
+  --color-interactive-active: var(--interactive-active);
+  --color-search-highlight: var(--search-highlight);
+  --color-table-focus: var(--table-focus);
+  --color-table-selected: var(--table-selected);
+  --color-namespace-active: var(--namespace-active);
+  --color-filter-active: var(--filter-active);
+  --color-filter-drilldown: var(--filter-drilldown); /* drilldown badge purple */
+  --color-family-network: var(--family-network); /* teal family accent */
+  --color-family-storage: var(--family-storage); /* violet family accent */
+}
+
+/* ============================================
+   THEME: LIGHT (base for :root)
+   ============================================ */
+:root {
+  --radius: 0.625rem;
+
+  /* Density: default (balanced) */
+  font-size: 14px;
+  --table-row-height: 28px;
+  --table-header-height: 32px;
+  --table-cell-padding-y: 4px;
+  --table-cell-padding-x: 8px;
+  --char-width: 7.5;
+  --char-width-mono: 7.8;
+
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --chart-1: oklch(0.646 0.222 41.116);
+  --chart-2: oklch(0.6 0.118 184.704);
+  --chart-3: oklch(0.398 0.07 227.392);
+  --chart-4: oklch(0.828 0.189 84.429);
+  --chart-5: oklch(0.769 0.188 70.08);
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
+  /* VorP status colors (light) */
+  --status-success: oklch(0.7 0.15 145);
+  --status-warning: oklch(0.75 0.15 60);
+  --status-error: oklch(0.6 0.2 25);
+  --status-info: oklch(0.6 0.15 250);
+  --interactive-hover: oklch(0.95 0 0);
+  --interactive-active: oklch(0.9 0 0);
+  --search-highlight: oklch(0.85 0.18 85);  /* amber - visible on light bg */
+  --table-focus: var(--sidebar-accent);
+  --table-selected: color-mix(in oklch, var(--accent) 60%, var(--background));
+  --namespace-active: oklch(0.55 0.18 145);  /* green - readable on light bg */
+  --filter-active: color-mix(in oklch, var(--accent) 60%, var(--background));
+  --filter-drilldown: oklch(0.55 0.22 300);  /* purple - readable on light bg */
+  --family-network: oklch(0.6 0.12 195);   /* teal — readable on light bg */
+  --family-storage: oklch(0.55 0.18 300);  /* violet — distinct from the drilldown purple */
+}
+
+/* ============================================
+   THEME: DARK (VS Code Dark+) - default
+   ============================================ */
+.dark,
+[data-theme="dark"] {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --chart-1: oklch(0.488 0.243 264.376);
+  --chart-2: oklch(0.696 0.17 162.48);
+  --chart-3: oklch(0.769 0.188 70.08);
+  --chart-4: oklch(0.627 0.265 303.9);
+  --chart-5: oklch(0.645 0.246 16.439);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+  /* VorP status colors (dark) */
+  --status-success: oklch(0.75 0.18 162);
+  --status-warning: oklch(0.8 0.15 85);
+  --status-error: oklch(0.65 0.25 25);
+  --status-info: oklch(0.65 0.2 250);
+  --interactive-hover: oklch(0.25 0 0);
+  --interactive-active: oklch(0.3 0 0);
+  --search-highlight: oklch(0.55 0.18 85);  /* darker amber - visible on dark bg */
+  --table-focus: var(--sidebar-accent);
+  --table-selected: color-mix(in oklch, var(--accent) 60%, var(--background));
+  --namespace-active: oklch(0.75 0.18 162);  /* green - bright on dark bg */
+  --filter-active: color-mix(in oklch, var(--accent) 60%, var(--background));
+  --filter-drilldown: oklch(0.72 0.22 305);  /* purple - bright on dark bg */
+  --family-network: oklch(0.72 0.14 195);  /* teal — bright on dark bg */
+  --family-storage: oklch(0.68 0.18 300);  /* violet — distinct from the drilldown purple */
+}
+
+/* ============================================
+   THEME: LIGHT (explicit override)
+   ============================================ */
+[data-theme="light"] {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --chart-1: oklch(0.646 0.222 41.116);
+  --chart-2: oklch(0.6 0.118 184.704);
+  --chart-3: oklch(0.398 0.07 227.392);
+  --chart-4: oklch(0.828 0.189 84.429);
+  --chart-5: oklch(0.769 0.188 70.08);
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(90.975% 0.0001 271.152);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(85.61% 0.00218 14.747);
+  /* VorP status colors (light) */
+  --status-success: oklch(0.7 0.15 145);
+  --status-warning: oklch(0.75 0.15 60);
+  --status-error: oklch(0.6 0.2 25);
+  --status-info: oklch(0.6 0.15 250);
+  --interactive-hover: oklch(0.95 0 0);
+  --interactive-active: oklch(0.9 0 0);
+  --search-highlight: oklch(0.85 0.18 85);  /* amber - visible on light bg */
+  --table-focus: var(--sidebar-accent);
+  --table-selected: color-mix(in oklch, var(--accent) 70%, var(--background));
+  --namespace-active: oklch(0.55 0.18 145);  /* green - readable on light bg */
+ /* --filter-active: color-mix(in oklch, var(--accent) 90%, var(--background));
+*/
+  --filter-active: var(--sidebar-accent);
+  --filter-drilldown: oklch(0.55 0.22 300);  /* purple - readable on light bg */
+  --family-network: oklch(0.6 0.12 195);   /* teal — readable on light bg */
+  --family-storage: oklch(0.55 0.18 300);  /* violet — distinct from the drilldown purple */
+}
+
+/* ============================================
+   THEME: MONOKAI PRO
+   ============================================ */
+[data-theme="monokai"] {
+  --background: oklch(0.22 0.02 90);
+  --foreground: oklch(0.95 0.01 100);
+  --card: oklch(0.28 0.02 85);
+  --card-foreground: oklch(0.95 0.01 100);
+  --popover: oklch(0.28 0.02 85);
+  --popover-foreground: oklch(0.95 0.01 100);
+  --primary: oklch(0.8 0.22 128);
+  --primary-foreground: oklch(0.2 0.02 90);
+  --secondary: oklch(0.32 0.02 85);
+  --secondary-foreground: oklch(0.95 0.01 100);
+  --muted: oklch(0.32 0.02 85);
+  --muted-foreground: oklch(0.6 0.05 90);
+  --accent: oklch(0.8 0.22 128);
+  --accent-foreground: oklch(0.2 0.02 90);
+  --destructive: oklch(0.65 0.28 350);
+  --border: oklch(0.35 0.02 85);
+  --input: oklch(0.35 0.02 85);
+  --ring: oklch(0.8 0.22 128);
+  --chart-1: oklch(0.8 0.22 128);
+  --chart-2: oklch(0.75 0.2 200);
+  --chart-3: oklch(0.65 0.28 350);
+  --chart-4: oklch(0.85 0.15 85);
+  --chart-5: oklch(0.7 0.25 300);
+  --sidebar: oklch(0.2 0.02 90);
+  --sidebar-foreground: oklch(0.95 0.01 100);
+  --sidebar-primary: oklch(0.8 0.22 128);
+  --sidebar-primary-foreground: oklch(0.2 0.02 90);
+  --sidebar-accent: oklch(0.28 0.02 85);
+  --sidebar-accent-foreground: oklch(0.95 0.01 100);
+  --sidebar-border: oklch(0.35 0.02 85);
+  --sidebar-ring: oklch(0.8 0.22 128);
+  /* VorP status colors (monokai) */
+  --status-success: oklch(0.8 0.22 128);
+  --status-warning: oklch(0.85 0.15 85);
+  --status-error: oklch(0.65 0.28 350);
+  --status-info: oklch(0.75 0.2 200);
+  --interactive-hover: oklch(0.28 0.02 85);
+  --interactive-active: oklch(0.32 0.02 85);
+  --search-highlight: oklch(0.55 0.18 85);  /* darker amber for dark theme */
+  --table-focus: var(--sidebar-accent);
+  --table-selected: color-mix(in oklch, var(--accent) 35%, var(--background));
+  --namespace-active: oklch(0.8 0.22 128);  /* monokai green */
+  --filter-active: color-mix(in oklch, var(--accent) 35%, var(--background));
+  --filter-drilldown: oklch(0.7 0.25 300);  /* monokai purple */
+  --family-network: oklch(0.78 0.16 195);  /* teal — monokai saturated */
+  --family-storage: oklch(0.68 0.2 300);   /* violet — distinct from the drilldown purple */
+}
+
+/* ============================================
+   THEME: DRACULA
+   ============================================ */
+[data-theme="dracula"] {
+  --background: oklch(0.25 0.03 270);
+  --foreground: oklch(0.95 0.01 280);
+  --card: oklch(0.32 0.04 270);
+  --card-foreground: oklch(0.95 0.01 280);
+  --popover: oklch(0.32 0.04 270);
+  --popover-foreground: oklch(0.95 0.01 280);
+  --primary: oklch(0.75 0.2 300);
+  --primary-foreground: oklch(0.95 0.01 280);
+  --secondary: oklch(0.35 0.04 270);
+  --secondary-foreground: oklch(0.95 0.01 280);
+  --muted: oklch(0.35 0.04 270);
+  --muted-foreground: oklch(0.55 0.1 270);
+  --accent: oklch(0.75 0.2 300);
+  --accent-foreground: oklch(0.95 0.01 280);
+  --destructive: oklch(0.65 0.25 15);
+  --border: oklch(0.4 0.04 270);
+  --input: oklch(0.4 0.04 270);
+  --ring: oklch(0.75 0.2 300);
+  --chart-1: oklch(0.75 0.2 300);
+  --chart-2: oklch(0.75 0.22 150);
+  --chart-3: oklch(0.85 0.18 60);
+  --chart-4: oklch(0.7 0.2 200);
+  --chart-5: oklch(0.65 0.25 15);
+  --sidebar: oklch(0.22 0.03 270);
+  --sidebar-foreground: oklch(0.95 0.01 280);
+  --sidebar-primary: oklch(0.75 0.2 300);
+  --sidebar-primary-foreground: oklch(0.95 0.01 280);
+  --sidebar-accent: oklch(37.005% 0.06261 268.837);
+  --sidebar-accent-foreground: oklch(0.95 0.01 280);
+  --sidebar-border: oklch(0.4 0.04 270);
+  --sidebar-ring: oklch(0.75 0.2 300);
+  /* VorP status colors (dracula) */
+  --status-success: oklch(0.75 0.22 150);
+  --status-warning: oklch(0.85 0.18 60);
+  --status-error: oklch(0.65 0.25 15);
+  --status-info: oklch(0.7 0.2 200);
+  --interactive-hover: oklch(0.32 0.04 270);
+  --interactive-active: oklch(0.38 0.04 270);
+  --search-highlight: oklch(0.55 0.18 85);  /* darker amber for dark theme */
+  --table-focus: var(--sidebar-accent);
+  --table-selected: color-mix(in oklch, var(--accent) 60%, var(--background));
+  --namespace-active: oklch(0.75 0.22 150);  /* dracula green */
+  --filter-active: color-mix(in oklch, var(--accent) 60%, var(--background));
+  --filter-drilldown: oklch(0.75 0.2 300);  /* dracula purple */
+  --family-network: oklch(0.78 0.16 195);  /* teal — dracula saturated cyan */
+  --family-storage: oklch(0.7 0.18 300);   /* violet — distinct from the drilldown purple */
+}
+
+/* ============================================
+   DENSITY VARIANTS
+   ============================================ */
+
+/* Compact: Maximum information density */
+[data-density="compact"] {
+  font-size: 13px;
+  --table-row-height: 24px;
+  --table-header-height: 26px;
+  --table-cell-padding-y: 4px;
+  --table-cell-padding-x: 8px;
+  --char-width: 7;
+  --char-width-mono: 7.2;
+}
+
+/* Default: uses :root values, no override needed */
+
+/* Comfortable: More breathing room */
+[data-density="comfortable"] {
+  font-size: 15px;
+  --table-row-height: 30px;
+  --table-header-height: 36px;
+  --table-cell-padding-y: 5px;
+  --table-cell-padding-x: 8px;
+  --char-width: 8;
+  --char-width-mono: 8.4;
+}
+
+[data-density="large"] {
+  font-size: 16px;
+  --table-row-height: 34px;
+  --table-header-height: 40px;
+  --table-cell-padding-y: 5px;
+  --table-cell-padding-x: 8px;
+  --char-width: 8.5;
+  --char-width-mono: 9;
+}
+
+[data-density="max"] {
+  font-size: 17px;
+  --table-row-height: 38px;
+  --table-header-height: 44px;
+  --table-cell-padding-y: 6px;
+  --table-cell-padding-x: 10px;
+  --char-width: 9;
+  --char-width-mono: 9.6;
+}
+
+/* ============================================
+   BASE STYLES
+   ============================================ */
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html, body, #app {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+  }
+  /* Color scheme for scrollbars and form controls */
+  html {
+    color-scheme: dark;
+  }
+  html[data-theme="light"] {
+    color-scheme: light;
+  }
+
+}
+
+/* ============================================
+   DETAIL VIEW SECTION CARDS
+   ============================================ */
+@layer components {
+  /* Shared card frame for all detail section components (fieldset-based) */
+  .section-card {
+    border: 1px solid var(--border);
+    border-radius: 0.375rem;
+    padding: 0.75rem;
+    margin: 0;
+  }
+
+  /* Legend title for section-card fieldsets */
+  .section-title {
+    padding: 0 0.375rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--foreground);
+  }
+
+  /* Empty state text used across section components */
+  .section-empty {
+    color: var(--muted-foreground);
+    font-style: italic;
+  }
+
+  /* Toggle button for expandable section lists (LabelsSection, AnnotationsSection) */
+  .section-toggle-btn {
+    margin-top: 0.25rem;
+    padding: 0;
+    font-size: 0.75rem;
+    color: var(--foreground);
+    background: none;
+    border: none;
+    cursor: pointer;
+  }
+
+  .section-toggle-btn:hover {
+    color: var(--primary);
+  }
+
+  /* Light divider between zones within a section card */
+  .card-divider {
+    border-top: 1px solid var(--border);
+    opacity: 0.5;
+    margin: 0.125rem 0;
+  }
+
+  /* Chip row layout */
+  .chips-row {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    flex-wrap: wrap;
+  }
+
+  .chips-label {
+    font-size: 0.7rem;
+    color: var(--muted-foreground);
+    font-weight: 500;
+  }
+
+  /* Chip base + variants (used in ContainerCard, DeploymentStatusSection, etc.) */
+  .chip {
+    font-size: 0.65rem;
+    font-family: ui-monospace, monospace;
+    padding: 0.1rem 0.375rem;
+    border-radius: 0.2rem;
+  }
+
+  .chip--port {
+    background: color-mix(in oklch, var(--muted-foreground) 12%, transparent);
+    color: var(--foreground);
+  }
+
+  .chip--env {
+    background: color-mix(in oklch, var(--status-info) 15%, transparent);
+    color: var(--status-info);
+  }
+
+  .chip--cm {
+    background: color-mix(in oklch, var(--status-success) 15%, transparent);
+    color: var(--status-success);
+  }
+
+  .chip--secret {
+    background: color-mix(in oklch, var(--status-warning) 15%, transparent);
+    color: var(--status-warning);
+  }
+
+  .chip--clickable {
+    cursor: pointer;
+    border: none;
+    transition: opacity 0.15s;
+  }
+
+  .chip--clickable:hover {
+    opacity: 0.8;
+  }
+
+  .chip--label {
+    background: color-mix(in oklch, var(--muted-foreground) 12%, transparent);
+    color: var(--foreground);
+  }
+
+  /* Probe chip — neutral for all handler types (type visible as text) */
+  .chip--probe {
+    background: color-mix(in oklch, var(--muted-foreground) 12%, transparent);
+    color: var(--foreground);
+  }
+
+  /* imagePullPolicy inline badge (Zone 2, next to image) */
+  .pull-policy-badge {
+    font-size: 0.6rem;
+    font-weight: 500;
+    padding: 0.05rem 0.3rem;
+    border-radius: 0.15rem;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .pull-policy--always {
+    background: color-mix(in oklch, var(--status-info) 15%, transparent);
+    color: var(--status-info);
+  }
+
+  .pull-policy--if-not-present {
+    background: color-mix(in oklch, var(--muted-foreground) 12%, transparent);
+    color: var(--muted-foreground);
+  }
+
+  .pull-policy--never {
+    background: color-mix(in oklch, var(--status-warning) 15%, transparent);
+    color: var(--status-warning);
+  }
+
+  /* Probe popover (shared by ContainerCard + TemplateContainerCard) */
+  .probe-popover {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0.125rem 0;
+    font-size: 0.75rem;
+  }
+
+  .probe-popover-title {
+    font-weight: 500;
+    color: var(--foreground);
+    margin: 0;
+  }
+
+  .probe-popover-grid {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.125rem 0.5rem;
+    font-size: 0.7rem;
+    font-family: ui-monospace, monospace;
+    line-height: 1.4;
+  }
+
+  .probe-popover-label {
+    color: var(--muted-foreground);
+    white-space: nowrap;
+  }
+
+  .probe-popover-value {
+    color: var(--foreground);
+  }
+
+  /* Shared detail-section table classes (ConditionsSection, VolumesSection, etc.) */
+  .detail-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8rem;
+  }
+  .detail-th {
+    text-align: left;
+    padding: 0.25rem 0.5rem;
+    font-weight: 500;
+    color: var(--muted-foreground);
+    border-bottom: 1px solid var(--border);
+  }
+  .detail-row:hover {
+    background: var(--muted);
+  }
+  .detail-td {
+    padding: 0.375rem 0.5rem;
+    vertical-align: middle;
+  }
+}
+
+/* ============================================
+   MOUNT POPOVER (ContainerCard, TemplateContainerCard)
+   ============================================ */
+@layer components {
+  .mount-popover {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    padding: 0.125rem 0;
+    font-size: 0.75rem;
+  }
+  .mount-popover-path {
+    font-family: ui-monospace, monospace;
+    color: var(--foreground);
+    word-break: break-all;
+  }
+  .mount-popover-meta {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .mount-popover-badge {
+    font-size: 0.7rem;
+    padding: 0.05rem 0.375rem;
+    border-radius: 0.2rem;
+    font-weight: 500;
+  }
+  .mount-badge--ro {
+    background: color-mix(in oklch, var(--status-warning) 15%, transparent);
+    color: var(--status-warning);
+  }
+  .mount-badge--rw {
+    background: color-mix(in oklch, var(--muted-foreground) 12%, transparent);
+    color: var(--muted-foreground);
+  }
+  .mount-popover-subpath {
+    color: var(--muted-foreground);
+    font-size: 0.7rem;
+  }
+  .mount-popover-subpath code {
+    font-family: ui-monospace, monospace;
+  }
+}
+
+/* ============================================
+   KIND LABEL (ContainerCard, TemplateContainerCard)
+   ============================================ */
+@layer components {
+  .kind-label {
+    font-size: 0.65rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    opacity: 0.8;
+    flex-shrink: 0;
+  }
+}
+
+/* ============================================
+   SHARED TRANSITIONS
+   ============================================ */
+
+/* slide-down: used by FilterBar.vue and PinnedViewsBar.vue (via AppLayout Transition) */
+.slide-down-enter-active,
+.slide-down-leave-active {
+  transition: all 150ms ease-out;
+}
+
+.slide-down-enter-from,
+.slide-down-leave-to {
+  opacity: 0;
+  transform: translateY(-100%);
+}
+
+/* ============================================
+   CLUSTER PROBE-ERROR DOT — breathing
+   ============================================ */
+
+/* Slow ambient "breathing" for the probeError red-dot in ClusterSwitcher.
+   Reads as "actionable", not "alarm" (a fast
+   animate-pulse cadence was rejected). Animates opacity/scale ONLY — never color — so the
+   dot's bg-destructive semantic token is preserved. Consumed as a bare
+   `animate-cluster-breathe` class; the reduced-motion gate is the
+   @media wrapper below, so no Tailwind motion-safe: variant is needed. */
+@keyframes cluster-dot-breathe {
+  0%, 100% { opacity: 1;    transform: scale(1); }
+  50%      { opacity: 0.45; transform: scale(0.85); }
+}
+
+/* Gated by construction: motion only for users who have not opted out.
+   A11y — the dot itself stays aria-hidden; semantics ride on the tooltip. */
+@media (prefers-reduced-motion: no-preference) {
+  .animate-cluster-breathe {
+    animation: cluster-dot-breathe 1.8s ease-in-out infinite;
+  }
+}

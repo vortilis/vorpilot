@@ -1,0 +1,80 @@
+{{- /*
+The way in, Gateway API only: an HTTPS Gateway for gateway.hostname (or a
+Gateway of yours), the route to Envoy, and the UI certificate from cert-manager
+when a ClusterIssuer is named.
+*/ -}}
+{{- if .Values.gateway.create }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: vpce
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vpce.labels" (list "gateway" .) | nindent 4 }}
+spec:
+  gatewayClassName: {{ required "gateway.className is required" .Values.gateway.className }}
+  {{- $infrastructure := dict }}
+  {{- with .Values.gateway.infrastructure.annotations }}{{ $_ := set $infrastructure "annotations" . }}{{ end }}
+  {{- with .Values.gateway.infrastructure.labels }}{{ $_ := set $infrastructure "labels" . }}{{ end }}
+  {{- if eq (include "vpce.envoyProxy" .) "true" }}
+  {{- $_ := set $infrastructure "parametersRef" (dict "group" "gateway.envoyproxy.io" "kind" "EnvoyProxy" "name" "vpce") }}
+  {{- end }}
+  {{- with $infrastructure }}
+  infrastructure:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with .Values.gateway.addresses }}
+  addresses:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  listeners:
+    - name: https
+      hostname: {{ .Values.gateway.hostname | quote }}
+      port: {{ .Values.gateway.listenerPort }}
+      protocol: HTTPS
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: {{ .Values.tls.secretName }}
+      allowedRoutes:
+        namespaces:
+          from: Same
+---
+{{- end }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: vpce
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vpce.labels" (list "gateway" .) | nindent 4 }}
+spec:
+  parentRefs:
+    - {{- include "vpce.parentRef" . | nindent 6 }}
+  hostnames:
+    - {{ .Values.gateway.hostname | quote }}
+  rules:
+    # No deadline: Scout's watch streams stay open while the UI shows them.
+    - timeouts:
+        request: 0s
+      backendRefs:
+        - name: envoy
+          port: 8080
+{{- if and .Values.gateway.create .Values.tls.clusterIssuer }}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: vpce-tls
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vpce.labels" (list "gateway" .) | nindent 4 }}
+spec:
+  secretName: {{ .Values.tls.secretName }}
+  issuerRef:
+    name: {{ .Values.tls.clusterIssuer }}
+    kind: ClusterIssuer
+  dnsNames:
+    - {{ .Values.gateway.hostname | quote }}
+{{- end }}
