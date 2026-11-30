@@ -71,7 +71,16 @@ What changed in each release is in the [changelog](CHANGELOG.md).
 
 ### Desktop
 
-Build the app from source: see [Building from source](#building-from-source).
+The newest release:
+
+| Platform | Download |
+|---|---|
+| macOS, Apple silicon | [vorpilot-darwin-arm64.dmg](https://github.com/vortilis/vorpilot/releases/latest/download/vorpilot-darwin-arm64.dmg) |
+| macOS, Intel | [vorpilot-darwin-amd64.dmg](https://github.com/vortilis/vorpilot/releases/latest/download/vorpilot-darwin-amd64.dmg) |
+| Windows | [vorpilot-windows-amd64-setup.exe](https://github.com/vortilis/vorpilot/releases/latest/download/vorpilot-windows-amd64-setup.exe) |
+| Linux x86-64 | [vorpilot-linux-amd64.AppImage](https://github.com/vortilis/vorpilot/releases/latest/download/vorpilot-linux-amd64.AppImage) |
+
+The macOS app is notarized and the Windows installer signed. The app updates itself from the [releases](https://github.com/vortilis/vorpilot/releases), each of which lists its files' checksums in a signed `checksums.txt`. To build it yourself, see [Building from source](#building-from-source).
 
 ### Server CE
 

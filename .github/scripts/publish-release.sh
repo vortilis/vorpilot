@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# publish-release.sh — the release object of a vX.Y.Z tag: the CHANGELOG's
-# ## [X.Y.Z] section as its notes (scripts/release-notes, run from the tag's
-# checkout), where its images and chart are, and its files attached (the chart
-# package and the cluster scripts). GitHub's REST API and a GitHub-compatible
+# publish-release.sh — the release object of a vX.Y.Z tag: its text
+# (release-body.sh: the CHANGELOG's ## [X.Y.Z] section, where its images and
+# chart are) and its files attached (the chart package and the cluster
+# scripts). A draft the Desktop release made before the tag is the release:
+# it gets these files and is published with its own text and files. GitHub's REST API and a GitHub-compatible
 # forge's (/api/v1) take the same release body and differ only in how a file is
 # attached.
 #
@@ -60,27 +61,9 @@ release="$(find_release)"
 if [ -n "$release" ]; then
   echo "release $tag exists — resuming"
 else
-  # The tag's CHANGELOG section (the meta job refused the tag without one).
-  notes="$(scripts/release-notes ce "$version")"
-  if [ -n "${CHART_INDEX_URL:-}" ]; then
-    chart="    helm repo add vorpilot $CHART_INDEX_URL
-    helm install vpce vorpilot/vpce --version $version --namespace vp-ce --create-namespace -f values.yaml
-
-or from the OCI registry:
-
-    helm install vpce oci://${CHART_REGISTRY:?}/vpce --version $version --namespace vp-ce --create-namespace -f values.yaml"
-  else
-    chart="    helm install vpce oci://${CHART_REGISTRY:?}/vpce --version $version --namespace vp-ce --create-namespace -f values.yaml"
-  fi
-  body="$notes
-
-Images:
-- ${REGISTRY:?}/vorpilot-scout-ce:$version
-- $REGISTRY/vorpilot-frontend-ce:$version
-
-Chart:
-
-$chart"
+  # Without the Desktop app's draft: the release of Server CE alone (the meta
+  # job refused the tag without its CHANGELOG section).
+  body="$(.github/scripts/release-body.sh "$version")"
   payload="$(TAG="$tag" BODY="$body" LATEST="${MAKE_LATEST:-false}" python3 -c '
 import json, os
 print(json.dumps({"tag_name": os.environ["TAG"], "name": os.environ["TAG"], "body": os.environ["BODY"],
