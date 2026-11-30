@@ -1,0 +1,44 @@
+{{- /*
+Vertical Pod Autoscaler objects (vpa.enabled; the VPA must run in the cluster):
+requests follow use within the bounds of the values, limits stay as they are.
+The Gateway's proxy gets one too when this chart creates an Envoy Gateway
+Gateway; Envoy Gateway runs it in its own namespace.
+*/ -}}
+{{- if .Values.vpa.enabled }}
+{{- $targets := list
+      (list "scout" .Release.Namespace "scout" .Values.vpa.scout)
+      (list "frontend" .Release.Namespace "frontend" .Values.vpa.frontend)
+      (list "envoy" .Release.Namespace "envoy" .Values.vpa.envoy)
+      (list "oauth2-proxy" .Release.Namespace "oauth2-proxy" .Values.vpa.oauth2Proxy) }}
+{{- if and .Values.gateway.create .Values.gateway.envoyGateway.enabled }}
+{{- $proxy := include "vpce.gatewayProxy" . }}
+{{- $targets = append $targets (list $proxy .Values.gateway.envoyGateway.controllerNamespace $proxy .Values.vpa.gatewayProxy) }}
+{{- end }}
+{{- range $index, $target := $targets }}
+{{- if $index }}
+---
+{{- end }}
+apiVersion: autoscaling.k8s.io/v1
+kind: VerticalPodAutoscaler
+metadata:
+  name: {{ index $target 0 }}
+  namespace: {{ index $target 1 }}
+  labels:
+    {{- include "vpce.labels" (list (index $target 0) $) | nindent 4 }}
+spec:
+  targetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ index $target 2 }}
+  updatePolicy:
+    updateMode: {{ $.Values.vpa.updateMode }}
+  resourcePolicy:
+    containerPolicies:
+      - containerName: "*"
+        controlledValues: RequestsOnly
+        minAllowed:
+          {{- toYaml (index $target 3).minAllowed | nindent 10 }}
+        maxAllowed:
+          {{- toYaml (index $target 3).maxAllowed | nindent 10 }}
+{{- end }}
+{{- end }}

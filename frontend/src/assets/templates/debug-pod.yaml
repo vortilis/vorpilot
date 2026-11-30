@@ -1,0 +1,86 @@
+# debug-pod.yaml — Privileged cluster + node diagnostics pod (vorp-debug).
+#
+# Self-contained manifest that grants cluster-admin kubectl AND full node access:
+#   Namespace + ServiceAccount + ClusterRoleBinding(cluster-admin) + Pod.
+# Alt+1 in Node mode deploys it; from the Nodes table it can target the selected
+# node (the pod name then gets a suffix per node).
+#
+# Image ghcr.io/vortilis/vorp-debug bundles kubectl, crictl, tcpdump, nsenter,
+# strace, bpftool, iptables, dig, socat, jq/yq and ~30 more debug tools.
+#
+# Node access:  hostPID/hostIPC/hostNetwork + privileged + host root at /host
+#               (chroot /host   or   nsenter --target 1 --mount --uts --ipc --net --pid).
+#
+# Who else can use it:
+#   Anyone allowed to exec into pods of namespace vorp-debug gets cluster-admin
+#   and root on the node. That includes groups granted pods/exec across the
+#   whole cluster, and anyone with "edit" or "admin" bound cluster-wide.
+#   The set is shared: everyone who deploys it on a cluster gets the same pod.
+# Lifetime:
+#   The pod stops by itself after 4 hours (activeDeadlineSeconds); Alt+1 again
+#   recreates it. Ctrl+Alt+1 removes the ClusterRoleBinding first, then the
+#   namespace with everything in it.
+# Security:
+#   Adjust this manifest to your own security model: the role, the node access,
+#   the lifetime, the image.
+# Cleanup by hand:
+#   kubectl delete clusterrolebinding vorp-debug-admin && kubectl delete ns vorp-debug
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: vorp-debug
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: vorp-debug
+  namespace: vorp-debug
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: vorp-debug-admin
+subjects:
+  - kind: ServiceAccount
+    name: vorp-debug
+    namespace: vorp-debug
+roleRef:
+  kind: ClusterRole
+  name: cluster-admin
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: debug-pod
+  namespace: vorp-debug
+  labels:
+    app: debug
+    purpose: diagnostics
+spec:
+  serviceAccountName: vorp-debug
+  activeDeadlineSeconds: 14400
+  hostPID: true
+  hostIPC: true
+  hostNetwork: true
+  dnsPolicy: ClusterFirstWithHostNet
+  tolerations:
+    - operator: Exists
+  containers:
+    - name: debug
+      image: ghcr.io/vortilis/vorp-debug:1.35.9
+      imagePullPolicy: IfNotPresent
+      command:
+        - sleep
+        - infinity
+      securityContext:
+        privileged: true
+      volumeMounts:
+        - name: host-root
+          mountPath: /host
+  volumes:
+    - name: host-root
+      hostPath:
+        path: /
+  restartPolicy: Never
+  terminationGracePeriodSeconds: 0

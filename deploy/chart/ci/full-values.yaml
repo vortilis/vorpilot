@@ -1,0 +1,51 @@
+# Every option away from its default (make chart-check renders the chart with
+# it): a clusters Secret next to the in-cluster access, secrets in the
+# values, explicit provider endpoints and a private CA, chart sources with
+# credentials, cert-manager, the VPA, no NetworkPolicies.
+gateway:
+  hostname: vorpilot.example.com
+  className: example
+  listenerPort: 8443
+  infrastructure:
+    annotations: {example.com/load-balancer: internal}
+  addresses:
+    - {type: IPAddress, value: 203.0.113.10}
+  envoyGateway:
+    controllerNamespace: gateway-system
+    flowControl:
+      client: {connectionLimit: 0}
+oidc:
+  issuerUrl: https://idp.example.com/
+  clientId: vorpilot
+  clientSecret: example-client-secret
+  cookieSecret: 0123456789abcdef0123456789abcdef
+  allowedGroups: [platform-admins, developers]
+  emailDomains: [example.com]
+  endpoints:
+    login: https://idp.example.com/authorize
+    redeem: http://idp.idp.svc.cluster.local/token
+    jwks: http://idp.idp.svc.cluster.local/keys
+  caBundle: |
+    -----BEGIN CERTIFICATE-----
+    MIIBexample
+    -----END CERTIFICATE-----
+oauth2Proxy:
+  # A flag the chart does not set; a minimal session cookie is not one to
+  # show: oauth2-proxy refuses it together with the chart's --cookie-refresh.
+  extraArgs: [--cookie-expire=24h]
+scout:
+  logLevel: DEBUG
+  env:
+    SCOUT_UPLOAD_SESSION_TTL: 30m
+  clusterAccess:
+    kubeconfigSecret: clusters
+  # Two private sources sharing one credentials Secret: one Role names it once.
+  helmSources:
+    - {name: private, kind: http, url: https://charts.example.com, credentialsSecret: charts-creds}
+    - {name: registry, kind: oci, url: oci://registry.example.com/charts, credentialsSecret: charts-creds}
+tls:
+  clusterIssuer: letsencrypt
+networkPolicy:
+  enabled: false
+vpa:
+  enabled: true

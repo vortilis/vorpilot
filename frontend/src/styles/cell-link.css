@@ -1,0 +1,16 @@
+/**
+ * cell-link.css — Shared link styles for cell components (NameLinkCell, NodeLinkCell).
+ * Uses semantic tokens only. Imported via <style scoped> @import.
+ */
+.cell-link {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-color: var(--muted-foreground);
+  transition: color 0.1s;
+}
+
+.cell-link:hover {
+  color: var(--primary);
+  text-decoration-color: var(--primary);
+}

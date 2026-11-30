@@ -1,0 +1,26 @@
+# The route attached to a Gateway of yours (make chart-check renders the chart
+# with it), with a Gateway API controller other than Envoy Gateway: no Gateway,
+# certificate or Envoy Gateway policy from the chart.
+gateway:
+  hostname: vorpilot.example.com
+  create: false
+  parentRef:
+    name: shared
+    namespace: gateway-system
+    sectionName: https
+  envoyGateway:
+    enabled: false
+oidc:
+  issuerUrl: https://idp.example.com/
+  clientId: vorpilot
+  existingSecret: vpce-oidc
+  allowAnyUser: true
+scout:
+  clusterAccess:
+    inCluster:
+      name: production
+      clusterRole: edit
+tls:
+  clusterIssuer: letsencrypt
+vpa:
+  enabled: true

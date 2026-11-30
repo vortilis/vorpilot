@@ -1,0 +1,9 @@
+VorPilot
+Copyright 2026 The VorPilot Authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+It includes third-party software under its own licenses. The Go modules and
+npm packages it ships, with their licenses and notices, are listed in
+frontend/src/assets/notices.generated.json (regenerated with `make notices`)
+and shown in the Desktop app under Settings → About.

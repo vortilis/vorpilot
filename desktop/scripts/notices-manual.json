@@ -1,0 +1,22 @@
+{
+  "_comment": [
+    "Components we distribute that no dependency scanner can see, because they are not",
+    "dependencies — they are files committed into the tree and bundled by the build.",
+    "",
+    "Keep this list minimal and justify every entry: anything resolvable from go.mod or",
+    "package.json belongs in the generated half, where it stays current on its own.",
+    "",
+    "Verified against the tree on 2026-08-18. If a font or vendored file is removed, the",
+    "entry has to go with it — nothing here is checked automatically."
+  ],
+  "entries": [
+    {
+      "name": "Nunito",
+      "version": "v16",
+      "license": "OFL-1.1",
+      "copyright": "Copyright 2014 The Nunito Project Authors (contact@sansoxygen.com)",
+      "source": "bundled",
+      "_why": "src/assets/fonts/nunito-v16-latin-regular.woff2 — committed asset, loaded by global.css. OFL-1.1 requires the licence to accompany the font wherever it is redistributed, and the binary redistributes it."
+    }
+  ]
+}

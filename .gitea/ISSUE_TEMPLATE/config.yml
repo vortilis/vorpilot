@@ -1,0 +1,3 @@
+# The team's own forge reads .gitea/ before .github/: blank issues stay open
+# there, while the public repository asks for its templates.
+blank_issues_enabled: true

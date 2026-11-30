@@ -1,0 +1,39 @@
+syntax = "proto3";
+
+package scout.v1;
+
+option go_package = "vortilis.com/vorpilot/gen/go/scout/v1;scoutv1";
+
+// ===================================================================
+// ⚠️  DEPRECATED: This file is deprecated and will be removed in v2.0
+// ===================================================================
+//
+// This file now serves only as a backward compatibility layer.
+// All services and messages have been split into separate files:
+//
+// - scout/v1/common.proto        - Base types (ClusterInfo, ResourceIdentifier, etc.)
+// - scout/v1/types.proto         - Specialized types (SubscriptionMetadata, PodUsageMetrics, etc.)
+// - scout/v1/cluster.proto       - ClusterService
+// - scout/v1/api.proto           - ApiService
+// - scout/v1/watch.proto         - WatchService
+// - scout/v1/observability.proto - ObservabilityService
+// - scout/v1/session.proto       - SessionService
+// - scout/v1/action.proto        - ActionService
+//
+// Please update your imports to use individual service files.
+// This file will be removed in v2.0.
+//
+// ===================================================================
+
+// Re-export all services and messages for backward compatibility
+// Using "import public" makes all symbols from these files available
+// to anyone importing scout.proto
+import public "scout/v1/common.proto";
+import public "scout/v1/types.proto";
+import public "scout/v1/cluster.proto";
+import public "scout/v1/api.proto";
+import public "scout/v1/watch.proto";
+import public "scout/v1/observability.proto";
+import public "scout/v1/session.proto";
+import public "scout/v1/action.proto";
+import public "scout/v1/stats.proto";

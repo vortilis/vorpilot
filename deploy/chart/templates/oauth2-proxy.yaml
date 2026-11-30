@@ -1,0 +1,252 @@
+{{- /*
+oauth2-proxy: the OIDC sign-in in front of the UI and Scout. Envoy asks it about
+every request (ext_authz); it keeps the session in an encrypted cookie and
+refreshes it. Its client and cookie secrets come from a Secret of yours or from
+the values.
+*/ -}}
+{{- $oidc := .Values.oidc }}
+{{- $discover := not $oidc.endpoints.login }}
+{{- if not $oidc.existingSecret }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: oauth2-proxy
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vpce.labels" (list "oauth2-proxy" .) | nindent 4 }}
+type: Opaque
+stringData:
+  client-secret: {{ $oidc.clientSecret | quote }}
+  cookie-secret: {{ $oidc.cookieSecret | quote }}
+---
+{{- end }}
+# The page oauth2-proxy shows instead of its own: a session that ran out goes
+# back to the sign-in; a signed-in user the gate does not let in gets an
+# explanation and a way to sign out; any other error is shown, not retried — a
+# redirect would loop while the provider keeps signing the user in.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: oauth2-proxy-templates
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vpce.labels" (list "oauth2-proxy" .) | nindent 4 }}
+data:
+  error.html: |
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <title>{{`{{ if eq .StatusCode 401 }}Redirecting...{{ else if eq .StatusCode 403 }}Access denied{{ else }}Sign-in failed{{ end }}`}}</title>
+      {{`{{ if eq .StatusCode 401 }}`}}
+      <meta http-equiv="refresh" content="0;url=/oauth2/sign_in">
+      {{`{{ end }}`}}
+      <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+               max-width: 480px; margin: 80px auto; padding: 0 24px; color: #1a1a1a; }
+        h1 { font-size: 24px; margin-bottom: 8px; }
+        p { color: #555; line-height: 1.5; }
+        a.btn { display: inline-block; margin-top: 24px; padding: 10px 20px;
+                background: #1a1a1a; color: #fff; text-decoration: none; border-radius: 4px; }
+        a.btn:hover { background: #333; }
+      </style>
+    </head>
+    <body>
+      {{`{{ if eq .StatusCode 401 }}`}}
+      Redirecting to sign-in&hellip;
+      {{`{{ else if eq .StatusCode 403 }}`}}
+      <h1>Access denied</h1>
+      <p>You are signed in, but this installation does not let your account in.</p>
+      <p>Ask your administrator if you think this is a mistake.</p>
+      <a class="btn" href="/oauth2/sign_out">Sign out</a>
+      {{`{{ else }}`}}
+      <h1>Sign-in failed</h1>
+      <p>{{`{{ .Message }}`}}</p>
+      <a class="btn" href="/oauth2/sign_in">Try again</a>
+      {{`{{ end }}`}}
+    </body>
+    </html>
+{{- if $oidc.caBundle }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: oauth2-proxy-ca
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vpce.labels" (list "oauth2-proxy" .) | nindent 4 }}
+data:
+  ca.crt: |
+    {{- $oidc.caBundle | nindent 4 }}
+{{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oauth2-proxy
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vpce.labels" (list "oauth2-proxy" .) | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "vpce.selector" (list "oauth2-proxy" .) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "vpce.labels" (list "oauth2-proxy" .) | nindent 8 }}
+      annotations:
+        # Secrets and the CA are read at start: a change of these values
+        # restarts the proxy. A Secret of yours changed in place does not —
+        # restart the Deployment after rotating it.
+        checksum/oidc: {{ list $oidc.clientSecret $oidc.cookieSecret $oidc.existingSecret $oidc.caBundle | toJson | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with include "vpce.podScheduling" (list .Values.oauth2Proxy $) | trim }}
+      {{- . | nindent 6 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: oauth2-proxy
+          image: {{ include "vpce.image" (list .Values.oauth2Proxy.image .) }}
+          imagePullPolicy: {{ .Values.oauth2Proxy.image.pullPolicy }}
+          securityContext:
+            {{- include "vpce.containerSecurity" . | nindent 12 }}
+          # Quoted: a value with "#" or ": " must stay one argument (an unquoted
+          # "team #1" would let in members of "team").
+          args:
+            - --http-address=0.0.0.0:4180
+            - --provider=oidc
+            - {{ printf "--client-id=%s" $oidc.clientId | quote }}
+            - {{ printf "--oidc-issuer-url=%s" $oidc.issuerUrl | quote }}
+            {{- if not $discover }}
+            - --skip-oidc-discovery=true
+            - {{ printf "--login-url=%s" $oidc.endpoints.login | quote }}
+            - {{ printf "--redeem-url=%s" $oidc.endpoints.redeem | quote }}
+            - {{ printf "--oidc-jwks-url=%s" $oidc.endpoints.jwks | quote }}
+            {{- end }}
+            - {{ printf "--oidc-email-claim=%s" $oidc.emailClaim | quote }}
+            - {{ printf "--oidc-groups-claim=%s" $oidc.groupsClaim | quote }}
+            - {{ printf "--scope=%s" $oidc.scope | quote }}
+            - {{ printf "--redirect-url=https://%s/oauth2/callback" .Values.gateway.hostname | quote }}
+            {{- range $oidc.allowedGroups }}
+            - {{ printf "--allowed-group=%s" . | quote }}
+            {{- end }}
+            {{- range $oidc.emailDomains }}
+            - {{ printf "--email-domain=%s" . | quote }}
+            {{- end }}
+            - --cookie-secure=true
+            - --cookie-samesite=lax
+            - {{ printf "--cookie-refresh=%s" .Values.oauth2Proxy.cookieRefresh | quote }}
+            - --cookie-csrf-per-request=true
+            - --cookie-csrf-expire=4h
+            # Envoy only asks whether a request is signed in; nothing is proxied.
+            - --upstream=static://200
+            - --reverse-proxy=true
+            # The readiness probe's /ping every few seconds is not worth a line.
+            - --silence-ping-logging=true
+            # Envoy asks /oauth2/auth/<the request's path> on every API call:
+            # a line each is traffic, and Envoy's access log has the requests.
+            # Sign-ins and their failures still log (auth logging).
+            - --request-logging=false
+            - --skip-provider-button=true
+            - --approval-prompt=auto
+            # The API answers 401 instead of a redirect to the sign-in page,
+            # which a gRPC-Web client cannot follow.
+            - --api-route=/scout\.v1\.
+            - --custom-templates-dir=/etc/oauth2-proxy/templates
+            - --use-system-trust-store=true
+            {{- if $oidc.caBundle }}
+            - --provider-ca-file=/etc/oauth2-proxy/ca/ca.crt
+            {{- end }}
+            {{- if $oidc.insecureSkipVerify }}
+            - --ssl-insecure-skip-verify=true
+            {{- end }}
+            {{- range .Values.oauth2Proxy.extraArgs }}
+            - {{ . | quote }}
+            {{- end }}
+          env:
+            - name: OAUTH2_PROXY_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "vpce.oidcSecret" . }}
+                  key: client-secret
+            - name: OAUTH2_PROXY_COOKIE_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "vpce.oidcSecret" . }}
+                  key: cookie-secret
+            {{- with include "vpce.extraEnv" .Values.oauth2Proxy | trim }}
+            {{- . | nindent 12 }}
+            {{- end }}
+          ports:
+            - containerPort: 4180
+              name: http
+          readinessProbe:
+            httpGet:
+              path: /ping
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          volumeMounts:
+            - name: templates
+              mountPath: /etc/oauth2-proxy/templates
+              readOnly: true
+            {{- if $oidc.caBundle }}
+            - name: ca
+              mountPath: /etc/oauth2-proxy/ca
+              readOnly: true
+            {{- end }}
+          resources:
+            {{- toYaml .Values.oauth2Proxy.resources | nindent 12 }}
+      volumes:
+        - name: templates
+          configMap:
+            name: oauth2-proxy-templates
+        {{- if $oidc.caBundle }}
+        - name: ca
+          configMap:
+            name: oauth2-proxy-ca
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: oauth2-proxy
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vpce.labels" (list "oauth2-proxy" .) | nindent 4 }}
+spec:
+  selector:
+    {{- include "vpce.selector" (list "oauth2-proxy" .) | nindent 4 }}
+  ports:
+    - name: http
+      port: 4180
+      targetPort: http
+{{- if .Values.networkPolicy.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: oauth2-proxy
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vpce.labels" (list "oauth2-proxy" .) | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "vpce.selector" (list "oauth2-proxy" .) | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "vpce.selector" (list "envoy" .) | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: 4180
+{{- end }}

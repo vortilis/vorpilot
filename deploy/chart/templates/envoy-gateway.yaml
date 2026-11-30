@@ -1,0 +1,120 @@
+{{- /*
+Envoy Gateway's own resources (gateway.envoyGateway.enabled): HTTP/2 windows of
+the UI listener and of its route, the PING keepalive toward browsers, and the
+EnvoyProxy that gives the proxy Deployment a fixed name for its VPA, places its
+pods (scheduling, gateway.scheduling) and sets its Service
+(gateway.envoyService). Policies on
+the listener need a Gateway this chart creates; the route's policy also works
+with a Gateway of yours.
+*/ -}}
+{{- $eg := .Values.gateway.envoyGateway }}
+{{- if $eg.enabled }}
+{{- if $eg.flowControl.enabled }}
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: vpce
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vpce.labels" (list "gateway" .) | nindent 4 }}
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: vpce
+  # Merged into a BackendTrafficPolicy on the Gateway (yours, with
+  # gateway.create false), not replacing it for this route.
+  mergeType: StrategicMerge
+  http2:
+    initialStreamWindowSize: {{ $eg.flowControl.backend.streamWindow }}
+    initialConnectionWindowSize: {{ $eg.flowControl.backend.connectionWindow }}
+  connection:
+    bufferLimit: {{ $eg.flowControl.backend.bufferLimit }}
+---
+{{- end }}
+{{- if .Values.gateway.create }}
+{{- if $eg.flowControl.enabled }}
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: ClientTrafficPolicy
+metadata:
+  name: vpce
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vpce.labels" (list "gateway" .) | nindent 4 }}
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: vpce
+      sectionName: https
+  http2:
+    initialStreamWindowSize: {{ $eg.flowControl.client.streamWindow }}
+    initialConnectionWindowSize: {{ $eg.flowControl.client.connectionWindow }}
+  connection:
+    bufferLimit: {{ $eg.flowControl.client.bufferLimit }}
+    {{- with $eg.flowControl.client.connectionLimit }}
+    connectionLimit:
+      value: {{ . }}
+    {{- end }}
+  timeout:
+    http:
+      idleTimeout: {{ $eg.flowControl.client.idleTimeout }}
+---
+{{- end }}
+{{- if $eg.clientKeepalive.enabled }}
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyPatchPolicy
+metadata:
+  name: vpce-keepalive
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vpce.labels" (list "gateway" .) | nindent 4 }}
+spec:
+  targetRef:
+    group: gateway.networking.k8s.io
+    kind: Gateway
+    name: vpce
+  type: JSONPatch
+  jsonPatches:
+    # Envoy Gateway names the listener <namespace>/<gateway>/<listener>.
+    - type: type.googleapis.com/envoy.config.listener.v3.Listener
+      name: {{ printf "%s/vpce/https" .Release.Namespace }}
+      operation:
+        op: add
+        jsonPath: "..filters[?(@.name=='envoy.filters.network.http_connection_manager')].typed_config.http2_protocol_options"
+        path: /connection_keepalive
+        value:
+          interval: {{ $eg.clientKeepalive.interval }}
+          timeout: {{ $eg.clientKeepalive.timeout }}
+---
+{{- end }}
+{{- if eq (include "vpce.envoyProxy" .) "true" }}
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: vpce
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vpce.labels" (list "gateway" .) | nindent 4 }}
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      {{- $placement := include "vpce.proxyPlacement" . }}
+      {{- if or .Values.vpa.enabled $placement }}
+      envoyDeployment:
+        {{- /* Fixed only for the VPA: placement alone keeps Envoy Gateway's own name, so turning it on does not recreate the proxy under another one. */}}
+        {{- if .Values.vpa.enabled }}
+        name: {{ include "vpce.gatewayProxy" . }}
+        {{- end }}
+        {{- with $placement }}
+        pod:
+          {{- . | nindent 10 }}
+        {{- end }}
+      {{- end }}
+      {{- with include "vpce.envoyService" .Values.gateway.envoyService | trim }}
+      {{- . | nindent 6 }}
+      {{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

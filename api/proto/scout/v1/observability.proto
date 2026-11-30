@@ -1,0 +1,338 @@
+syntax = "proto3";
+
+package scout.v1;
+
+import "google/protobuf/timestamp.proto";
+import "scout/v1/types.proto";
+
+option go_package = "vortilis.com/vorpilot/gen/go/scout/v1;scoutv1";
+
+// ===================================================================
+// Service 4: ObservabilityService - logs and events
+// ===================================================================
+// Provides access to the logs of pods and controllers.
+// Provides access to the events of resources, controllers and namespaces.
+service ObservabilityService {
+  // Get logs from one pod (simple API)
+  // Supports filtering by container and tail mode
+  rpc WatchPodLogs(PodLogsRequest) returns (stream LogEntry);
+
+  // Get logs from all pods of a controller (advanced API)
+  // Server-side multiplexing with timestamp ordering
+  // Supports filtering by pod and container names
+  rpc WatchControllerLogs(ControllerLogsRequest) returns (stream LogEntry);
+
+  // === Events API ===
+  // Get the events of a specific resource (Pod, Node, Service, PV, etc.)
+  // Server-side filtering through the K8s fieldSelector
+  // Supports cluster-scoped and namespace-scoped resources
+  rpc WatchResourceEvents(ResourceEventsRequest) returns (stream EventEntry);
+
+  // Get the events of a controller with optional pod aggregation
+  // Specialized for Deployment/StatefulSet/DaemonSet/Job/CronJob
+  // Multiple watchers with multiplexing and timestamp ordering
+  rpc WatchControllerEvents(ControllerEventsRequest) returns (stream EventEntry);
+
+  // Get all events of a namespace with flexible filtering
+  // For broad monitoring and debugging
+  // Client-side filtering by kinds, reasons, names
+  rpc WatchNamespaceEvents(NamespaceEventsRequest) returns (stream EventEntry);
+}
+
+// ===================================================================
+// MESSAGES FOR THE OBSERVABILITY SERVICE
+// ===================================================================
+
+// ErrorCode - error codes for the metrics API and log streaming
+// Used to classify errors when metrics-server is unavailable and in log streaming
+enum ErrorCode {
+  ERROR_CODE_UNSPECIFIED = 0;                    // Unclassified error
+  ERROR_CODE_METRICS_SERVER_UNAVAILABLE = 1;     // Metrics-server unavailable (connection refused, timeout)
+  ERROR_CODE_METRICS_API_ERROR = 2;              // Metrics API error (internal server error, 503)
+  ERROR_CODE_CLUSTER_UNAVAILABLE = 3;            // Cluster unavailable (network issue)
+  ERROR_CODE_AUTHENTICATION_FAILED = 4;          // Authentication error (401, unauthorized)
+  ERROR_CODE_PERMISSION_DENIED = 5;              // Insufficient permissions (403, forbidden)
+
+  // Log streaming specific error codes
+  ERROR_CODE_POD_NOT_FOUND = 6;                  // Pod does not exist
+  ERROR_CODE_POD_DELETED = 7;                    // Pod was deleted
+  ERROR_CODE_CONTAINER_NOT_FOUND = 8;            // Container not found in the pod
+  ERROR_CODE_CONTAINER_TERMINATED = 9;           // Container terminated
+  ERROR_CODE_CONTAINER_WAITING = 10;             // Container is in the Waiting state
+  ERROR_CODE_STREAM_INTERRUPTED = 11;            // Network/IO error
+  ERROR_CODE_TIMEOUT = 12;                       // Reconnect timeout exceeded
+
+  // Events API specific error codes
+  ERROR_CODE_WATCH_CLOSED = 13;                  // Watch closed unexpectedly
+  ERROR_CODE_RESOURCE_VERSION_TOO_OLD = 14;      // 410 Gone (a full resync is needed)
+  ERROR_CODE_API_ERROR = 15;                     // Generic K8s API error
+
+  // Session lifecycle error codes.
+  // Sent by the server on PF reap (idle-TTL exceeded OR probe-grace
+  // exhausted). Clients MUST stop auto-reconnecting when they see this code.
+  ERROR_CODE_IDLE_TIMEOUT = 16;
+}
+
+// ===================================================================
+// LOG STREAMING
+// ===================================================================
+
+// Request for logs from one pod
+// Simple API: one pod, optionally one container
+message PodLogsRequest {
+  string cluster_id = 1;       // Cluster ID
+  string namespace = 2;        // Pod namespace
+  string pod_name = 3;         // Pod name
+  string container = 4;        // Container name (empty = all containers)
+  LogOptions options = 5;      // Options for getting logs
+}
+
+// Request for logs from a controller (Deployment, StatefulSet, etc.)
+// Advanced API: all pods of the controller with server-side multiplexing
+message ControllerLogsRequest {
+  string cluster_id = 1;       // Cluster ID
+  string namespace = 2;        // Controller namespace
+  string controller_type = 3;  // Controller type: "Deployment", "StatefulSet", "ReplicaSet", "DaemonSet", "Job", "CronJob"
+  string controller_name = 4;  // Controller name
+  LogOptions options = 5;      // Options for getting logs
+
+  // Extended filtering options
+  string pod_name_filter = 6;     // Regex filter for pod names (empty = all pods)
+  string container_filter = 7;    // Regex filter for container names (empty = all containers)
+  bool include_terminated = 8;    // Include logs from terminated pods (default: false)
+  int32 max_pods = 9;             // Maximum number of pods (0 = no limit, default: 50)
+}
+
+// Options for getting logs
+message LogOptions {
+  int32 tail_lines = 1;      // Number of last lines (0 = all lines, default: 100)
+  bool follow = 2;           // Follow new logs in real time (default: true)
+  bool timestamps = 3;       // Include K8s timestamps in log lines (default: true)
+  google.protobuf.Timestamp since_time = 4;  // Get logs starting from this time
+  int64 since_seconds = 5;   // Get logs for the last N seconds
+  int64 limit_bytes = 6;     // Log size limit in bytes (0 = no limit)
+  bool previous = 7;         // Get logs of the previous container (for crashed pods, default: false)
+
+  // Timeout of the K8s API request in seconds
+  // 0 = no timeout (recommended for follow=true)
+  // >0 = timeout in seconds (useful for one-shot requests with follow=false)
+  // Default: 0 (no timeout)
+  int32 timeout_seconds = 8;
+
+  // Smart-previous: for containers with a previous terminated instance
+  // (restartCount>0) first send its logs one-shot, then the normal current stream.
+  // Unlike previous(7) — not "instead of current" but "in addition", and safe
+  // for healthy containers (nothing extra is done for them).
+  // NOTE: setting both previous=7 and include_previous=9 is NOT
+  // defined and not recommended — previous=7 is the legacy single-pod lane,
+  // include_previous=9 is the workload lane.
+  bool include_previous = 9;
+}
+
+// One log line
+// Each record carries the full context: timestamp, pod, container
+message LogEntry {
+  // Timestamp of the log line
+  // Parsed from the log message if timestamps=true
+  // Or the time the server received it if timestamps=false
+  google.protobuf.Timestamp timestamp = 1;
+
+  // Context
+  string pod_name = 2;        // Pod name
+  string container_name = 3;  // Container name
+  string namespace = 4;       // Namespace (for convenience)
+
+  // The log itself
+  string message = 5;         // Text of the log line
+  string stream = 6;          // "stdout" or "stderr"
+
+  // Extra metadata
+  string node_name = 7;       // Node name (optional)
+  PodPhase pod_phase = 8;     // Pod phase when the log was received
+
+  // Special flags
+  bool stream_closed = 9;     // true if the stream from this container is closed
+  string error_message = 10;  // Error message (if stream_closed = true)
+
+  // Log streaming event types
+  enum EventType {
+    EVENT_TYPE_LOG = 0;           // Normal log line (default)
+    EVENT_TYPE_ERROR = 1;         // Streaming error (temporary)
+    EVENT_TYPE_RECONNECTED = 2;   // Stream restored after an error
+    EVENT_TYPE_CLOSED = 3;        // Stream closed for good (pod deleted, timeout)
+    EVENT_TYPE_POD_ADDED = 4;         // New pod added to the stream (controller logs)
+    EVENT_TYPE_POD_REMOVED = 5;       // Pod removed from the stream (controller logs)
+    EVENT_TYPE_CONTROLLER_DELETED = 6; // Reserved for future use (controller deletion detection)
+  }
+
+  EventType event_type = 11;      // Event type (default: EVENT_TYPE_LOG)
+  ErrorCode error_code = 12;      // Error code (for ERROR/CLOSED events)
+  int32 reconnect_attempt = 13;   // Reconnect attempt number (for RECONNECTED events)
+  int64 lines_missed = 14;        // Approximate number of missed lines (optional)
+
+  // Pod lifecycle information (for POD_ADDED/POD_REMOVED events)
+  PodLifecycleInfo pod_lifecycle = 15;
+
+  // A line from the previous (crashed) terminated instance of the container.
+  // Lets the client draw the "⎯ previous instance ⎯" divider.
+  bool from_previous = 16;
+}
+
+// PodLifecycleInfo carries information about a pod lifecycle event
+// Used for POD_ADDED/POD_REMOVED events in controller logs
+message PodLifecycleInfo {
+  string pod_name = 1;              // Pod name
+  string reason = 2;                // Reason: "ScaleUp", "RollingUpdate", "Deleted", "Crashed"
+  int32 total_pods = 3;             // Total number of pods in the stream
+  google.protobuf.Timestamp timestamp = 4; // Event time
+}
+
+// ===================================================================
+// MESSAGES FOR THE EVENTS API
+// ===================================================================
+
+// Request for the events of a specific resource
+// Uses server-side filtering through the K8s fieldSelector
+message ResourceEventsRequest {
+  string cluster_id = 1;       // Cluster ID
+  string namespace = 2;        // Namespace (empty for cluster-scoped resources: Node, PV, etc.)
+
+  // Resource identification (server-side fieldSelector)
+  string kind = 3;             // Required: Pod, Node, Service, Deployment, PV, etc.
+  string name = 4;             // Optional: a specific resource (empty = all resources of this kind)
+  string uid = 5;              // Optional: filter by a specific UID
+
+  // Event filters
+  string type = 6;             // Optional: "" (all) | "Normal" | "Warning" (server-side)
+  repeated string reasons = 7; // Optional: ["Failed", "BackOff"] (client-side filtering)
+
+  // Time range (client-side filtering)
+  google.protobuf.Timestamp since = 8;
+  google.protobuf.Timestamp until = 9;
+
+  bool follow = 10;            // Follow mode (watch for new events)
+}
+
+// Request for the events of a controller with pod aggregation
+// Specialized for controller resources
+message ControllerEventsRequest {
+  string cluster_id = 1;       // Cluster ID
+  string namespace = 2;        // Controller namespace
+
+  // Controller identification
+  string controller_kind = 3;  // Required: Deployment, StatefulSet, DaemonSet, ReplicaSet, Job, CronJob
+  string controller_name = 4;  // Required: controller name
+
+  // Aggregation options
+  bool include_controller = 5; // Include events of the controller itself (default: true)
+  bool include_pods = 6;       // Include events of the controller's pods (default: true)
+
+  // Event filters
+  string type = 7;             // Optional: "" (all) | "Normal" | "Warning"
+  repeated string reasons = 8; // Optional: ["ImagePullBackOff", "CrashLoopBackOff"]
+
+  // Time range (client-side filtering)
+  google.protobuf.Timestamp since = 9;
+  google.protobuf.Timestamp until = 10;
+
+  bool follow = 11;            // Follow mode
+}
+
+// Request for all events of a namespace with filtering
+// For broad monitoring and debugging
+message NamespaceEventsRequest {
+  string cluster_id = 1;       // Cluster ID
+  string namespace = 2;        // Required (or "" with all_namespaces=true)
+
+  NamespaceEventFilter filter = 3; // Filters
+
+  // Time range (client-side filtering)
+  google.protobuf.Timestamp since = 4;
+  google.protobuf.Timestamp until = 5;
+
+  bool follow = 6;             // Follow mode
+  bool all_namespaces = 7;     // Cluster-wide mode (all namespaces)
+}
+
+// Filter for namespace-wide events
+message NamespaceEventFilter {
+  // Include only these resource kinds (client-side filtering)
+  // Empty = all kinds
+  repeated string kinds = 1;  // e.g., ["Pod", "Service"]
+
+  // Filter by event type (server-side filtering)
+  // Empty = all types (Normal + Warning)
+  string type = 2;            // "" | "Normal" | "Warning"
+
+  // Filter by event reasons (client-side filtering)
+  // Empty = all reasons
+  repeated string reasons = 3; // e.g., ["Failed", "BackOff"]
+
+  // Exclude certain resource kinds (client-side filtering)
+  // Useful for filtering noisy resources (Lease, Event)
+  repeated string exclude_kinds = 4; // e.g., ["Lease"]
+
+  // Include only events for resources with these names (client-side filtering)
+  // Empty = all resource names
+  repeated string resource_names = 5; // e.g., ["nginx-pod-1", "nginx-pod-2"]
+}
+
+// One event record
+// Carries the full information of a K8s Event
+message EventEntry {
+  // Event metadata
+  string name = 1;             // Event resource name (e.g., "nginx-abc.17d4e5f")
+  string namespace = 2;        // Event namespace (empty for cluster-scoped)
+  string uid = 3;              // Event UID
+
+  // Timestamps (stream sorted by event_time)
+  google.protobuf.Timestamp event_time = 4;       // Primary timestamp for sorting
+  google.protobuf.Timestamp first_timestamp = 5;  // First occurrence
+  google.protobuf.Timestamp last_timestamp = 6;   // Last occurrence
+
+  // Event details
+  string type = 7;             // "Normal" or "Warning"
+  string reason = 8;           // "Created", "Failed", "Pulled", "BackOff", etc.
+  string message = 9;          // Human-readable message
+  int32 count = 10;            // Number of occurrences
+
+  // Source information
+  EventSource source = 11;
+
+  // Involved object (what the event is about)
+  InvolvedObject involved_object = 12;
+
+  // Related object (optional, a related object)
+  InvolvedObject related = 13;
+
+  // Reporting component and instance
+  string reporting_component = 14; // "kubelet", "default-scheduler"
+  string reporting_instance = 15;  // Node name or pod name
+
+  // Action (optional)
+  string action = 16;          // "Binding", "Killing", etc.
+
+  // ===================================================================
+  // Stream lifecycle events
+  // Extension for the resilience pattern in the Events API
+  // ===================================================================
+
+  // StreamEventType classifies the type of an event in the stream
+  enum StreamEventType {
+    STREAM_EVENT_TYPE_UNSPECIFIED = 0;
+    STREAM_EVENT_TYPE_EVENT = 1;        // Normal K8s Event
+    STREAM_EVENT_TYPE_ERROR = 2;        // Watch stream error
+    STREAM_EVENT_TYPE_RECONNECTED = 3;  // Watch stream restored
+  }
+
+  StreamEventType stream_event_type = 17; // Stream event type (default: EVENT)
+
+  // Error information (for STREAM_EVENT_TYPE_ERROR)
+  string error_message = 18;              // Human-readable error message
+  ErrorCode error_code = 19;              // Classified error code
+
+  // Reconnect information (for STREAM_EVENT_TYPE_RECONNECTED)
+  int32 reconnect_attempt = 20;           // Reconnect attempt number (1-5)
+  string resource_version = 21;           // ResourceVersion after reconnect (for tracking)
+}
+

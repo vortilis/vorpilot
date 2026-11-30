@@ -1,0 +1,26 @@
+# Pod placement without the VPA (make chart-check renders the chart with it):
+# the global scheduling for every pod, Scout's own nodeSelector over it, extra
+# env, and the Envoy Gateway proxy's Service — which alone make the chart render
+# the EnvoyProxy and point its Gateway at it.
+gateway:
+  hostname: vorpilot.example.com
+  envoyService:
+    loadBalancerIP: 10.0.0.5
+oidc:
+  issuerUrl: https://idp.example.com/
+  clientId: vorpilot
+  existingSecret: vpce-oidc
+  allowedGroups: [platform-admins]
+scheduling:
+  nodeSelector: {pool: hub}
+  tolerations:
+    - {key: dedicated, operator: Equal, value: vorpilot, effect: NoSchedule}
+  priorityClassName: hub-critical
+scout:
+  scheduling:
+    nodeSelector: {pool: scout}
+  extraEnv:
+    - {name: GOMEMLIMIT, value: 1GiB}
+oauth2Proxy:
+  extraEnv:
+    - {name: OAUTH2_PROXY_SESSION_COOKIE_MINIMAL, value: "true"}

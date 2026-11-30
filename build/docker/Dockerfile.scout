@@ -1,0 +1,62 @@
+# Scout of VorPilot Server CE, built from this repository's source: multi-stage,
+# for the platform the build targets (docker build --platform). Context: the
+# repository root (`make images`); Dockerfile.scout.dockerignore keeps out what
+# the Go build never reads.
+#
+# No obfuscation and nothing stamped but the version: -trimpath keeps the build
+# machine's paths out of the binary, and the build info stays, so scanners read
+# the binary's modules directly. The build refuses a context that carries
+# internal/enterprise (an extension laid in over the core: Server CE is the core
+# alone) and a Go that is not the toolchain line of go.mod.
+#
+# The builder runs on the build platform and cross-compiles to TARGETARCH. A
+# release may pass GO_BUILDER_IMAGE pinned by digest; it must be the same Go.
+ARG GO_BUILDER_IMAGE=golang:1.26.11-alpine
+FROM --platform=$BUILDPLATFORM ${GO_BUILDER_IMAGE} AS builder
+
+# Never fetch another toolchain: the check below names the mismatch instead.
+ENV GOTOOLCHAIN=local
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go_mod_toolchain="$(awk '$1 == "toolchain" { print $2 }' go.mod)" && \
+    { [ "$(go env GOVERSION)" = "${go_mod_toolchain}" ] || \
+      { echo "error: Go ${go_mod_toolchain} required (go.mod toolchain line), the builder has $(go env GOVERSION)" >&2; exit 1; }; } && \
+    go mod download
+COPY . .
+
+ARG VERSION=dev
+# Set by BuildKit (from --platform, or the engine's own platform); a builder that
+# does not set it fails here instead of producing a binary for its own platform.
+ARG TARGETARCH
+RUN { test -n "${TARGETARCH}" || { echo "error: TARGETARCH is empty" >&2; exit 1; }; } && \
+    { { test ! -e internal/enterprise && test ! -L internal/enterprise; } || \
+      { echo "error: the context carries internal/enterprise — Server CE is the core alone" >&2; exit 1; }; } && \
+    mkdir -p bin && \
+    GOOS=linux GOARCH=${TARGETARCH} CGO_ENABLED=0 \
+    go build -trimpath \
+      -ldflags "-s -w -X vortilis.com/vorpilot/internal/version.Version=${VERSION}" \
+      -o bin/scout ./cmd/scout
+
+# The bare binary, for a build that wraps it in an image of its own:
+# --target binary with a local output. It sits before the runtime stage so that
+# the default target stays the runtime image.
+FROM scratch AS binary
+COPY --from=builder /src/bin/scout /scout
+
+# Runtime. Pinned by index digest, so the base cannot change between a scan and
+# a publish; bump tag and digest together.
+FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+
+RUN apk add --no-cache ca-certificates tzdata
+
+COPY --from=builder /src/bin/scout /usr/local/bin/scout
+
+# Where the image comes from and under what licence (a registry shows both).
+LABEL org.opencontainers.image.source="https://github.com/vortilis/vorpilot" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.title="VorPilot Scout (Server CE)"
+
+# Cluster credentials come at runtime (the chart mounts them).
+EXPOSE 50051
+
+ENTRYPOINT ["scout"]

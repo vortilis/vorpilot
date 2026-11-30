@@ -1,0 +1,90 @@
+#!/bin/sh
+# Pinned Go SDK and Wails CLI for VorPilot builds, installed on first use, and
+# the check that the pinned Go is still the newest patch.
+#
+# One source per version:
+#   Go     — the `toolchain` line of go.mod
+#   Wails  — the github.com/wailsapp/wails/v2 requirement of go.mod: the CLI
+#            must match the library it builds
+# The Makefile takes the toolchain from this script.
+#
+# The SDK is a real GOROOT under ~/sdk (golang.org/dl), not the toolchain that
+# GOTOOLCHAIN=auto would fetch into the module cache: a build tool that
+# overlays the Go linker cannot patch files beneath GOMODCACHE.
+#
+#   scripts/go-toolchain env       install what is missing, print `export` lines for
+#                                  PATH and GOTOOLCHAIN, for `eval "$(scripts/go-toolchain env)"`
+#   scripts/go-toolchain versions  print go= and wails= lines (installs nothing)
+#   scripts/go-toolchain latest    fail when go.dev has a newer patch of the pinned Go;
+#                                  GO_PATCH_CHECK=skip bypasses it (rebuilding an old tag)
+set -eu
+
+repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+gomod="$repo_root/go.mod"
+tool_dir="$repo_root/.tools/bin"
+toolchain=$(awk '$1 == "toolchain" { print $2 }' "$gomod")
+[ -n "$toolchain" ] || { echo "error: no toolchain line in $gomod" >&2; exit 2; }
+wails_version=$(awk '$1 == "github.com/wailsapp/wails/v2" && $2 ~ /^v/ { print $2; exit }' "$gomod")
+[ -n "$wails_version" ] || { echo "error: no github.com/wailsapp/wails/v2 requirement in $gomod" >&2; exit 2; }
+sdk="$HOME/sdk/$toolchain"
+
+case "${1:-}" in
+versions)
+  printf 'go=%s\nwails=%s\n' "$toolchain" "$wails_version"
+  exit 0
+  ;;
+latest)
+  if [ "${GO_PATCH_CHECK:-}" = skip ]; then
+    echo "go-toolchain: patch check skipped (GO_PATCH_CHECK=skip)" >&2
+    exit 0
+  fi
+  # go.dev lists only the supported releases, so a pinned line missing from it is
+  # out of support and gets no security fixes at all.
+  newest=$(curl -fsSL --max-time 30 'https://go.dev/dl/?mode=json' | python3 -c '
+import json, sys
+line = sys.argv[1].rsplit(".", 1)[0] + "."
+patch = lambda v: int(v[len(line):])
+same = [r["version"] for r in json.load(sys.stdin)
+        if r["stable"] and r["version"].startswith(line) and r["version"][len(line):].isdigit()]
+print(max(same, key=patch) if same else "unsupported")
+' "$toolchain") || { echo "error: cannot read the Go release list from go.dev (GO_PATCH_CHECK=skip to bypass)" >&2; exit 1; }
+  if [ "$newest" = unsupported ]; then
+    echo "error: the ${toolchain%.*} release line is out of support (not on go.dev/dl) — move to a supported one" >&2
+    exit 1
+  fi
+  if [ "$newest" != "$toolchain" ]; then
+    echo "error: $newest is out, the build pins $toolchain — raise the toolchain line of" >&2
+    echo "       go.mod and the Docker pins (stdlib security fixes ship in patches)" >&2
+    exit 1
+  fi
+  echo "go-toolchain: $toolchain is the newest patch of its release"
+  exit 0
+  ;;
+env) ;;
+*)
+  echo "usage: $0 env | versions | latest" >&2
+  exit 2
+  ;;
+esac
+
+# Installs run from / : inside a module the system Go would read go.mod's
+# toolchain line and switch toolchains before installing anything.
+if [ ! -x "$sdk/bin/go" ]; then
+  mkdir -p "$tool_dir"
+  # The golang.org/dl launcher verifies the archive against go.dev's checksum.
+  (cd / && GOBIN="$tool_dir" GOTOOLCHAIN=local go install "golang.org/dl/$toolchain@latest") >&2
+  "$tool_dir/$toolchain" download >&2
+fi
+
+PATH="$sdk/bin:$tool_dir:$PATH"
+GOTOOLCHAIN=local
+export PATH GOTOOLCHAIN
+
+if [ "$("$tool_dir/wails" version 2>/dev/null | head -1)" != "$wails_version" ]; then
+  mkdir -p "$tool_dir"
+  (cd / && GOBIN="$tool_dir" go install "github.com/wailsapp/wails/v2/cmd/wails@$wails_version") >&2
+fi
+
+# Single-quoted for the shell that evals it; an embedded ' becomes '\''.
+quote() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
+printf 'export PATH=%s\nexport GOTOOLCHAIN=%s\n' "$(quote "$PATH")" "$(quote "$GOTOOLCHAIN")"

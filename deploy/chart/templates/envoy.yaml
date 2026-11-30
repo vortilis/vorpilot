@@ -1,0 +1,258 @@
+{{- /*
+The Envoy behind the Gateway: one address for the UI and Scout's API. It turns
+gRPC-Web into gRPC for Scout, asks oauth2-proxy whether each request is signed
+in (except the sign-in itself), and passes the session cookie to oauth2-proxy
+only.
+*/ -}}
+{{- $config := include "vpce.envoyConfig" . }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: envoy-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vpce.labels" (list "envoy" .) | nindent 4 }}
+data:
+  envoy.yaml: |
+    {{- $config | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: envoy
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vpce.labels" (list "envoy" .) | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "vpce.selector" (list "envoy" .) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "vpce.labels" (list "envoy" .) | nindent 8 }}
+      annotations:
+        checksum/config: {{ $config | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with include "vpce.podScheduling" (list .Values.envoy $) | trim }}
+      {{- . | nindent 6 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532  # the distroless image's user
+        runAsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: envoy
+          image: {{ include "vpce.image" (list .Values.envoy.image .) }}
+          imagePullPolicy: {{ .Values.envoy.image.pullPolicy }}
+          securityContext:
+            {{- include "vpce.containerSecurity" . | nindent 12 }}
+          args: ["-c", "/etc/envoy/envoy.yaml"]
+          ports:
+            - containerPort: 8080
+              name: http
+          {{- with include "vpce.extraEnv" .Values.envoy | trim }}
+          env:
+            {{- . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/envoy
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+          readinessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          resources:
+            {{- toYaml .Values.envoy.resources | nindent 12 }}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: config
+          configMap:
+            name: envoy-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: envoy
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vpce.labels" (list "envoy" .) | nindent 4 }}
+spec:
+  selector:
+    {{- include "vpce.selector" (list "envoy" .) | nindent 4 }}
+  ports:
+    # h2c: the Gateway speaks HTTP/2 to Envoy, which gRPC-Web streams need.
+    - name: http
+      port: 8080
+      targetPort: http
+      appProtocol: kubernetes.io/h2c
+{{- define "vpce.envoyConfig" -}}
+static_resources:
+  listeners:
+    - name: http
+      address:
+        socket_address: {address: 0.0.0.0, port_value: 8080}
+      filter_chains:
+        - filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                codec_type: AUTO
+                stat_prefix: ingress_http
+                # Scout's watch streams stay open as long as the UI shows them.
+                stream_idle_timeout: 0s
+                # Windows for the requests from the Gateway, instead of Envoy's
+                # 256Mi defaults: Scout reads its requests continuously, so no
+                # stream holds its share of the connection for long.
+                http2_protocol_options:
+                  initial_stream_window_size: 1048576
+                  initial_connection_window_size: 16777216
+                {{- /* Unset counts as on: values from an older chart (helm --reuse-values) lack it. */}}
+                {{- if ne .Values.envoy.accessLog false }}
+                access_log:
+                  - name: envoy.access_loggers.stdout
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.access_loggers.stream.v3.StdoutAccessLog
+                      log_format:
+                        text_format_source:
+                          inline_string: "[%START_TIME%] %REQ(:METHOD)% %PROTOCOL% %RESPONSE_CODE% %DURATION%ms\n"
+                {{- end }}
+                route_config:
+                  name: local_route
+                  virtual_hosts:
+                    - name: vorpilot
+                      domains: ["*"]
+                      routes:
+                        # The sign-in: oauth2-proxy checks it itself.
+                        - match: {prefix: "/oauth2/"}
+                          route: {cluster: oauth2_proxy, timeout: 30s}
+                          typed_per_filter_config:
+                            envoy.filters.http.ext_authz:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
+                              disabled: true
+                        # Scout's API: watch streams have no deadline.
+                        - match: {prefix: "/scout.v1."}
+                          route:
+                            cluster: scout
+                            timeout: 0s
+                            max_stream_duration:
+                              grpc_timeout_header_max: 0s
+                        - match: {prefix: "/"}
+                          route: {cluster: frontend, timeout: 30s}
+                http_filters:
+                  # A caller never supplies an identity: oauth2-proxy's answer
+                  # is the only one.
+                  - name: envoy.filters.http.lua.sanitize
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.lua.v3.Lua
+                      default_source_code:
+                        inline_string: |
+                          function envoy_on_request(handle)
+                            local headers = handle:headers()
+                            local spoofed = {}
+                            for name, _ in pairs(headers) do
+                              if string.sub(string.lower(name), 1, 15) == "x-auth-request-" then
+                                table.insert(spoofed, name)
+                              end
+                            end
+                            for _, name in ipairs(spoofed) do
+                              headers:remove(name)
+                            end
+                            headers:remove("authorization")
+                          end
+                  # Every request outside /oauth2/ must be signed in. A refreshed
+                  # session cookie goes back to the browser.
+                  - name: envoy.filters.http.ext_authz
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthz
+                      transport_api_version: V3
+                      # Only the session cookie goes to the check.
+                      allowed_headers:
+                        patterns:
+                          - exact: cookie
+                      http_service:
+                        server_uri:
+                          uri: {{ include "vpce.address" (list "oauth2-proxy" .) }}:4180
+                          cluster: oauth2_proxy
+                          timeout: 5s
+                        path_prefix: "/oauth2/auth"
+                        authorization_response:
+                          allowed_client_headers_on_success:
+                            patterns:
+                              - exact: set-cookie
+                      failure_mode_allow: false
+                  # The session cookie goes on only to oauth2-proxy, which owns
+                  # it: the UI's static files and Scout need no session, and a
+                  # pile of cookies from repeated sign-ins can outgrow a
+                  # server's header limit.
+                  - name: envoy.filters.http.lua.strip_cookie
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.lua.v3.Lua
+                      default_source_code:
+                        inline_string: |
+                          function envoy_on_request(handle)
+                            local headers = handle:headers()
+                            local path = headers:get(":path") or ""
+                            if string.sub(path, 1, 8) ~= "/oauth2/" then
+                              headers:remove("cookie")
+                            end
+                          end
+                  - name: envoy.filters.http.grpc_web
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.grpc_web.v3.GrpcWeb
+                  - name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+  clusters:
+    - name: scout
+      type: STRICT_DNS
+      lb_policy: ROUND_ROBIN
+      # Every open watch of every user is one request here: Envoy's default
+      # ceiling, not a lower one, so a busy team does not get 503s.
+      circuit_breakers:
+        thresholds:
+          - max_pending_requests: 1024
+            max_requests: 1024
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+          "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+          explicit_http_config:
+            http2_protocol_options:
+              initial_stream_window_size: 10485760
+              initial_connection_window_size: 10485760
+      load_assignment:
+        cluster_name: scout
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: {address: {{ include "vpce.address" (list "scout" .) }}, port_value: 50051}
+    - name: frontend
+      type: STRICT_DNS
+      lb_policy: ROUND_ROBIN
+      load_assignment:
+        cluster_name: frontend
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: {address: {{ include "vpce.address" (list "frontend" .) }}, port_value: 80}
+    - name: oauth2_proxy
+      type: STRICT_DNS
+      lb_policy: ROUND_ROBIN
+      load_assignment:
+        cluster_name: oauth2_proxy
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: {address: {{ include "vpce.address" (list "oauth2-proxy" .) }}, port_value: 4180}
+{{- end -}}

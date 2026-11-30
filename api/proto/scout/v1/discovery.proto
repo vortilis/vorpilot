@@ -1,0 +1,165 @@
+syntax = "proto3";
+
+package scout.v1;
+
+import "google/protobuf/timestamp.proto";
+import "scout/v1/topology.proto";
+
+option go_package = "vortilis.com/vorpilot/gen/go/scout/v1;scoutv1";
+
+// ===================================================================
+// Discovery Service - Kubernetes API Discovery
+// ===================================================================
+// Provides real-time information about the available API resources
+// in a cluster through the Kubernetes Discovery API.
+//
+// Use cases:
+// - Automatic discovery of CRDs in the cluster
+// - Monitoring API resource changes on CRD create/delete
+// - Validating the available resource types before operations
+//
+// Architecture:
+// - The discovery cache is refreshed inline in the health validator (every 60s)
+// - Debouncing (2s default) for batched CRD updates
+// - Snapshots are sent from the cache (not direct API calls)
+service DiscoveryService {
+  // Subscribe to updates of the cluster's API resources
+  // Returns:
+  // 1. An initial snapshot with the current API resources (right on subscribe)
+  // 2. Full snapshots on changes (debounced, after CRD changes)
+  rpc WatchKubernetesApiDiscovery(WatchApiDiscoveryRequest)
+      returns (stream ApiDiscoverySnapshot);
+
+  // Get the columns for server-side printing of a resource
+  // Returns the column structure for formatting output (like the kubectl get table format)
+  // Columns are defined by:
+  // - For core resources: the built-in K8s API tables
+  // - For CRDs: additionalPrinterColumns from the CRD spec
+  rpc GetPrinterColumns(GetPrinterColumnsRequest)
+      returns (GetPrinterColumnsResponse);
+
+  // Get the dependency graph of a resource
+  // Returns the graph of all related resources: config, storage, network, RBAC, scaling.
+  // Used to visualize the "blast radius" during an incident.
+  rpc GetTopology(GetTopologyRequest)
+      returns (GetTopologyResponse);
+}
+
+// Request to subscribe to API discovery updates
+message WatchApiDiscoveryRequest {
+  // Cluster ID (context name from the kubeconfig)
+  string cluster_id = 1;
+}
+
+// Full snapshot of the available API resources in the cluster
+// Sent:
+// - On the initial subscription (initial snapshot)
+// - When the Discovery cache is refreshed (debounced after CRD changes)
+message ApiDiscoverySnapshot {
+  // Cluster ID
+  string cluster_id = 1;
+
+  // List of all available API resources
+  // Includes:
+  // - Built-in Kubernetes resources (pods, services, etc.)
+  // - CRDs (Custom Resource Definitions)
+  // - API aggregation resources
+  repeated ApiResource resources = 2;
+
+  // Timestamp of the last Discovery cache refresh
+  google.protobuf.Timestamp updated_at = 3;
+
+  // Number of resources in the snapshot
+  int32 resource_count = 4;
+
+  // True if this is a heartbeat message (empty resources)
+  // Used for stream liveness detection
+  bool is_heartbeat = 5;
+}
+
+// Information about one API resource
+message ApiResource {
+  // API group (empty string for the core group)
+  // Examples: "", "apps", "batch", "custom.io"
+  string group = 1;
+
+  // API version
+  // Examples: "v1", "v1beta1", "v2"
+  string version = 2;
+
+  // Kind of the resource (singular)
+  // Examples: "Pod", "Deployment", "CustomResource"
+  string kind = 3;
+
+  // Name of the resource (plural, used in the URL)
+  // Examples: "pods", "deployments", "customresources"
+  string name = 4;
+
+  // true if the resource is namespaced
+  // false for cluster-scoped resources (nodes, namespaces, etc.)
+  bool namespaced = 5;
+
+  // Supported verbs (operations)
+  // Examples: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  repeated string verbs = 6;
+
+  // Short names of the resource (if any)
+  // Examples: ["po"] for pods, ["deploy"] for deployments
+  repeated string short_names = 7;
+
+  // Categories of the resource (for grouping)
+  // Examples: ["all"] for pods/services
+  repeated string categories = 8;
+}
+
+// ===================================================================
+// GetPrinterColumns - Server-Side Printing Column Definitions
+// ===================================================================
+
+// Request for the columns for server-side printing
+message GetPrinterColumnsRequest {
+  // Cluster ID (context name from the kubeconfig)
+  string cluster_id = 1;
+
+  // API group ("" for core v1, "apps" for apps/v1, "batch" for batch/v1)
+  // Important to tell identical CRDs in different API groups apart
+  string api_group = 2;
+
+  // API version ("v1", "v1beta1", etc.)
+  string api_version = 3;
+
+  // Resource name (plural form: "deployments", "pods", "cronjobs")
+  string resource = 4;
+}
+
+// Response with the columns for server-side printing
+message GetPrinterColumnsResponse {
+  // List of columns to display
+  // The column order matches the display order in kubectl
+  repeated PrinterColumn columns = 1;
+}
+
+// Definition of one column for server-side printing
+message PrinterColumn {
+  // Column name (for the header)
+  // Examples: "NAME", "READY", "STATUS", "AGE"
+  string name = 1;
+
+  // Column data type
+  // Possible values: "string", "integer", "number", "boolean", "date"
+  string type = 2;
+
+  // Data format (optional, for special formatting)
+  // Possible values: "name", "date-time", "int32", "int64", "float", "double", "byte", "password"
+  // Empty string if no format is set
+  string format = 3;
+
+  // Column description (for tooltips/help)
+  string description = 4;
+
+  // Display priority:
+  // 0 = always show (default view, like kubectl get)
+  // >0 = show only in wide mode (like kubectl get -o wide)
+  // The higher the value, the lower the priority
+  int32 priority = 5;
+}

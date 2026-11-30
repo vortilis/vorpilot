@@ -1,0 +1,423 @@
+# Server CE's checks, build and publication — one workflow for every forge the
+# repository lives on. A push to main runs the tests and publishes nothing. A
+# vX.Y.Z tag on main also builds and checks the images vorpilot-scout-ce and
+# vorpilot-frontend-ce for both platforms; where the repository variable
+# PUBLISH is true it then publishes release X.Y.Z — images (and latest, when X.Y.Z
+# is the highest release), the chart vpce in the OCI registry, a release object
+# with the chart package, the cluster scripts and the CHANGELOG's ## [X.Y.Z]
+# section as notes, and the chart's entry in the HTTPS chart repository
+# (vars.CHART_INDEX_REPO) — once: a version that exists is never overwritten, a
+# tag without its CHANGELOG section is refused before the build. Without
+# PUBLISH the same tag is a rehearsal: the tests, the images, the chart package
+# and the release notes are built and checked, nothing leaves the runners;
+# what only a publication does (pushes, signatures, the release object, the
+# index) runs for the first time where it publishes. Nothing is published
+# unless the tests pass. The Desktop app is
+# not built here: its releases are built and published elsewhere, from a
+# released tag; its Go code is tested and linted with the rest.
+#
+# Runners: GitHub's hosted labels ubuntu-24.04 (amd64) and ubuntu-24.04-arm
+# (arm64); images are built natively on each and joined into one tag. The Go
+# tests run on amd64, the frontend checks on arm64.
+# Registries: vars.REGISTRY (images) and vars.CHART_REGISTRY (chart), by default
+# ghcr.io/<owner> and ghcr.io/<owner>/charts. secrets.REGISTRY_TOKEN logs in
+# where the job's own token cannot push to the registry; GITHUB_TOKEN otherwise.
+# The credential and write permissions reach only the jobs that publish, never
+# the ones that run third-party build scripts (npm). Signing and provenance run
+# on GitHub only (keyless, through its OIDC), as steps: a forge may skip a job
+# that needs a skipped job, whatever its condition.
+#
+# After a failure, rerun the failed jobs only: a rerun of the whole run of a tag
+# is refused once its images are published. The chart and the release object
+# resume a publication of the same commit.
+name: release
+
+# main and release tags only: work happens on branches elsewhere, and a branch
+# here would be public. A change to Markdown alone runs nothing on main (tags
+# are never filtered by paths).
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+    tags: ["v*.*.*"]
+
+# A newer push to main replaces the check being run; a release always finishes.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ startsWith(github.ref, 'refs/heads/') }}
+
+permissions:
+  contents: read
+
+# The same shell on every forge: bash with pipefail (a failed command in a
+# pipeline fails the step).
+defaults:
+  run:
+    shell: bash
+
+env:
+  REGISTRY: ${{ vars.REGISTRY || format('ghcr.io/{0}', github.repository_owner) }}
+  CHART_REGISTRY: ${{ vars.CHART_REGISTRY || format('ghcr.io/{0}/charts', github.repository_owner) }}
+  TRIVY_IMAGE: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+
+jobs:
+  meta:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      chart_version: ${{ steps.meta.outputs.chart_version }}
+      release: ${{ steps.meta.outputs.release }}
+      publish: ${{ steps.meta.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: meta
+        env:
+          PUBLISH: ${{ vars.PUBLISH }}
+        run: .github/scripts/ci-meta.sh
+      - name: A release comes from main
+        if: steps.meta.outputs.release == 'true'
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main ||
+            { echo "error: $GITHUB_REF_NAME is not on main — releases are tagged on main" >&2; exit 1; }
+      # Its ## [X.Y.Z] section is the release's notes: refused before anything is built.
+      - name: A release has its CHANGELOG section
+        if: steps.meta.outputs.release == 'true'
+        run: scripts/release-notes check "${{ steps.meta.outputs.version }}"
+      - name: A release is published once
+        if: steps.meta.outputs.publish == 'true'
+        env:
+          REGISTRY_PASSWORD: ${{ secrets.REGISTRY_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$REGISTRY_PASSWORD" | docker login "${REGISTRY%%/*}" -u "$GITHUB_ACTOR" --password-stdin
+          for image in vorpilot-scout-ce vorpilot-frontend-ce; do
+            ref="$REGISTRY/$image:${{ steps.meta.outputs.tag }}"
+            if [ "$(.github/scripts/published.sh image "$ref")" = present ]; then
+              echo "error: $ref exists — a published version is never replaced; tag a new one" >&2
+              exit 1
+            fi
+          done
+
+  # The Go tests stay on amd64: float-to-integer conversion differs between
+  # architectures, and the developers' machines are arm64. The frontend checks
+  # run on arm64 side by side.
+  test-go:
+    needs: meta
+    runs-on: ubuntu-24.04
+    env:
+      # desktop/ links WebKitGTK 4.1 on Linux (Wails defaults to 4.0).
+      GOFLAGS: -tags=webkit2_41
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Only the bootstrap Go that installs the pinned SDK (scripts/go-toolchain).
+      # Its own cache is off: it compares the restored key case-sensitively, a
+      # forge's cache server may return it lower-cased, and then setup-go saves
+      # the whole 1.3 GB again in every job. actions/cache below does not.
+      - &setup-go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      # Modules and build cache, one per job and platform (they build different
+      # things); saved only under a new key, i.e. when go.sum changes. Bump the
+      # v<N> when a job starts building something new (another GOOS for lint):
+      # an existing key never takes it in, and every run would rebuild it.
+      - &go-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-v2-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}
+          restore-keys: go-v2-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-
+      # The pinned SDK and Wails CLI scripts/go-toolchain installs.
+      - &toolchain-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/sdk
+            .tools
+          key: go-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod') }}
+      # GTK and WebKitGTK headers: desktop/'s Go compiles with cgo for its tests,
+      # vet and lint.
+      - name: Desktop system libraries
+        run: .github/scripts/install-desktop-deps.sh
+      - &helm
+        name: Helm
+        run: .github/scripts/install-helm.sh
+      - name: Go tests
+        run: make test
+      # The release-notes tool every release depends on: its own tests on every
+      # push, so a break shows before a tag needs it.
+      - name: Release notes tool
+        run: make test-scripts
+      - name: go vet
+        run: eval "$(scripts/go-toolchain env)" && go vet ./...
+      - name: gofmt
+        run: make fmt-check
+      - name: The core depends on nothing of an extension
+        run: make boundary
+      # Linux as the runner builds it, then the darwin and windows files, which
+      # a linux build never compiles: only the packages whose files differ from
+      # linux's are linted again, and go vet builds the whole tree there.
+      - name: golangci-lint
+        run: |
+          .github/scripts/install-golangci-lint.sh
+          make lint
+          GOOS=darwin CGO_ENABLED=0 make lint-platform
+          GOOS=windows CGO_ENABLED=0 make lint-platform
+      # Known vulnerabilities our code reaches, per platform as for lint.
+      - name: govulncheck
+        run: |
+          make vulncheck
+          GOOS=darwin CGO_ENABLED=0 make vulncheck
+          GOOS=windows CGO_ENABLED=0 make vulncheck
+      - name: Chart checks
+        run: make chart-check
+      # A release's chart package and the notes of its release object, built as
+      # the publication builds them, so a rehearsal fails on them before any
+      # image is pushed.
+      - name: Release chart package and notes
+        if: needs.meta.outputs.release == 'true'
+        run: |
+          .github/scripts/package-chart.sh "$REGISTRY" "${{ needs.meta.outputs.chart_version }}" \
+            "${{ needs.meta.outputs.tag }}" dist-check
+          scripts/release-notes ce "${{ needs.meta.outputs.version }}" >/dev/null
+
+  # Type-check, lint and vitest; the Wails bindings they import are generated
+  # without cgo (make bindings), so no GTK here.
+  test-frontend:
+    needs: meta
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - *checkout
+      - *setup-go
+      - *go-cache
+      - *toolchain-cache
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Frontend checks
+        run: |
+          (cd frontend && npm ci --no-audit --no-fund)
+          make test-frontend
+      - name: npm audit
+        run: make audit-frontend
+
+  # A release tag only; pushed only where the release is published.
+  image:
+    needs: meta
+    if: needs.meta.outputs.release == 'true'
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {component: scout, dockerfile: Dockerfile.scout, arch: amd64, runner: ubuntu-24.04}
+          - {component: scout, dockerfile: Dockerfile.scout, arch: arm64, runner: ubuntu-24.04-arm}
+          - {component: frontend, dockerfile: Dockerfile.web, arch: amd64, runner: ubuntu-24.04}
+          - {component: frontend, dockerfile: Dockerfile.web, arch: arm64, runner: ubuntu-24.04-arm}
+    name: image (${{ matrix.component }}, ${{ matrix.arch }})
+    steps:
+      - *checkout
+      - name: Build and check
+        env:
+          IMAGE: ${{ env.REGISTRY }}/vorpilot-${{ matrix.component }}-ce:${{ needs.meta.outputs.tag }}-${{ matrix.arch }}
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          docker build --pull -f "build/docker/${{ matrix.dockerfile }}" --build-arg "VERSION=$VERSION" -t "$IMAGE" .
+          .github/scripts/check-image.sh "${{ matrix.component }}" "$IMAGE" "$VERSION"
+          # A fixable CRITICAL vulnerability stops the build before anything is published.
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" image \
+            --quiet --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1 "$IMAGE"
+      # Pushed per platform; nothing is visible under the version's own tag
+      # until manifest joins them after the tests passed.
+      - name: Push
+        if: needs.meta.outputs.publish == 'true'
+        env:
+          IMAGE: ${{ env.REGISTRY }}/vorpilot-${{ matrix.component }}-ce:${{ needs.meta.outputs.tag }}-${{ matrix.arch }}
+          REGISTRY_PASSWORD: ${{ secrets.REGISTRY_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$REGISTRY_PASSWORD" | docker login "${REGISTRY%%/*}" -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE"
+      # A self-hosted runner builds with its host's Docker, which would keep one
+      # image per run; the registry holds it, manifest joins it from there.
+      - name: Remove the image from the runner's Docker
+        if: always()
+        env:
+          IMAGE: ${{ env.REGISTRY }}/vorpilot-${{ matrix.component }}-ce:${{ needs.meta.outputs.tag }}-${{ matrix.arch }}
+        run: docker image rm "$IMAGE" || true
+
+  manifest:
+    # Publication starts here: only after the tests passed, only where the
+    # release is published.
+    needs: [meta, test-go, test-frontend, image]
+    if: needs.meta.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    # id-token and attestations: keyless signing and provenance (GitHub only).
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      # All tags: whether this release is the latest is read now, not at the
+      # start of the run (is-latest.sh).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: join
+        name: One tag for both platforms
+        env:
+          TAG: ${{ needs.meta.outputs.tag }}
+          REGISTRY_PASSWORD: ${{ secrets.REGISTRY_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$REGISTRY_PASSWORD" | docker login "${REGISTRY%%/*}" -u "$GITHUB_ACTOR" --password-stdin
+          latest="$(.github/scripts/is-latest.sh "$TAG")"
+          for component in scout frontend; do
+            image="$REGISTRY/vorpilot-$component-ce"
+            docker buildx imagetools create -t "$image:$TAG" "$image:$TAG-amd64" "$image:$TAG-arm64"
+            digest="$(docker buildx imagetools inspect "$image:$TAG" --format '{{json .Manifest.Digest}}' | tr -d '"')"
+            [ -n "$digest" ] || { echo "error: no digest for $image:$TAG" >&2; exit 1; }
+            echo "${component}_digest=$digest" >>"$GITHUB_OUTPUT"
+            echo "✓ $image:$TAG ($digest)"
+            # latest only moves forward: to the highest release tag.
+            if [ "$latest" = true ]; then
+              docker buildx imagetools create -t "$image:latest" "$image@$digest"
+              echo "✓ $image:latest → $TAG"
+            fi
+          done
+      - &cosign
+        if: github.server_url == 'https://github.com'
+        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        with:
+          cosign-release: v3.1.4
+      - name: Sign the images (keyless)
+        if: github.server_url == 'https://github.com'
+        run: |
+          cosign sign --yes "$REGISTRY/vorpilot-scout-ce@${{ steps.join.outputs.scout_digest }}"
+          cosign sign --yes "$REGISTRY/vorpilot-frontend-ce@${{ steps.join.outputs.frontend_digest }}"
+      # Build attestations need a public repository (a private one needs GitHub
+      # Enterprise Cloud): a release published while the repository is private
+      # is signed but carries none.
+      - if: github.server_url == 'https://github.com' && !github.event.repository.private
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.REGISTRY }}/vorpilot-scout-ce
+          subject-digest: ${{ steps.join.outputs.scout_digest }}
+          push-to-registry: true
+      - if: github.server_url == 'https://github.com' && !github.event.repository.private
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.REGISTRY }}/vorpilot-frontend-ce
+          subject-digest: ${{ steps.join.outputs.frontend_digest }}
+          push-to-registry: true
+
+  chart:
+    needs: [meta, manifest]
+    if: needs.meta.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - *checkout
+      - *helm
+      - name: Package
+        run: |
+          .github/scripts/package-chart.sh "$REGISTRY" "${{ needs.meta.outputs.chart_version }}" \
+            "${{ needs.meta.outputs.tag }}" dist
+      - id: push
+        name: Push
+        env:
+          VERSION: ${{ needs.meta.outputs.chart_version }}
+          REGISTRY_PASSWORD: ${{ secrets.REGISTRY_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          host="${CHART_REGISTRY%%/*}"
+          echo "$REGISTRY_PASSWORD" | helm registry login "$host" -u "$GITHUB_ACTOR" --password-stdin
+          # cosign reads docker's credentials, not helm's.
+          echo "$REGISTRY_PASSWORD" | docker login "$host" -u "$GITHUB_ACTOR" --password-stdin
+          ref="oci://$CHART_REGISTRY/vpce"
+          if [ "$(.github/scripts/published.sh chart "$ref" "$VERSION")" = present ]; then
+            # A rerun resumes its own publication; any other one is refused.
+            revision="$(helm show chart "$ref" --version "$VERSION" | awk '/org.opencontainers.image.revision:/ { gsub(/"/, "", $2); print $2 }')"
+            if [ "$revision" != "$GITHUB_SHA" ]; then
+              echo "error: chart vpce $VERSION exists (from ${revision:-another build}) — a published version is never replaced" >&2
+              exit 1
+            fi
+            echo "chart vpce $VERSION was published by this commit — resuming"
+            digest="$(docker buildx imagetools inspect "$CHART_REGISTRY/vpce:$VERSION" --format '{{json .Manifest.Digest}}' | tr -d '"')"
+          else
+            helm push "dist/vpce-$VERSION.tgz" "oci://$CHART_REGISTRY" 2>&1 | tee push.log
+            digest="$(awk '/^Digest:/ { print $2 }' push.log)"
+          fi
+          [ -n "$digest" ] || { echo "error: no digest for chart vpce $VERSION" >&2; exit 1; }
+          echo "digest=$digest" >>"$GITHUB_OUTPUT"
+      - *cosign
+      - name: Sign the chart (keyless)
+        if: github.server_url == 'https://github.com'
+        run: cosign sign --yes "$CHART_REGISTRY/vpce@${{ steps.push.outputs.digest }}"
+
+  release:
+    if: needs.meta.outputs.publish == 'true'
+    needs: [meta, chart]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: read
+    steps:
+      # The tag's tree (the notes are its CHANGELOG section) with all tags (the
+      # Latest mark, is-latest.sh). No git credentials stay behind: the release
+      # script talks to the API with its own token.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - *helm
+      # The HTTPS chart repository (vars.CHART_INDEX_REPO, owner/name) is served
+      # by GitHub Pages at https://<owner>.github.io/<name>: one variable names
+      # both, so the notes never point helm where the index is not written.
+      - name: Release object with the published chart and the cluster scripts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.meta.outputs.chart_version }}
+          REGISTRY_PASSWORD: ${{ secrets.REGISTRY_TOKEN || secrets.GITHUB_TOKEN }}
+          CHART_INDEX_REPO: ${{ vars.CHART_INDEX_REPO }}
+        run: |
+          echo "$REGISTRY_PASSWORD" | helm registry login "${CHART_REGISTRY%%/*}" -u "$GITHUB_ACTOR" --password-stdin
+          mkdir -p dist
+          helm pull "oci://$CHART_REGISTRY/vpce" --version "$VERSION" -d dist
+          if [ -n "$CHART_INDEX_REPO" ]; then
+            CHART_INDEX_URL="https://${CHART_INDEX_REPO%%/*}.github.io/${CHART_INDEX_REPO#*/}"
+            export CHART_INDEX_URL
+          fi
+          MAKE_LATEST="$(.github/scripts/is-latest.sh "$VERSION")" \
+            .github/scripts/publish-release.sh "$GITHUB_REF_NAME" "dist/vpce-$VERSION.tgz" \
+            deploy/add-clusters.sh deploy/remove-clusters.sh
+      # Its index lists the package just attached; only where the repository
+      # names one and holds a token that may write it.
+      - name: List the chart in the HTTPS chart repository
+        if: vars.CHART_INDEX_REPO != ''
+        env:
+          VERSION: ${{ needs.meta.outputs.chart_version }}
+          CHART_INDEX_REPO: ${{ vars.CHART_INDEX_REPO }}
+          CHART_INDEX_TOKEN: ${{ secrets.CHART_INDEX_TOKEN }}
+        run: |
+          .github/scripts/publish-chart-index.sh "dist/vpce-$VERSION.tgz" \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"

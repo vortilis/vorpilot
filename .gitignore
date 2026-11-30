@@ -1,0 +1,73 @@
+# OS and editors
+.DS_Store
+.idea
+.vscode
+*.swp
+*.sw?
+*~
+
+# Dependencies and frontend build (frontend/.gitignore covers wailsjs/); dist-web/
+# is the Server web UI build (VITE_PLATFORM=web), made by an extension's release
+# and test-environment scripts in this tree
+node_modules/
+frontend/dist/
+frontend/dist-web/
+frontend/package.json.md5
+
+# An extension's overlay, linked here by its `make overlay` (development only):
+# closed code, never part of this repository
+/internal/enterprise
+/frontend/src/enterprise
+# ...the Go workspace that adds the overlay's own module next to this one...
+/go.work
+/go.work.sum
+# ...and the maintainers' development instructions and tools, linked the same way
+/CLAUDE.md
+/AGENTS.md
+/CONSTRAINTS.md
+/frontend/CONSTRAINTS.md
+/.claude
+/.env.example
+/scripts/audit
+/scripts/lint-changes.py
+/scripts/install-git-hooks.sh
+/scripts/pre-commit
+
+# Pinned Wails CLI (and the Go launcher) installed by scripts/go-toolchain
+/.tools/
+
+# Go binaries and test output
+/bin/
+/scout
+desktop/build/bin/
+*.test
+*.test.*
+# ...but not the frontend's tests, which the pattern above would silently drop.
+!*.test.ts
+coverage.out
+coverage.txt
+coverage.html
+*.coverprofile
+
+# Profiling
+*.prof
+*.pprof
+profile.out
+
+# envtest
+*.etcd/
+
+# Python
+__pycache__/
+*.pyc
+
+# Local secrets and environment; machine-specific make settings
+.env
+/local.mk
+.secrets
+.secrets.*
+
+# Logs and temporary files
+*.log
+*.tmp
+*.temp

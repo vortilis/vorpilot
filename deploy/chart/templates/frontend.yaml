@@ -1,0 +1,89 @@
+{{- /*
+The web UI: the static bundle served by nginx; Envoy sends it every path that
+is not Scout's API or the sign-in.
+*/ -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vpce.labels" (list "frontend" .) | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "vpce.selector" (list "frontend" .) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "vpce.labels" (list "frontend" .) | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with include "vpce.podScheduling" (list .Values.frontend $) | trim }}
+      {{- . | nindent 6 }}
+      {{- end }}
+      securityContext:
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: nginx
+          image: {{ include "vpce.image" (list .Values.frontend.image .) }}
+          imagePullPolicy: {{ .Values.frontend.image.pullPolicy }}
+          # nginx starts as root to bind port 80 and switches its workers to
+          # its own user, so it keeps the default capabilities; it holds no
+          # credentials (no service account token).
+          securityContext:
+            allowPrivilegeEscalation: false
+          ports:
+            - containerPort: 80
+              name: http
+          {{- with include "vpce.extraEnv" .Values.frontend | trim }}
+          env:
+            {{- . | nindent 12 }}
+          {{- end }}
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          resources:
+            {{- toYaml .Values.frontend.resources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vpce.labels" (list "frontend" .) | nindent 4 }}
+spec:
+  selector:
+    {{- include "vpce.selector" (list "frontend" .) | nindent 4 }}
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+{{- if .Values.networkPolicy.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: frontend
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vpce.labels" (list "frontend" .) | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "vpce.selector" (list "frontend" .) | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "vpce.selector" (list "envoy" .) | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: 80
+{{- end }}

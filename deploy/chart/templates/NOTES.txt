@@ -1,0 +1,33 @@
+VorPilot Server CE is installed in {{ .Release.Namespace }}.
+{{- if .Values.gateway.create }}
+
+1. Point {{ .Values.gateway.hostname }} at the Gateway's address:
+
+     kubectl -n {{ .Release.Namespace }} get gateway vpce
+{{- if .Values.tls.clusterIssuer }}
+
+2. Wait for the certificate:
+
+     kubectl -n {{ .Release.Namespace }} get certificate vpce-tls
+{{- else }}
+
+2. Put the UI certificate into the TLS Secret {{ .Values.tls.secretName }} of {{ .Release.Namespace }}:
+   the Gateway serves nothing until it exists.
+{{- end }}
+{{- else }}
+
+The route attaches to the Gateway {{ default .Release.Namespace .Values.gateway.parentRef.namespace }}/{{ .Values.gateway.parentRef.name }}:
+its HTTPS listener must serve {{ .Values.gateway.hostname }} and admit routes from {{ .Release.Namespace }}.
+{{- end }}
+
+Then open https://{{ .Values.gateway.hostname }} and sign in.
+{{- $access := .Values.scout.clusterAccess }}
+{{- if ne $access.inCluster.enabled false }}
+Scout shows this cluster as "{{ $access.inCluster.name }}" with the permissions of the
+ClusterRole {{ $access.inCluster.clusterRole }}, for every signed-in user.
+{{- end }}
+{{- if $access.kubeconfigSecret }}
+Scout shows the clusters of the Secret {{ $access.kubeconfigSecret }}.
+{{- end }}
+To show more clusters from your kubeconfig, run add-clusters.sh, a file of this
+release on https://github.com/vortilis/vorpilot/releases (deploy/docs/server-ce.md, step 6).

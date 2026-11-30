@@ -1,0 +1,143 @@
+# The demo's front door at https://localhost:8443, as the chart's Envoy: the
+# sign-in goes to oauth2-proxy, every other request must be signed in
+# (ext_authz), the API (gRPC-Web) goes to Scout and everything else to the web
+# UI. HTTPS so that the browser speaks HTTP/2: the UI keeps several watch
+# streams open at once, more than the six connections HTTP/1.1 allows a site.
+# The certificate is the demo's own, made at start (the tls service).
+static_resources:
+  listeners:
+    - name: https
+      address:
+        socket_address: {address: 0.0.0.0, port_value: 8443}
+      filter_chains:
+        - transport_socket:
+            name: envoy.transport_sockets.tls
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext
+              common_tls_context:
+                alpn_protocols: [h2, http/1.1]
+                tls_certificates:
+                  - certificate_chain: {filename: /tls/cert.pem}
+                    private_key: {filename: /tls/key.pem}
+          filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                codec_type: AUTO
+                stat_prefix: ingress_http
+                # Scout's watch streams stay open as long as the UI shows them.
+                stream_idle_timeout: 0s
+                route_config:
+                  name: local_route
+                  virtual_hosts:
+                    - name: vorpilot
+                      domains: ["*"]
+                      routes:
+                        # The sign-in: oauth2-proxy checks it itself.
+                        - match: {prefix: "/oauth2/"}
+                          route: {cluster: oauth2_proxy, timeout: 30s}
+                          typed_per_filter_config:
+                            envoy.filters.http.ext_authz:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
+                              disabled: true
+                        # Scout's API: watch streams have no deadline.
+                        - match: {prefix: "/scout.v1."}
+                          route:
+                            cluster: scout
+                            timeout: 0s
+                            max_stream_duration:
+                              grpc_timeout_header_max: 0s
+                        - match: {prefix: "/"}
+                          route: {cluster: frontend, timeout: 30s}
+                http_filters:
+                  # A caller never supplies an identity: oauth2-proxy's answer is
+                  # the only one.
+                  - name: envoy.filters.http.lua.sanitize
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.lua.v3.Lua
+                      default_source_code:
+                        inline_string: |
+                          function envoy_on_request(handle)
+                            local headers = handle:headers()
+                            local spoofed = {}
+                            for name, _ in pairs(headers) do
+                              if string.sub(string.lower(name), 1, 15) == "x-auth-request-" then
+                                table.insert(spoofed, name)
+                              end
+                            end
+                            for _, name in ipairs(spoofed) do
+                              headers:remove(name)
+                            end
+                            headers:remove("authorization")
+                          end
+                  # Every request outside /oauth2/ must be signed in.
+                  - name: envoy.filters.http.ext_authz
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthz
+                      transport_api_version: V3
+                      allowed_headers:
+                        patterns:
+                          - exact: cookie
+                      http_service:
+                        server_uri:
+                          uri: oauth2-proxy:4180
+                          cluster: oauth2_proxy
+                          timeout: 5s
+                        path_prefix: "/oauth2/auth"
+                        authorization_response:
+                          allowed_client_headers_on_success:
+                            patterns:
+                              - exact: set-cookie
+                      failure_mode_allow: false
+                  # The session cookie goes on only to oauth2-proxy.
+                  - name: envoy.filters.http.lua.strip_cookie
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.lua.v3.Lua
+                      default_source_code:
+                        inline_string: |
+                          function envoy_on_request(handle)
+                            local headers = handle:headers()
+                            local path = headers:get(":path") or ""
+                            if string.sub(path, 1, 8) ~= "/oauth2/" then
+                              headers:remove("cookie")
+                            end
+                          end
+                  - name: envoy.filters.http.grpc_web
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.grpc_web.v3.GrpcWeb
+                  - name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+  clusters:
+    - name: scout
+      type: STRICT_DNS
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+          "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+          explicit_http_config:
+            http2_protocol_options: {}
+      load_assignment:
+        cluster_name: scout
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: {address: scout, port_value: 50051}
+    - name: frontend
+      type: STRICT_DNS
+      load_assignment:
+        cluster_name: frontend
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: {address: frontend, port_value: 80}
+    - name: oauth2_proxy
+      type: STRICT_DNS
+      load_assignment:
+        cluster_name: oauth2_proxy
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address: {address: oauth2-proxy, port_value: 4180}

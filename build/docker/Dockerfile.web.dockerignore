@@ -1,0 +1,13 @@
+# The context of Dockerfile.web: the source without local builds, dependencies
+# and generated bindings (the build makes its own). An extension laid in over the
+# core stays out (the build would refuse it).
+.git
+.tools
+bin
+desktop/build/bin
+frontend/dist
+frontend/dist-web
+frontend/wailsjs
+frontend/src/enterprise
+internal/enterprise
+**/node_modules

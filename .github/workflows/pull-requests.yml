@@ -1,0 +1,34 @@
+# Pull requests from outside the team are closed with a pointer to issues:
+# this repository publishes work done elsewhere and takes no changes from pull
+# requests (CONTRIBUTING.md). Only where the repository variable
+# CLOSE_PULL_REQUESTS is true. pull_request_target runs in this repository's
+# context, so no step checks out or runs anything of the pull request: the job
+# only reads its author and closes it through the API.
+name: pull-requests
+
+on:
+  pull_request_target:
+    types: [opened, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  # GitHub only: another forge's payload may lack author_association, and the
+  # team's own pull requests there would read as outside ones.
+  close:
+    if: >-
+      github.server_url == 'https://github.com' &&
+      vars.CLOSE_PULL_REQUESTS == 'true' &&
+      !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association)
+    runs-on: ubuntu-24.04
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Close with a pointer to issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          gh pr close "$NUMBER" --repo "$GITHUB_REPOSITORY" --comment \
+            "Thank you for the change. This repository does not accept pull requests: VorPilot is developed outside it, and the code here is a copy of that work. Please open an issue with the problem and the change you would make — that is the fastest way to get it in. See CONTRIBUTING.md."

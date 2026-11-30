@@ -1,0 +1,197 @@
+syntax = "proto3";
+package scout.v1;
+
+import "scout/v1/common.proto";
+
+option go_package = "vortilis.com/vorpilot/gen/go/scout/v1;scoutv1";
+
+// ===================================================================
+// Topology Graph API - Resource Dependency Visualization
+// ===================================================================
+// Builds a dependency graph starting from a root resource.
+// Shows all related resources: config, storage, network, RBAC, scaling.
+
+// Request for resource topology graph
+message GetTopologyRequest {
+  // Root resource to build graph from
+  // Uses resource_type (plural form): "deployments", "services", "pods"
+  ResourceIdentifier resource = 1;
+
+  // Options for graph building
+  TopologyOptions options = 2;
+}
+
+// Options for controlling graph building behavior
+message TopologyOptions {
+  // Max traversal depth (default: 2, max: 5)
+  int32 max_depth = 1;
+
+  // Include individual pods instead of collapsed summary (default: false)
+  bool include_pods = 2;
+
+  // Include RBAC chain: SA → Bindings → Roles (default: true)
+  bool include_rbac = 3;
+
+  // Include network relations: Service, Ingress (default: true)
+  bool include_network = 4;
+
+  // Include storage: PVC, PV, StorageClass (default: true)
+  bool include_storage = 5;
+
+  // Include config: ConfigMaps, Secrets (default: true)
+  bool include_config = 6;
+
+  // Include scaling: HPA, PDB (default: true)
+  bool include_scaling = 7;
+
+  // Check NetworkPolicy blocks - expensive operation (default: false)
+  bool check_network_policies = 8;
+
+  // Max execution time in seconds (default: 30, max: 120)
+  int32 timeout_seconds = 9;
+
+  // Max nodes in graph - protection from huge graphs (default: 100, max: 500)
+  int32 max_nodes = 10;
+}
+
+// Response with topology graph
+message GetTopologyResponse {
+  // The built topology graph
+  TopologyGraph graph = 1;
+
+  // Partial errors encountered during graph building
+  // E.g., 403 Forbidden on some related resources
+  repeated TopologyError errors = 2;
+}
+
+// Partial error during graph building
+message TopologyError {
+  // Resource that caused the error (kind/namespace/name format)
+  string resource_id = 1;
+
+  // Error message
+  string message = 2;
+
+  // Error code for client handling
+  TopologyErrorCode code = 3;
+}
+
+// Error codes for partial failures
+enum TopologyErrorCode {
+  TOPOLOGY_ERROR_CODE_UNSPECIFIED = 0;
+  TOPOLOGY_ERROR_CODE_NOT_FOUND = 1;   // 404 - resource doesn't exist
+  TOPOLOGY_ERROR_CODE_FORBIDDEN = 2;    // 403 - no permission to read
+  TOPOLOGY_ERROR_CODE_TIMEOUT = 3;      // Request timeout
+  TOPOLOGY_ERROR_CODE_API_ERROR = 4;    // 5xx from K8s API
+}
+
+// The topology graph structure
+message TopologyGraph {
+  // ID of the root node (entry point)
+  string root_id = 1;
+
+  // All nodes in the graph
+  repeated TopologyNode nodes = 2;
+
+  // All edges (relationships) in the graph
+  repeated TopologyEdge edges = 3;
+}
+
+// A node in the topology graph representing a K8s resource
+message TopologyNode {
+  // Unique node ID: "Kind/namespace/name" or "Kind//name" for cluster-scoped
+  string id = 1;
+
+  // Resource kind (singular): "Deployment", "Service", "ConfigMap"
+  string kind = 2;
+
+  // Resource name
+  string name = 3;
+
+  // Namespace (empty for cluster-scoped resources)
+  string namespace = 4;
+
+  // API group: "apps", "batch", "" for core
+  string api_group = 5;
+
+  // API version: "v1", "v1beta1"
+  string api_version = 6;
+
+  // Visual grouping category
+  TopologyNodeGroup group = 7;
+
+  // Health status of the resource
+  TopologyNodeStatus status = 8;
+
+  // Quick summary info for display
+  // Examples: "replicas"="3/3", "pods"="2 Running, 1 Pending", "type"="ClusterIP"
+  map<string, string> summary = 9;
+}
+
+// Visual grouping categories for nodes
+enum TopologyNodeGroup {
+  TOPOLOGY_NODE_GROUP_UNSPECIFIED = 0;
+  TOPOLOGY_NODE_GROUP_WORKLOAD = 1;    // Deployment, STS, DS, RS, Pod, Job, CronJob
+  TOPOLOGY_NODE_GROUP_NETWORK = 2;     // Service, Ingress, IngressClass, NetworkPolicy, EndpointSlice
+  TOPOLOGY_NODE_GROUP_CONFIG = 3;      // ConfigMap, Secret
+  TOPOLOGY_NODE_GROUP_STORAGE = 4;     // PVC, PV, StorageClass
+  TOPOLOGY_NODE_GROUP_IDENTITY = 5;    // SA, Role, ClusterRole, RoleBinding, ClusterRoleBinding
+  TOPOLOGY_NODE_GROUP_SCALING = 6;     // HPA, PDB
+  TOPOLOGY_NODE_GROUP_EXTERNAL = 7;    // External managed (LoadBalancer IPs)
+  TOPOLOGY_NODE_GROUP_EXTERNAL_MANUAL = 8; // External manual (Manual endpoints, Headless)
+}
+
+// Health status of a node
+enum TopologyNodeStatus {
+  TOPOLOGY_NODE_STATUS_UNSPECIFIED = 0;
+  TOPOLOGY_NODE_STATUS_HEALTHY = 1;    // All good
+  TOPOLOGY_NODE_STATUS_WARNING = 2;    // Degraded but functioning
+  TOPOLOGY_NODE_STATUS_ERROR = 3;      // Not functioning
+  TOPOLOGY_NODE_STATUS_UNKNOWN = 4;    // Cannot determine status
+}
+
+// An edge representing a relationship between nodes
+message TopologyEdge {
+  // Unique edge ID
+  string id = 1;
+
+  // Source node ID
+  string source = 2;
+
+  // Target node ID
+  string target = 3;
+
+  // Type of relationship
+  TopologyRelation relation = 4;
+
+  // Visual style hint
+  TopologyEdgeStyle style = 5;
+
+  // True if NetworkPolicy blocks this connection
+  // Only set when check_network_policies=true
+  bool is_blocked = 6;
+}
+
+// Types of relationships between resources
+enum TopologyRelation {
+  TOPOLOGY_RELATION_UNSPECIFIED = 0;
+  TOPOLOGY_RELATION_OWNS = 1;           // ownerReference (Deployment → RS → Pod)
+  TOPOLOGY_RELATION_SELECTS = 2;        // label selector (Service → Pod)
+  TOPOLOGY_RELATION_USES_CONFIG = 3;    // mounts/references (Pod → ConfigMap/Secret)
+  TOPOLOGY_RELATION_USES_STORAGE = 4;   // PVC mount (Pod → PVC)
+  TOPOLOGY_RELATION_USES_IDENTITY = 5;  // serviceAccountName (Pod → SA)
+  TOPOLOGY_RELATION_BINDS = 6;          // roleRef (RoleBinding → Role)
+  TOPOLOGY_RELATION_ROUTES = 7;         // backend (Ingress → Service)
+  TOPOLOGY_RELATION_SCALES = 8;         // scaleTargetRef (HPA → Deployment)
+  TOPOLOGY_RELATION_PROTECTS = 9;       // selector (PDB → Deployment)
+  TOPOLOGY_RELATION_ISOLATES = 10;      // podSelector (NetworkPolicy → Pod)
+  TOPOLOGY_RELATION_GRANTS = 11;        // subjects (RoleBinding → SA)
+}
+
+// Visual style hints for edges
+enum TopologyEdgeStyle {
+  TOPOLOGY_EDGE_STYLE_UNSPECIFIED = 0;
+  TOPOLOGY_EDGE_STYLE_SOLID = 1;        // Hard dependency (owner reference, binding)
+  TOPOLOGY_EDGE_STYLE_DASHED = 2;       // Soft dependency (selector)
+  TOPOLOGY_EDGE_STYLE_BLOCKED = 3;      // Blocked by NetworkPolicy (red)
+}

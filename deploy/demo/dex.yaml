@@ -1,0 +1,43 @@
+# The demo's identity provider: Dex in front of the glauth directory. The
+# browser reaches it at localhost:5556, oauth2-proxy at dex:5556; the issuer is
+# the address the browser sees. For a demonstration on your own machine only.
+issuer: http://localhost:5556/dex
+storage:
+  type: memory
+web:
+  http: 0.0.0.0:5556
+oauth2:
+  skipApprovalScreen: true
+  responseTypes: [code]
+expiry:
+  idTokens: 1h
+staticClients:
+  - id: vorpilot-demo
+    name: VorPilot demo
+    secret: vorpilot-demo-client-secret
+    redirectURIs:
+      - https://localhost:8443/oauth2/callback
+connectors:
+  - type: ldap
+    id: ldap
+    name: Demo directory
+    config:
+      host: glauth:3893
+      insecureNoSSL: true
+      bindDN: cn=dex,dc=example,dc=com
+      bindPW: vorpilot
+      usernamePrompt: Email
+      userSearch:
+        baseDN: dc=example,dc=com
+        filter: "(objectClass=posixAccount)"
+        username: mail
+        idAttr: uidNumber
+        emailAttr: mail
+        nameAttr: cn
+      groupSearch:
+        baseDN: dc=example,dc=com
+        filter: "(objectClass=posixGroup)"
+        userMatchers:
+          - userAttr: DN
+            groupAttr: uniqueMember
+        nameAttr: cn
