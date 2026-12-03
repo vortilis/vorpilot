@@ -1,0 +1,80 @@
+# Linux AMD64 builder image of the Desktop app's release build.
+#
+# Built as linux/amd64 (`docker build --platform linux/amd64`): natively on the
+# desktop workflow's runner; on an Apple-Silicon host through Rosetta 2, fast
+# enough for the minute-long wails build.
+#
+# Twin file Dockerfile.arm64 differs only in the FROM platform — same
+# base, same tooling, same entrypoint. Two files (not one with ARG
+# TARGETPLATFORM) keeps each builder deterministic and easy to diff
+# when we need to tweak only one arch.
+#
+# Go and the Wails CLI are the pins of scripts/go-toolchain (Go = the toolchain
+# line of go.mod, Wails = its wails requirement); scripts/test_desktop_build.py
+# keeps them equal, and build.sh refuses an image whose tools differ from them.
+# Mismatches have bitten us before. No garble: the Desktop is open source and
+# ships unobfuscated.
+
+# The base by digest (the multi-arch index): the same image wherever it is built.
+FROM --platform=linux/amd64 debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+
+# --- System libraries for Wails Linux ---
+# libwebkit2gtk-4.1 is Debian bookworm's current webkit2gtk (Ubuntu 24.04
+# matches; 22.04 ships 4.0 which Wails also supports via build tags, but
+# we pin to 4.1 since bookworm has it native).
+# pkg-config, build-essential wanted by cgo. file wanted by linuxdeploy
+# to sniff binary format. wget+ca-certificates+curl for fetching Go &
+# linuxdeploy during image build. git for go mod dependencies.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      build-essential \
+      pkg-config \
+      libwebkit2gtk-4.1-dev \
+      libgtk-3-dev \
+      libsoup-3.0-dev \
+      ca-certificates \
+      curl \
+      wget \
+      file \
+      git \
+      desktop-file-utils \
+      libfuse2 \
+      imagemagick \
+      xz-utils \
+    && rm -rf /var/lib/apt/lists/*
+
+# --- Go (amd64 tarball) ---
+# The exact patch the Mac and the Server images build with.
+ARG GO_VERSION=1.26.11
+RUN curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz" | \
+      tar -xz -C /usr/local
+ENV PATH="/usr/local/go/bin:${PATH}"
+ENV GOPATH=/go
+ENV GOCACHE=/tmp/go-build
+ENV GOMODCACHE=/tmp/go-mod
+ENV PATH="/go/bin:${PATH}"
+
+# --- Node 22 LTS ---
+RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
+    && apt-get install -y --no-install-recommends nodejs \
+    && rm -rf /var/lib/apt/lists/*
+
+# --- Wails CLI (pinned to go.mod version) ---
+ARG WAILS_VERSION=v2.17.0
+RUN go install "github.com/wailsapp/wails/v2/cmd/wails@${WAILS_VERSION}"
+
+# --- linuxdeploy (AppImage packaging) — x86_64 variant ---
+# Extracted rather than run as an AppImage because FUSE is unreliable in
+# Docker. `AppRun` is the extracted AppImage's entry point.
+RUN cd /opt && \
+    wget -qO linuxdeploy.AppImage \
+      "https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage" && \
+    chmod +x linuxdeploy.AppImage && \
+    ./linuxdeploy.AppImage --appimage-extract >/dev/null && \
+    mv squashfs-root linuxdeploy && \
+    rm linuxdeploy.AppImage
+ENV PATH="/opt/linuxdeploy/usr/bin:${PATH}"
+
+# build.sh mounted at /build.sh via bind mount in release target —
+# keeping the script on the host makes iteration faster (no image
+# rebuild when the build sequence changes).
+ENTRYPOINT ["/bin/bash", "/build.sh"]

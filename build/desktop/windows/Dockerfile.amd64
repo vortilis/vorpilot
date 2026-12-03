@@ -1,0 +1,93 @@
+# Windows AMD64 cross-compile builder image of the Desktop app's release build.
+#
+# Builds windows/amd64 Wails app (both raw .exe and NSIS installer)
+# from a Linux container. Two problems this image solves:
+#  1. Homebrew's NSIS 3.12 bottle on Apple Silicon / Sequoia crashes in
+#     the stub writer with std::bad_alloc — an upstream regression that
+#     reinstalling --build-from-source does not fix. Debian's NSIS is
+#     a separate, working build.
+#  2. Cross-compiling the .exe itself via mingw avoids host toolchain
+#     drift between dev machines.
+#
+# Host architecture is deliberately NOT pinned here — it comes from
+# `docker build --platform`, so the image is always native to whichever machine
+# builds it: amd64 on the desktop workflow's runner, arm64 on an Apple Silicon
+# machine (which also runs makensis from it to repack a signed installer). mingw-w64 is a
+# target-only cross-toolchain, so the produced .exe is identical either way —
+# only the compile speed differs, and emulating the host arch would waste it.
+#
+# Pinning it to linux/arm64 (as this file used to) silently defeated
+# `--platform`: a FROM-level pin wins over the CLI flag, so the image would
+# still be built under emulation on an x86_64 host.
+#
+# Historical note: arm64 was originally chosen because, on an Apple Silicon
+# host on a network that blocked some Cloudflare R2 ranges, linux/amd64
+# base pulls timed out while arm64 pulls resolved through a different CDN edge.
+# That constraint belongs to one network, not to this image — on a host where
+# amd64 pulls work, amd64 is the better choice.
+
+# The base by digest (the multi-arch index): the same image wherever it is built.
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+
+# --- Cross toolchain + NSIS packager + host build deps ---
+# build-essential: native compiler for go-internal tool builds.
+# gcc-mingw-w64-x86-64 + g++-: Go CGO cross-compile for windows/amd64.
+#   Wails' WebView2 loader on modern Wails (new go-webview2 loader) is
+#   CGO-free, but some internal deps still invoke CC at link time; the
+#   mingw cross-toolchain keeps everything cleanly windows-targeted.
+# nsis: makensis binary — packages the installer.
+# imagemagick: (currently unused in this path; reserved for future
+#   icon reprocessing if wails' icon.ico handling changes).
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      build-essential \
+      gcc-mingw-w64-x86-64 \
+      g++-mingw-w64-x86-64 \
+      nsis \
+      ca-certificates \
+      curl \
+      wget \
+      file \
+      git \
+      imagemagick \
+      xz-utils \
+    && rm -rf /var/lib/apt/lists/*
+
+# --- Go (host-arch binary, cross-compiles to windows/amd64) ---
+# Go and the Wails CLI are the pins of scripts/go-toolchain — the same as
+# linux/Dockerfile.{arm64,amd64}, the macOS build and the Server images;
+# scripts/test_desktop_build.py keeps them equal, and build.sh refuses an image
+# whose tools differ from them. No garble: the Desktop ships unobfuscated.
+#
+# The tarball arch follows the CONTAINER's arch, which is no longer fixed —
+# see the FROM note above. TARGETARCH is supplied by BuildKit and already uses
+# Go's naming (amd64/arm64), so it maps straight onto the download URL. Getting
+# this wrong fails late and confusingly: an arm64 Go on an amd64 host builds
+# fine until something compiles assembly, then dies with "no such instruction:
+# ldp x25,x26" out of gcc_arm64.S.
+#
+# The produced .exe is unaffected either way — GOOS/GOARCH plus the mingw CC
+# decide the target, not the compiler's own architecture.
+ARG GO_VERSION=1.26.11
+ARG TARGETARCH
+RUN curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-${TARGETARCH}.tar.gz" | \
+      tar -xz -C /usr/local
+ENV PATH="/usr/local/go/bin:${PATH}"
+ENV GOPATH=/go
+ENV GOCACHE=/tmp/go-build
+ENV GOMODCACHE=/tmp/go-mod
+ENV PATH="/go/bin:${PATH}"
+
+# --- Node 22 LTS for frontend build ---
+# Wails runs npm install + npm run build inside the container; rollup
+# and esbuild pull platform-specific native binaries (linux-x64 variants
+# in this container) — the host's darwin-arm64 natives get wiped by
+# build.sh before wails' frontend:install fires.
+RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
+    && apt-get install -y --no-install-recommends nodejs \
+    && rm -rf /var/lib/apt/lists/*
+
+# --- Wails CLI (pinned to go.mod's wails version) ---
+ARG WAILS_VERSION=v2.17.0
+RUN go install "github.com/wailsapp/wails/v2/cmd/wails@${WAILS_VERSION}"
+
+ENTRYPOINT ["/bin/bash", "/build.sh"]

@@ -15,11 +15,12 @@
 # object, the index) runs for the first time where it publishes. A tag on
 # another forge runs nothing. Nothing is published unless the tests pass.
 #
-# The Desktop app is not built here: its files are built elsewhere from the
-# same tag and wait in a draft of this release, made before the tag with the
-# same notes (release-body.sh); the release job attaches the chart to that
-# draft and publishes it, so the release appears with every file at once. Its
-# Go code is tested and linted with the rest.
+# The Desktop app is not built here: the desktop workflow (desktop.yml) builds
+# it from the release's commit, unsigned and attested; signed and notarized
+# elsewhere, its files wait in a draft of this release, made before the tag
+# with the same notes (release-body.sh); the release job attaches the chart to
+# that draft and publishes it, so the release appears with every file at once.
+# Its Go code is tested and linted with the rest.
 #
 # Runners: GitHub's hosted labels ubuntu-24.04 (amd64) and ubuntu-24.04-arm
 # (arm64); images are built natively on each and joined into one tag. The Go

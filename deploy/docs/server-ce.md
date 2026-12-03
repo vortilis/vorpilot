@@ -25,9 +25,8 @@ A small team could run several installations, each with its own kubeconfig
 and allowed groups: one for admins, one for developers, one for QA. We don't
 recommend it. It is insecure: every user of an installation holds all its
 permissions, the credentials are shared and long-lived, and nothing in the
-cluster records who did what. Server Standard and Pro act as each signed-in
-user with their own groups and connect clusters through agents
-([server.md](server.md)).
+cluster records who did what. Server SE acts as each signed-in user with their
+own groups and connects clusters through agents ([server.md](server.md)).
 
 To try it on your machine first, without a cluster or an identity provider of
 your own, run the demo in the [quickstart](../../QUICKSTART.md).
@@ -248,6 +247,20 @@ the role's permissions:
 | `edit` | also changes, Secrets and exec into pods in every namespace; no RBAC |
 | `admin` | also Roles and RoleBindings inside namespaces; no cluster-wide resources (nodes, namespaces, CRDs, ClusterRoles) |
 | `cluster-admin` | full control of the cluster |
+
+These four roles are a starting point; you can give the account any permissions
+by deploying the bindings yourself. Permissions in Kubernetes add up, so to give
+more than `view`, for example `edit` in one namespace only, keep `--role view`
+and bind the account there:
+
+```bash
+kubectl --context prod-gke -n team-a create rolebinding vorpilot-ce-edit \
+  --clusterrole edit --serviceaccount vorpilot-ce:vorpilot-ce
+```
+
+To give less than `view`, for example access to a few namespaces only, create
+your own ServiceAccount, its bindings and a token, put a context with that
+token in your kubeconfig and add it without `--service-account`.
 
 To change the role later, run the same command with another `--role`: the
 script keeps the account and its token and rebinds it. The token never expires:
