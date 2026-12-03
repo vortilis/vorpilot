@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# package-chart.sh — deploy/chart packaged for a release: its version and
+# package-chart.sh — deploy/chart packaged for a release, with
+# deploy/docs/server-ce.md as its README.md: its version and
 # appVersion, and its default images in the registry the release pushes to (the
 # chart's own defaults name the public release images). The commit it is built
 # from goes into its annotations (a rerun recognises its own publication by
@@ -15,6 +16,8 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
 cp -R deploy/chart "$work/vpce"
+# The chart's README (helm show readme, chart catalogs) is the install guide.
+cp deploy/docs/server-ce.md "$work/vpce/README.md"
 ! grep -q '^annotations:' "$work/vpce/Chart.yaml" || { echo "error: Chart.yaml has annotations of its own; merge them here" >&2; exit 1; }
 printf 'annotations:\n  org.opencontainers.image.revision: "%s"\n' "${GITHUB_SHA:?}" >>"$work/vpce/Chart.yaml"
 values="$work/vpce/values.yaml"

@@ -61,9 +61,6 @@ var overlayLinks = append([]string{"internal/enterprise", "frontend/src/enterpri
 
 // allowedMarkdown is the core's whole Markdown, by path from the root.
 var allowedMarkdown = []string{
-	// The chart's description, packaged with it: helm show readme and chart
-	// catalogs show it.
-	"deploy/chart/README.md",
 	"internal/kubernetes/execfork/PATCHES.md",
 	// Building the Desktop app and running the Server CE demo (deploy/demo).
 	"QUICKSTART.md",
@@ -74,7 +71,9 @@ var allowedMarkdown = []string{
 	"README.md",
 	"CONTRIBUTING.md",
 	"SECURITY.md",
-	// How to install the server editions, next to the chart and the demo.
+	// How to install the server editions, next to the chart and the demo. The
+	// releases package each as its chart's README.md (helm show readme, chart
+	// catalogs).
 	"deploy/docs/server-ce.md",
 	"deploy/docs/server.md",
 }

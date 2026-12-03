@@ -1,7 +1,7 @@
 # VorPilot Server SE
 
 Server SE is the edition of VorPilot Server for teams in production. It runs the
-same web UI as [Server CE](server-ce.md), built on the code of this repository,
+same web UI as [Server CE](https://github.com/vortilis/vorpilot/blob/main/deploy/docs/server-ce.md), built on the code of this repository,
 and adds what a team needs to give many people access to many clusters safely.
 Its charts and images are published by VorPilot; the edition is used under the
 [Server SE EULA](https://vortilis.com/eula/) with a license key: free during the beta,
@@ -81,8 +81,18 @@ export HOST=vorpilot.example.com                  # the UI hostname
 export AGENTS=agents.vorpilot.example.com         # the agents' control endpoint
 export TUNNEL=tunnel.vorpilot.example.com         # the agents' tunnel endpoint
 export VERSION=<version>                          # the release to install
-export ADMINS=platform-admins                     # your IdP group of VorPilot admins
+export ADMINS=platform-admins,sre                 # your IdP groups of VorPilot admins, comma-separated
+export EG_NS=envoy-gateway-system                 # the namespace of the Envoy Gateway controller
+export ISSUER=letsencrypt                         # your cert-manager ClusterIssuer
 ```
+
+If the cluster already runs Envoy Gateway, find its namespace with
+`kubectl get deploy -A | grep envoy-gateway`; list the issuers with
+`kubectl get clusterissuer`.
+
+The commands of steps 1–6 run against kubectl's current context: switch it to
+the hub's cluster first (`kubectl config use-context <hub>`), or add
+`--context` to `kubectl` and `--kube-context` to `helm`.
 
 ## 1. Prerequisites
 
@@ -93,7 +103,7 @@ Skip whatever the cluster already has.
 
 ```bash
 helm install eg oci://docker.io/envoyproxy/gateway-helm --version v1.9.2 \
-  --namespace envoy-gateway-system --create-namespace \
+  --namespace "$EG_NS" --create-namespace \
   --set config.envoyGateway.extensionApis.enableEnvoyPatchPolicy=true
 
 kubectl apply -f - <<'EOF'
@@ -106,9 +116,14 @@ spec:
 EOF
 ```
 
+An Envoy Gateway you already run works as it is. Without
+`enableEnvoyPatchPolicy` it only skips the hub's HTTP/2 keepalive towards
+browsers and port-forward clients, so a vanished client holds its streams
+longer.
+
 **cert-manager** with a `ClusterIssuer` that can issue a certificate for
 `$HOST` with a DNS-01 solver (the Gateway listens on HTTPS only), named
-`letsencrypt` below. Without cert-manager, bring your own TLS Secret and set
+`$ISSUER`. Without cert-manager, bring your own TLS Secret and set
 `certificate.create: false`. The agent endpoints need no public certificate:
 the hub serves its own.
 
@@ -125,7 +140,7 @@ helm install cert-manager oci://quay.io/jetstack/charts/cert-manager --version v
 The charts are in the Helm repository and in the OCI registry, both signed:
 
 ```bash
-helm repo add vorpilot https://vortilis.github.io/charts
+helm repo add vorpilot https://vortilis.github.io/charts   # "already exists" is fine
 helm repo update vorpilot
 helm search repo vorpilot/vorpilot-server --versions
 ```
@@ -134,7 +149,7 @@ helm search repo vorpilot/vorpilot-server --versions
 |---|---|
 | `vorpilot-server` | the hub |
 | `vorpilot-agent` | each cluster; the UI writes its command (step 8) |
-| `vorpilot-rbac-bootstrap` | Kubernetes RBAC for VorPilot on a cluster, optional (steps 9 and 10) |
+| `vorpilot-rbac-bootstrap` | Kubernetes RBAC for VorPilot on a cluster, optional (steps 9 and 11) |
 
 `oci://ghcr.io/vortilis/charts/<chart>` works instead of `vorpilot/<chart>`.
 Chart version X runs the images of version X, `ghcr.io/vortilis/vorpilot-scout`
@@ -145,10 +160,14 @@ and `ghcr.io/vortilis/vorpilot-frontend`, for `linux/amd64` and `linux/arm64`.
 ```bash
 kubectl create namespace "$NS"
 
-# The OIDC client's secret, and the sign-in cookie's key.
+# The OIDC client's secret (from the client's settings in your identity
+# provider), and the sign-in cookie's key. read -s keeps the secret off the
+# screen and out of the shell history.
+read -rs CLIENT_SECRET
 kubectl -n "$NS" create secret generic vorpilot-oidc \
-  --from-literal=client-secret='<client secret>' \
+  --from-literal=client-secret="$CLIENT_SECRET" \
   --from-literal=cookie-secret="$(openssl rand -base64 32 | tr '+/' '-_')"
+unset CLIENT_SECRET
 
 # The kubeconfig of direct clusters (step 11): empty while every cluster
 # connects through an agent.
@@ -164,14 +183,18 @@ namespace: $NS
 gateway:
   className: eg
   hostname: $HOST
-  controllerNamespace: envoy-gateway-system
-clusterIssuerName: letsencrypt
+  controllerNamespace: $EG_NS
+clusterIssuerName: $ISSUER
 certificate:
   dnsNames: [$HOST]
 idp:
-  provider: oidc          # or dex, keycloak, authentik
+  provider: oidc          # any OIDC provider, Dex, Keycloak and Authentik included
   oidc:
-    # From your provider's /.well-known/openid-configuration.
+    # issuer, authorization_endpoint, token_endpoint and jwks_uri from
+    # curl -s <issuer>/.well-known/openid-configuration, character for
+    # character (issuerUrl with or without the trailing slash, as there).
+    # The ID token's claims "email" and "groups" are read; other names go in
+    # emailClaim and groupsClaim here.
     issuerUrl: https://idp.example.com/
     loginUrl: https://idp.example.com/authorize
     redeemUrl: https://idp.example.com/token
@@ -184,7 +207,7 @@ oauth2Proxy:
     # allowedGroups: "developers,qa,$ADMINS"   # only these groups get in
 scout:
   config:
-    adminGroups: "$ADMINS"   # VorPilot admins: required, no default
+    adminGroups: "$ADMINS"   # VorPilot admins, comma-separated: required, no default
 agents:
   enabled: true
   crd:
@@ -203,9 +226,23 @@ helm install vorpilot vorpilot/vorpilot-server --version "$VERSION" \
   --namespace "$NS" -f vorpilot-values.yaml
 ```
 
+In a few minutes `kubectl -n "$NS" get pods` shows every pod ready except
+`scout-pf`, the port-forward service: it stays 0/1 until the license is active
+(step 7). For the same reason `helm install --wait` would time out.
+
 `helm show values vorpilot/vorpilot-server --version "$VERSION"` lists every
 option with what it does; the chart checks them and stops with a message if
 something is missing or inconsistent.
+
+- `gateway.controllerNamespace` is the namespace of the Envoy Gateway
+  controller: the controller runs the hub's Gateway proxies there, and the
+  chart puts their VerticalPodAutoscalers next to them.
+- `idp.provider: dex`, `keycloak` or `authentik` instead of `oidc` take the same
+  URLs plus the provider's in-cluster address, so the hub redeems tokens and
+  reads keys inside the cluster; see their blocks in `helm show values`.
+- The agents' registry lives in its own namespace, `vorp-agent-registry` unless
+  you set `agents.registry.namespace`. One hub owns it: give a second hub on the
+  same cluster another name. It is kept on uninstall (see Removal).
 
 The agents reach the hub on their two hostnames, both on port 443, with TLS
 passed through to the hub untouched. `mode: gateway` needs a controller with
@@ -224,11 +261,20 @@ kubectl -n "$NS" get gateway vorp-agent-gateway   # the agents: point $AGENTS an
 With `mode: loadBalancer`, point `$AGENTS` at `svc/vorp-agent-control` and
 `$TUNNEL` at `svc/vorp-agent-tunnel` instead.
 
+With external-dns watching Gateway routes, the records appear by themselves:
+check with `dig +short "$HOST"`. The certificate does not wait for them: a
+DNS-01 issuer proves the name without the A record.
+
+The agent endpoints answer with the hub's own certificate:
+`openssl s_client -connect "$AGENTS:443" -servername "$AGENTS" </dev/null | grep subject`
+shows `CN=scout-agent-gateway`.
+
 ## 6. Sign in
 
-Wait until `kubectl -n "$NS" get certificate vorp-tls` is Ready and open
-`https://$HOST`. Members of `$ADMINS` sign in as admins. Until a license is
-active, the hub asks an admin for one.
+Wait until `kubectl -n "$NS" get certificate vorp-tls` is Ready. Then
+`curl -sI "https://$HOST/"` answers `302` with a `location` at your identity
+provider. Open `https://$HOST` and sign in: members of `$ADMINS` sign in as
+admins. Until a license is active, the hub shows **License Required**.
 
 ## 7. License
 
@@ -236,14 +282,14 @@ Server SE is free during the beta: free licenses are valid until February 28,
 2028, and we'll publish prices well before anyone has to pay. There is no
 account and no registration: just a license key.
 
-1. As an admin, open **Admins area → License** and choose **Request a beta
-   license**. It opens the license portal, [lic.vortilis.com/beta](https://lic.vortilis.com/beta).
+1. On **License Required**, choose **Request a beta license**. It opens the
+   license portal, [lic.vortilis.com/beta](https://lic.vortilis.com/beta).
 2. Enter your email on the portal. There is no account and no password: we send
    a one-time code to confirm the address. Agree to the
    [EULA](https://vortilis.com/eula/) and send the request; the license key
    comes to the same address.
-3. Back in **Admins area → License**, choose **Activate License** and paste the
-   key.
+3. Back on **License Required**, choose **Activate License** and paste the
+   key. Later, the license is in **Admins area → License**.
 
 A free license allows up to 99 users at the same time and works on one hub at a
 time: the hub that activates it takes it. To move it to another hub, for example
@@ -398,10 +444,25 @@ chmod +x add-direct-clusters.sh
 ```
 
 It shows what it will create and asks for `yes` (`--yes` without a terminal).
-The cluster's address must be reachable from the hub's pods: pass `--server`
-when it differs from the context's. Credential plugins
-(`gke-gcloud-auth-plugin`, `aws eks get-token`, `kubelogin`) do not matter: the
-hub uses the ServiceAccount token. A cluster is connected one way: the script
+
+- Each context must be cluster-admin on its cluster
+  (`kubectl --context prod-eu auth can-i '*' '*' --all-namespaces` says `yes`).
+  The cluster appears in the hub under the context's name.
+- The cluster's address must be reachable from the hub's pods: pass `--server`
+  when it differs from the context's. A local address such as
+  `https://0.0.0.0:6443` or `127.0.0.1` of a cluster in Docker, such as kind, is not; the
+  script refuses it. For such a cluster on the hub's Docker network, use its
+  server container's address and port 6443.
+- A cluster that already has `vorpilot-rbac-bootstrap`, under any release name,
+  keeps that release: the script upgrades it with `--values`, and the file
+  replaces its bindings as a whole. Start the file from
+  `helm get values <release> -n kube-system --kube-context prod-eu -o yaml`.
+- `--list` shows the clusters in the hub's Secret, not whether the hub reaches
+  them. The hub restarts and lists them in its cluster selector a minute later;
+  an unreachable one shows there as unhealthy.
+
+Credential plugins (`gke-gcloud-auth-plugin`, `aws eks get-token`, `kubelogin`)
+do not matter: the hub uses the ServiceAccount token. A cluster is connected one way: the script
 refuses a cluster that runs an agent.
 
 ## 12. For the users
@@ -447,6 +508,9 @@ helm uninstall vorpilot --namespace "$NS"
 ```
 
 `scout-kubeconfig` and `vorpilot-oidc` are not part of the chart: delete them
-yourself. Uninstall `vorpilot-agent` (namespace `vorp-agent`) and
+yourself. Helm keeps the agents' registry namespace and the CRDs
+(`kubeaccessgrants`, `kubeaccesstokens`, `remoteclusterregistrations`,
+`usergroups`), so the data survives a reinstall; delete them to remove
+everything. Uninstall `vorpilot-agent` (namespace `vorp-agent`) and
 `vorpilot-rbac-bootstrap` (namespace `kube-system`) on the clusters that have
 them.
