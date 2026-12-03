@@ -24,6 +24,12 @@ release it updates to.
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-03
+
+### Server CE — changed
+
+- The chart's README is the install guide; minor documentation fixes.
+
 ## [0.14.0] - 2026-12-03
 
 ### Desktop and Server CE — fixed

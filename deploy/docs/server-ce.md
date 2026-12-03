@@ -1,7 +1,7 @@
 # Installing VorPilot Server CE
 
 This installs VorPilot Server CE on one cluster with its published chart
-(source in [deploy/chart](../chart)) and images: a web UI behind your OIDC
+(source in [deploy/chart](https://github.com/vortilis/vorpilot/tree/main/deploy/chart)) and images: a web UI behind your OIDC
 sign-in that shows that
 cluster, plus any others you add (step 6). Every signed-in user works with the
 permissions you give the installation (step 4); Server CE does not act as the
@@ -26,10 +26,10 @@ and allowed groups: one for admins, one for developers, one for QA. We don't
 recommend it. It is insecure: every user of an installation holds all its
 permissions, the credentials are shared and long-lived, and nothing in the
 cluster records who did what. Server SE acts as each signed-in user with their
-own groups and connects clusters through agents ([server.md](server.md)).
+own groups and connects clusters through agents ([server.md](https://github.com/vortilis/vorpilot/blob/main/deploy/docs/server.md)).
 
 To try it on your machine first, without a cluster or an identity provider of
-your own, run the demo in the [quickstart](../../QUICKSTART.md).
+your own, run the demo in the [quickstart](https://github.com/vortilis/vorpilot/blob/main/QUICKSTART.md).
 
 ## Before you start
 
@@ -48,11 +48,19 @@ The commands below use these variables. Change the values for your setup:
 ```bash
 export NS=vp-ce                                   # the installation's namespace
 export HOST=vorpilot.example.com                  # the UI hostname
-export VERSION=0.12.1                             # the release to install (see the releases page)
+export VERSION=<version>                          # the release to install (see the releases page)
 export GATEWAY_CLASS=eg                           # the GatewayClass of your Gateway API controller
-export GATEWAY_NS=envoy-gateway-system            # where Envoy Gateway runs its proxies
+export GATEWAY_NS=envoy-gateway-system            # the namespace of the Envoy Gateway controller
 export ISSUER=letsencrypt                         # the cert-manager ClusterIssuer for the UI certificate
 ```
+
+If the cluster already runs Envoy Gateway, find its namespace with
+`kubectl get deploy -A | grep envoy-gateway`; list the issuers with
+`kubectl get clusterissuer`.
+
+The commands run against kubectl's current context: switch it to the
+installation's cluster first (`kubectl config use-context <cluster>`), or add
+`--context` to `kubectl` and `--kube-context` to `helm`.
 
 ## 1. Prerequisites
 
@@ -79,6 +87,10 @@ spec:
 EOF
 ```
 
+An Envoy Gateway you already run works as it is. Without
+`enableEnvoyPatchPolicy` it only skips the HTTP/2 keepalive towards browsers,
+so a vanished browser holds its streams longer.
+
 For another controller, add `gateway.envoyGateway.enabled: false` to the values
 in step 4, and check which listener port it binds (`gateway.listenerPort`). To
 use a Gateway you already have, set `gateway.create: false` and
@@ -95,7 +107,7 @@ the namespace) and leave `tls.clusterIssuer` out of the values.
 Add the chart repository:
 
 ```bash
-helm repo add vorpilot https://vortilis.github.io/charts
+helm repo add vorpilot https://vortilis.github.io/charts   # "already exists" is fine
 helm repo update vorpilot
 helm search repo vorpilot/vpce --versions    # the published versions
 ```
@@ -126,9 +138,15 @@ cosign verify "ghcr.io/vortilis/vorpilot-scout-ce:$VERSION" \
 
 ```bash
 kubectl create namespace "$NS"
+
+# The OIDC client's secret (from the client's settings in your identity
+# provider), and the sign-in cookie's key. read -s keeps the secret off the
+# screen and out of the shell history.
+read -rs CLIENT_SECRET
 kubectl -n "$NS" create secret generic vpce-oidc \
-  --from-literal=client-secret='<client secret>' \
+  --from-literal=client-secret="$CLIENT_SECRET" \
   --from-literal=cookie-secret="$(openssl rand -base64 32 | tr '+/' '-_')"
+unset CLIENT_SECRET
 ```
 
 The provider can run anywhere, including inside your network, as long as the
@@ -165,8 +183,12 @@ EOF
 helm install vpce vorpilot/vpce --version "$VERSION" --namespace "$NS" -f vpce-values.yaml
 ```
 
-`oidc.issuerUrl` is the `issuer` of your provider's
-`https://<issuer>/.well-known/openid-configuration`. With a Vertical Pod
+`oidc.issuerUrl` is the `issuer` of `curl -s <issuer>/.well-known/openid-configuration`,
+character for character: with or without the trailing slash, as there.
+`allowedGroups` are matched against the ID token's `groups` claim
+(`oidc.groupsClaim` for another name). In a few
+minutes `kubectl -n "$NS" get pods` shows every pod ready (`helm install --wait`
+waits for that too). With a Vertical Pod
 Autoscaler in the cluster, add `vpa.enabled: true`. To run the pods on
 particular nodes (a node pool with a taint), set `scheduling` (`nodeSelector`,
 `tolerations`, `affinity`, `topologySpreadConstraints`, `priorityClassName`);
@@ -177,7 +199,10 @@ pin the Gateway's address with `gateway.envoyService.loadBalancerIP`, not
 what it does.
 
 You don't need a kubeconfig for this cluster: the chart gives Scout access to
-it through its ServiceAccount. Step 6 adds other clusters.
+it through its ServiceAccount. Step 6 adds other clusters. One installation
+per namespace: the resource names are fixed. Where something other than the
+network plugin isolates the namespace, `networkPolicy.enabled: false` drops
+the chart's policies.
 
 ## 5. DNS and sign-in
 
@@ -185,9 +210,14 @@ it through its ServiceAccount. Step 6 adds other clusters.
 kubectl -n "$NS" get gateway vpce           # ADDRESS
 ```
 
-Point `$HOST` at that address, wait until
-`kubectl -n "$NS" get certificate vpce-tls` is Ready, and open `https://$HOST`.
-After the sign-in, the UI shows this cluster as `local`.
+Point `$HOST` at that address. With external-dns watching Gateway routes, the
+record appears by itself: check with `dig +short "$HOST"`. The certificate does
+not wait for it: a DNS-01 issuer proves the name without the A record.
+
+Wait until `kubectl -n "$NS" get certificate vpce-tls` is Ready. Then
+`curl -sI "https://$HOST/"` answers `302` with a `location` at your identity
+provider. Open `https://$HOST` and sign in: the UI shows this cluster as
+`local`.
 
 ## 6. Other clusters
 
@@ -227,8 +257,12 @@ and upgrade:
 After that, the script restarts Scout itself whenever it changes the Secret.
 
 A context only works from inside a pod if it has a token or a client
-certificate, and a server address the pod can reach. The script refuses
-`localhost` and `127.0.0.1`. It also refuses contexts that sign in through a
+certificate, and a server address the pod can reach. The script refuses local
+addresses such as `localhost`, `127.0.0.1` and the `https://0.0.0.0:<port>`
+of a cluster that runs in Docker, such as kind: for such a cluster on the installation's Docker
+network, add a context with its server container's address and port 6443.
+`--service-account` needs a context that is cluster-admin on its cluster
+(`kubectl --context prod-gke auth can-i '*' '*' --all-namespaces` says `yes`). It also refuses contexts that sign in through a
 plugin, such as `gke-gcloud-auth-plugin`, `aws eks get-token` or `kubelogin`,
 because the image has no cloud CLIs. Add those with `--service-account`:
 
@@ -369,6 +403,10 @@ helm repo update vorpilot
 helm upgrade vpce vorpilot/vpce --version <new version> --namespace "$NS" -f vpce-values.yaml
 ```
 
+Use the values file or `--reset-then-reuse-values`: plain `--reuse-values` also
+keeps the previous chart's defaults, so changed ones, such as pinned images with
+their security updates, are not applied.
+
 Each release's notes (on the [releases page](https://github.com/vortilis/vorpilot/releases))
 say what to do first, if anything. Take that release's `add-clusters.sh` and
 `remove-clusters.sh` too.
@@ -413,7 +451,7 @@ kubectl -n "$NS" create secret docker-registry registry-key \
 imagePullSecrets: [registry-key]
 ```
 
-The chart in [deploy/chart](../chart) installs the same way from the clone:
+The chart in `deploy/chart` installs the same way from the clone:
 `helm install vpce deploy/chart …`.
 
 ## Removal
