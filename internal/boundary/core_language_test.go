@@ -56,8 +56,10 @@ var (
 		`|CONSTRAINTS §|\bTODO\.md\b|\broadmap\b|RELEASE\.md|deployment-modes-map`)
 	maintainerFile = regexp.MustCompile(`CONSTRAINTS\.md|CLAUDE\.md|AGENTS\.md`)
 	ownerRule      = regexp.MustCompile(`\(owner, \d{4}-\d{2}-\d{2}\)|\bowner(?:'s)? (?:decision|choice)|\bthe owner (?:decided|asked|wants|chose)`)
-	extensionName  = regexp.MustCompile(`VorPilot SE|vorpilot-se`)
-	cssColour      = regexp.MustCompile(`(?i)[\w-]*(?:color|background|border|fill|stroke|shadow|outline|foreground|cursor|selection)[\w-]*['"]?\s*:|srgb|oklch|rgba?\(`)
+	// Whole words only: the hub's chart vorpilot-server is published under that name and
+	// documented in the core; it is not the extension's repository.
+	extensionName = regexp.MustCompile(`\bVorPilot SE\b|\bvorpilot-se\b`)
+	cssColour     = regexp.MustCompile(`(?i)[\w-]*(?:color|background|border|fill|stroke|shadow|outline|foreground|cursor|selection)[\w-]*['"]?\s*:|srgb|oklch|rgba?\(`)
 )
 
 // bareIssueNumber reports a `#123` that reads as an issue number: not a colour

@@ -1,19 +1,452 @@
-# VorPilot Server Standard and Pro
+# VorPilot Server SE
 
-Server Standard and Pro are the editions of VorPilot Server for teams. They are
-built on the code of this repository and add:
+Server SE is the edition of VorPilot Server for teams in production. It runs the
+same web UI as [Server CE](server-ce.md), built on the code of this repository,
+and adds what a team needs to give many people access to many clusters safely.
+Its charts and images are published by VorPilot; the edition is used under the
+[Server SE EULA](https://vortilis.com/eula/) with a license key: free during the beta,
+no account, no registration (see [License](#7-license)). Its charts call it
+Server Standard (online license) and Server Pro (air-gapped license): the
+software is the same.
 
-- **per-user identity**: every signed-in user works on the clusters as
-  themselves, with their own groups, so Kubernetes RBAC and the audit log see
-  the person;
-- **agents** that connect clusters the hub cannot reach directly, with port
-  forwarding through them;
-- **kubectl through the hub**, with the same identity and permissions as the UI;
-- an **Admins area** for the hub's settings and its users.
+## What it adds to Server CE
 
-They are licensed separately and installed with their own chart. The
-installation guide will be published here together with the editions'
-release. Until then, see [vortilis.com](https://vortilis.com).
+| | Server CE | Server SE |
+|---|---|---|
+| Sign-in | OIDC | OIDC |
+| Who Kubernetes sees | the installation's account, the same for everyone | each signed-in user, with their groups |
+| Permissions | one set for everyone | Kubernetes RBAC of each user and group, per cluster and per namespace |
+| Users with access to only some namespaces | – | ✓ |
+| Who sees which cluster | everyone who signs in | by group, set by the hub's admins |
+| How clusters connect | the hub holds a kubeconfig for each | an agent in each cluster connects out to the hub |
+| Port forwarding | – | ✓, through the hub to the user's computer |
+| kubectl or desktop clients | – | through the hub, one kubeconfig for every cluster the user sees |
+| Admins area | – | ✓ |
+| Replicas | one | several, no single point of failure |
 
-To compare with Server CE, which you can install from this repository, see
-[server-ce.md](server-ce.md).
+In more detail:
+
+- **Agents.** Every cluster, the hub's own included, runs a small agent that
+  connects out to the hub over TCP 443. Nothing in the cluster is opened to the
+  internet, the hub needs no route to it and keeps no long-lived credentials
+  for it. An admin creates the install command in the UI ("Connect a cluster");
+  one `helm install` on the cluster connects it.
+- **Per-user identity.** The hub acts on every cluster as the signed-in user
+  with their groups (impersonation, with a prefix: group `team-a` is
+  `vorpilot:team-a` on the clusters). The RoleBindings decide what each person
+  sees and changes, and the cluster's audit log names the person.
+- **Port forwarding.** A port forward opened in the browser runs on the hub and
+  arrives on the user's computer through `vorpf`, a small helper application for
+  macOS, Windows and Linux, with the user's own permissions.
+- **kubectl through the hub.** In Settings → kubectl access a user downloads one
+  kubeconfig with every cluster they see, or runs a one-line setup that adds
+  them to their own kubeconfig after approval in the browser. kubectl and
+  desktop clients such as Lens or k9s then reach those clusters through the hub,
+  with the same permissions as in the UI. Personal tokens with a lease, revocable
+  by the user and by admins.
+- **Cluster visibility.** Admins decide which groups see which cluster, and who
+  may use kubectl on it.
+- **Users' groups from your own source**, optionally: a `UserGroups` object per
+  user, written by your job from LDAP or an HR system, sets the user's groups in
+  the whole hub and can decide who may sign in.
+- **Admins area**: cluster agents, cluster visibility, kubectl access, sign-in,
+  chart sources for the Helm pages, the license and its seats, the hub's
+  settings.
+- **Scales out**: Scout runs in several replicas with a leader, the proxies, the
+  sign-in and the UI in two each, spread over nodes.
+- **Monitoring**: Prometheus metrics, an optional PodMonitor and alert rules, an
+  access log with a keyed hash of the user.
+
+## Before you start
+
+You need:
+
+- a Kubernetes 1.33+ cluster for the hub that can provide LoadBalancer
+  addresses, with a network plugin that enforces NetworkPolicy;
+- `kubectl` with cluster-admin permissions and Helm 3.10+;
+- three DNS names: the UI, and for the agents a control and a tunnel endpoint;
+- an OIDC client in your identity provider (Keycloak, Dex, Authentik, Okta,
+  Microsoft Entra ID, Google or any other OIDC provider) with the redirect URI
+  `https://<UI hostname>/oauth2/callback`, whose ID token carries the user's
+  email and groups;
+- the identity provider's group of VorPilot admins (there is no default);
+- outbound HTTPS from the hub to `api.vortilis.com` for the online license.
+
+Clusters you connect need Kubernetes 1.27+ and outbound TCP 443 to the hub's
+agent endpoints.
+
+```bash
+export NS=vorpilot                                # the hub's namespace
+export HOST=vorpilot.example.com                  # the UI hostname
+export AGENTS=agents.vorpilot.example.com         # the agents' control endpoint
+export TUNNEL=tunnel.vorpilot.example.com         # the agents' tunnel endpoint
+export VERSION=<version>                          # the release to install
+export ADMINS=platform-admins                     # your IdP group of VorPilot admins
+```
+
+## 1. Prerequisites
+
+Skip whatever the cluster already has.
+
+**Envoy Gateway** (another Gateway API controller works too: set
+`gateway.envoyGateway.enabled: false` in step 4):
+
+```bash
+helm install eg oci://docker.io/envoyproxy/gateway-helm --version v1.9.2 \
+  --namespace envoy-gateway-system --create-namespace \
+  --set config.envoyGateway.extensionApis.enableEnvoyPatchPolicy=true
+
+kubectl apply -f - <<'EOF'
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: eg
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+EOF
+```
+
+**cert-manager** with a `ClusterIssuer` that can issue a certificate for
+`$HOST` with a DNS-01 solver (the Gateway listens on HTTPS only), named
+`letsencrypt` below. Without cert-manager, bring your own TLS Secret and set
+`certificate.create: false`. The agent endpoints need no public certificate:
+the hub serves its own.
+
+```bash
+helm install cert-manager oci://quay.io/jetstack/charts/cert-manager --version v1.20.1 \
+  --namespace cert-manager --create-namespace --set crds.enabled=true
+```
+
+**The Vertical Pod Autoscaler**, optional: without it, add
+`--set vpa.enabled=false --set scout.autoscaling.mode=none` to the install.
+
+## 2. Charts
+
+The charts are in the Helm repository and in the OCI registry, both signed:
+
+```bash
+helm repo add vorpilot https://vortilis.github.io/charts
+helm repo update vorpilot
+helm search repo vorpilot/vorpilot-server --versions
+```
+
+| Chart | Where it goes |
+|---|---|
+| `vorpilot-server` | the hub |
+| `vorpilot-agent` | each cluster; the UI writes its command (step 8) |
+| `vorpilot-rbac-bootstrap` | Kubernetes RBAC for VorPilot on a cluster, optional (steps 9 and 10) |
+
+`oci://ghcr.io/vortilis/charts/<chart>` works instead of `vorpilot/<chart>`.
+Chart version X runs the images of version X, `ghcr.io/vortilis/vorpilot-scout`
+and `ghcr.io/vortilis/vorpilot-frontend`, for `linux/amd64` and `linux/arm64`.
+
+## 3. Secrets
+
+```bash
+kubectl create namespace "$NS"
+
+# The OIDC client's secret, and the sign-in cookie's key.
+kubectl -n "$NS" create secret generic vorpilot-oidc \
+  --from-literal=client-secret='<client secret>' \
+  --from-literal=cookie-secret="$(openssl rand -base64 32 | tr '+/' '-_')"
+
+# The kubeconfig of direct clusters (step 11): empty while every cluster
+# connects through an agent.
+printf 'apiVersion: v1\nkind: Config\nclusters: []\ncontexts: []\nusers: []\n' | gzip -c > kubeconfig.gz
+kubectl -n "$NS" create secret generic scout-kubeconfig --from-file=kubeconfig.gz=kubeconfig.gz
+```
+
+## 4. Install the hub
+
+```bash
+cat > vorpilot-values.yaml <<EOF
+namespace: $NS
+gateway:
+  className: eg
+  hostname: $HOST
+  controllerNamespace: envoy-gateway-system
+clusterIssuerName: letsencrypt
+certificate:
+  dnsNames: [$HOST]
+idp:
+  provider: oidc          # or dex, keycloak, authentik
+  oidc:
+    # From your provider's /.well-known/openid-configuration.
+    issuerUrl: https://idp.example.com/
+    loginUrl: https://idp.example.com/authorize
+    redeemUrl: https://idp.example.com/token
+    jwksUrl: https://idp.example.com/keys
+    clientId: vorpilot
+oauth2Proxy:
+  existingSecret: vorpilot-oidc
+  config:
+    redirectUrl: https://$HOST/oauth2/callback
+    # allowedGroups: "developers,qa,$ADMINS"   # only these groups get in
+scout:
+  config:
+    adminGroups: "$ADMINS"   # VorPilot admins: required, no default
+agents:
+  enabled: true
+  crd:
+    create: true
+  registry:
+    createNamespace: true
+  gateway:
+    ingress:
+      enabled: true
+      controlHostname: $AGENTS
+      tunnelHostname: $TUNNEL
+      mode: gateway        # a Gateway with TLS passthrough; or loadBalancer
+EOF
+
+helm install vorpilot vorpilot/vorpilot-server --version "$VERSION" \
+  --namespace "$NS" -f vorpilot-values.yaml
+```
+
+`helm show values vorpilot/vorpilot-server --version "$VERSION"` lists every
+option with what it does; the chart checks them and stops with a message if
+something is missing or inconsistent.
+
+The agents reach the hub on their two hostnames, both on port 443, with TLS
+passed through to the hub untouched. `mode: gateway` needs a controller with
+`TLSRoute` and TLS passthrough (Envoy Gateway has both); otherwise use
+`mode: loadBalancer`, two LoadBalancer Services straight to the hub. Restrict
+who may reach them to your clusters' egress addresses where you can
+(`agents.gateway.ingress.loadBalancer.loadBalancerSourceRanges`).
+
+## 5. DNS
+
+```bash
+kubectl -n "$NS" get gateway vorp-gateway         # the UI: point $HOST at its ADDRESS
+kubectl -n "$NS" get gateway vorp-agent-gateway   # the agents: point $AGENTS and $TUNNEL at its ADDRESS
+```
+
+With `mode: loadBalancer`, point `$AGENTS` at `svc/vorp-agent-control` and
+`$TUNNEL` at `svc/vorp-agent-tunnel` instead.
+
+## 6. Sign in
+
+Wait until `kubectl -n "$NS" get certificate vorp-tls` is Ready and open
+`https://$HOST`. Members of `$ADMINS` sign in as admins. Until a license is
+active, the hub asks an admin for one.
+
+## 7. License
+
+Server SE is free during the beta: free licenses are valid until February 28,
+2028, and we'll publish prices well before anyone has to pay. There is no
+account and no registration: just a license key.
+
+1. As an admin, open **Admins area → License** and choose **Request a beta
+   license**. It opens the license portal, [lic.vortilis.com/beta](https://lic.vortilis.com/beta).
+2. Enter your email on the portal. There is no account and no password: we send
+   a one-time code to confirm the address. Agree to the
+   [EULA](https://vortilis.com/eula/) and send the request; the license key
+   comes to the same address.
+3. Back in **Admins area → License**, choose **Activate License** and paste the
+   key.
+
+A free license allows up to 99 users at the same time and works on one hub at a
+time: the hub that activates it takes it. To move it to another hub, for example
+after rebuilding the cluster, sign in to the portal again and choose **Free this
+hub**, then activate the key on the new one. One email can have two free
+licenses.
+
+The hub checks the license online with `api.vortilis.com` and keeps working
+through short outages. For a hub without internet access there is an air-gapped
+license: a file issued for the hub's ID shown on the License tab, entered in the
+same dialog. Ask support@vortilis.com for one.
+
+Server SE is built on the open-source code of this repository. If you use it
+commercially, you can ask support@vortilis.com for access to the rest of its
+source, for example for a security review, under an NDA.
+
+<sub>Expected prices after the beta, not final: up to $8 per user, less with
+more seats.</sub>
+
+## 8. Connect clusters
+
+Connect every cluster through an agent, the hub's own cluster too.
+
+1. As an admin, choose **Connect a cluster** in the cluster switcher (or
+   **Admins area → Cluster agents**) and name the cluster.
+2. Decide about **Bind the hub's groups on this cluster** (see
+   [Permissions](#9-permissions-on-the-clusters)): off, the cluster's own RBAC
+   decides; on, the hub's admin groups get `cluster-admin` there.
+3. Run the `helm install` command it shows against that cluster, with a
+   cluster-admin context. The token in it is shown once.
+
+The cluster appears in **Cluster agents** as Pending, then Active and Healthy,
+and in the cluster list for everyone its visibility allows. The agent connects
+out only and verifies the hub; the hub verifies the agent's certificate, which
+the agent renews by itself. Its namespace is `vorp-agent`.
+
+## 9. Permissions on the clusters
+
+The hub asks each cluster to act as the signed-in user, with the user's groups
+from the identity provider, each with the hub's prefix (`vorpilot:` by
+default, one prefix for every cluster). The cluster's RBAC then decides. Out of
+the box no group has any permission: someone who belongs to nothing bound gets
+`Forbidden` on that cluster, admins included. Nothing is bound for you, because
+group names and permission schemes differ from one organization to the next.
+
+### Your clusters already have RBAC for the identity provider's groups
+
+Say the clusters' API servers already accept the same identity provider, with
+`--oidc-groups-prefix=oidc:`, and RoleBindings name groups such as
+`oidc:team-a` and `oidc:sre`. To give people exactly those permissions through
+VorPilot, make the hub send the groups with the same prefix:
+
+```yaml
+# vorpilot-values.yaml
+scout:
+  config:
+    impersonateGroupPrefix: "oidc:"   # group sre reaches the clusters as oidc:sre
+    adminGroups: "sre"                # who is an admin in VorPilot itself
+```
+
+and connect the clusters with **Bind the hub's groups on this cluster** off:
+the agents add no bindings and your RBAC applies as it is. The groups the hub
+receives must be the identity provider's own names, the same ones the API
+servers see.
+
+### Bind groups for VorPilot
+
+On clusters without such RBAC, bind the groups yourself, with the prefix:
+
+```bash
+kubectl create clusterrolebinding vorpilot-sre --clusterrole=cluster-admin --group=vorpilot:sre
+kubectl create rolebinding team-a-edit -n team-a --clusterrole=edit --group=vorpilot:team-a
+```
+
+or keep the set in a values file and install it with `vorpilot-rbac-bootstrap`,
+the chart of Kubernetes RBAC for VorPilot. On an agent cluster it installs only
+the bindings (`serviceAccount.create: false`):
+
+```yaml
+# rbac-prod.yaml
+serviceAccount:
+  create: false               # the agent has its own; direct clusters leave this out
+impersonatedGroups:
+  groupPrefix: "vorpilot:"    # the hub's scout.config.impersonateGroupPrefix
+  adminGroups: [sre]          # → cluster-admin
+  viewerGroups: [developers]  # → view, and read access to nodes
+  clusterBindings:            # group → ClusterRole
+    - {group: auditors, clusterRole: view}
+  namespaceBindings:          # group → ClusterRole in one namespace
+    - {group: team-a, namespace: team-a, role: admin}
+    - {group: team-b, namespace: team-b, role: edit, createNamespace: true}
+  capabilities:               # group → a ClusterRole of its own
+    - group: oncall
+      name: vorpilot-pod-exec
+      rules:
+        - {apiGroups: [""], resources: [pods], verbs: [get, list]}
+        - {apiGroups: [""], resources: [pods/exec], verbs: [create]}
+```
+
+```bash
+helm upgrade --install vorpilot-rbac-bootstrap vorpilot/vorpilot-rbac-bootstrap --version "$VERSION" \
+  --namespace kube-system --kube-context prod -f rbac-prod.yaml
+```
+
+- A list replaces the chart's (empty) default as a whole. Run the same command
+  with a changed file to change the bindings.
+- One source of these bindings per cluster: with this release, connect the
+  cluster with **Bind the hub's groups** off (their names are the same).
+- Users bound in only some namespaces work in those namespaces; the namespace
+  selector lists them.
+- Prefer exec per namespace: whoever may exec into a pod acts with its
+  ServiceAccount, and the node debug pod VorPilot deploys runs as
+  `cluster-admin`.
+
+**Bind the hub's groups on this cluster** in "Connect a cluster" is the short
+form for the simplest case: the hub's admin groups (`scout.config.adminGroups`)
+get `cluster-admin` and its viewer groups (`scout.config.viewerGroups`, none by
+default) get `view`. Check first that the cluster has no group of its own with
+those prefixed names.
+
+## 10. The Admins area
+
+- **Cluster visibility**: which groups see each cluster, and who may use kubectl
+  on it (admins only by default).
+- **Cluster agents**: the connected clusters, their enrollment tokens, renaming,
+  revoking.
+- **kubectl access**: the users' tokens and leases, and how a lease is renewed.
+- **Sign-in**: with users' groups from your own source, who may sign in.
+- **Chart sources**: the Helm repositories and registries of the Helm pages.
+
+## 11. Direct clusters, if an agent is not an option
+
+A direct cluster is one the hub reaches over the network with a ServiceAccount
+token kept in the hub's Secret `scout-kubeconfig`. It is the less safe way: the
+token does not expire, it sits on the hub, and the hub needs a route to the
+cluster's API server. Use it only where an agent cannot run.
+
+`add-direct-clusters.sh`, a file of each Server release, does it for contexts
+of your kubeconfig: it installs `vorpilot-rbac-bootstrap` on each cluster (the
+ServiceAccount `scout-impersonator`, allowed to impersonate users and groups and
+to read what the hub's background work needs), puts its token into the hub's
+Secret and restarts the hub. Group bindings come only from `--values`, the file
+of [Permissions](#9-permissions-on-the-clusters) without `serviceAccount.create: false`.
+
+```bash
+curl -fsSLO "https://github.com/vortilis/vsb/releases/download/v$VERSION/add-direct-clusters.sh"
+chmod +x add-direct-clusters.sh
+
+./add-direct-clusters.sh --context hub -n "$NS" --values rbac-prod.yaml prod-eu   # add, or update
+./add-direct-clusters.sh --context hub -n "$NS" --list
+./add-direct-clusters.sh --context hub -n "$NS" --remove prod-eu
+```
+
+It shows what it will create and asks for `yes` (`--yes` without a terminal).
+The cluster's address must be reachable from the hub's pods: pass `--server`
+when it differs from the context's. Credential plugins
+(`gke-gcloud-auth-plugin`, `aws eks get-token`, `kubelogin`) do not matter: the
+hub uses the ServiceAccount token. A cluster is connected one way: the script
+refuses a cluster that runs an agent.
+
+## 12. For the users
+
+- **Port forwarding.** The first port forward offers **Download vorpf**. The
+  helper is also on [its releases](https://github.com/vortilis/vorpf/releases/latest):
+
+  | System | File |
+  |---|---|
+  | macOS 12+, Apple Silicon or Intel | [vorpf-darwin-universal.dmg](https://github.com/vortilis/vorpf/releases/latest/download/vorpf-darwin-universal.dmg) |
+  | Windows 10 or 11, x64 | [vorpf-windows-amd64-setup.exe](https://github.com/vortilis/vorpf/releases/latest/download/vorpf-windows-amd64-setup.exe) |
+  | Linux amd64 | [.deb](https://github.com/vortilis/vorpf/releases/latest/download/vorpf-linux-amd64.deb), [.rpm](https://github.com/vortilis/vorpf/releases/latest/download/vorpf-linux-amd64.rpm), [AppImage](https://github.com/vortilis/vorpf/releases/latest/download/vorpf-linux-amd64.AppImage) |
+  | Linux arm64 | [.deb](https://github.com/vortilis/vorpf/releases/latest/download/vorpf-linux-arm64.deb), [.rpm](https://github.com/vortilis/vorpf/releases/latest/download/vorpf-linux-arm64.rpm), [AppImage](https://github.com/vortilis/vorpf/releases/latest/download/vorpf-linux-arm64.AppImage) |
+
+  `SHA256SUMS` beside them lists their hashes. A port forward opened in the
+  browser then shows up as a local port on the user's computer.
+- **kubectl, Lens, k9s.** Settings → kubectl access: download the kubeconfig,
+  or copy the setup command for the user's shell. The user needs kubectl access
+  on the cluster (Cluster visibility).
+- **Desktop.** People who prefer the desktop app can keep using
+  [VorPilot Desktop](https://vortilis.com/download/) with the hub's kubeconfig.
+
+## Upgrades
+
+Upgrade with the values file you installed with, or with
+`--reset-then-reuse-values`; plain `--reuse-values` keeps the previous chart's
+defaults, such as pinned image versions with security fixes:
+
+```bash
+helm repo update vorpilot
+helm upgrade vorpilot vorpilot/vorpilot-server --version <new version> \
+  --namespace "$NS" -f vorpilot-values.yaml
+```
+
+The hub's version decides its agents' version: "Connect a cluster" writes
+commands for the hub's own. Each release's notes say what to do first, if
+anything.
+
+## Removal
+
+```bash
+helm uninstall vorpilot --namespace "$NS"
+```
+
+`scout-kubeconfig` and `vorpilot-oidc` are not part of the chart: delete them
+yourself. Uninstall `vorpilot-agent` (namespace `vorp-agent`) and
+`vorpilot-rbac-bootstrap` (namespace `kube-system`) on the clusters that have
+them.

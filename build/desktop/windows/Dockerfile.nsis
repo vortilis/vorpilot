@@ -1,0 +1,12 @@
+# makensis alone, for the signing machine: it rebuilds the Windows installer
+# around the signed exe from the rendered NSIS sources the windows build exports
+# (build.sh, .nsis-amd64). The same base and Debian package as Dockerfile.amd64,
+# so the repacked installer is what the build's own makensis would have made —
+# without the Go, Node and mingw toolchain that image carries. Native on any
+# host: the installer it writes is the same whatever arch runs makensis.
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+
+RUN apt-get update && apt-get install -y --no-install-recommends nsis \
+    && rm -rf /var/lib/apt/lists/*
+
+ENTRYPOINT ["makensis"]

@@ -158,7 +158,7 @@ chart-check:
 ci-lint:
 	docker run --rm -v "$(CURDIR):/repo" -w /repo rhysd/actionlint:1.7.12 -color
 	docker run --rm -v "$(CURDIR):/repo" -w /repo --entrypoint shellcheck rhysd/actionlint:1.7.12 \
-	  .github/scripts/*.sh deploy/*.sh deploy/chart/ci/*.sh
+	  .github/scripts/*.sh deploy/*.sh deploy/chart/ci/*.sh build/desktop/*/build.sh
 	@echo "✓ the CI workflows and scripts lint"
 
 # --- Checks ------------------------------------------------------------------

@@ -24,6 +24,12 @@ release it updates to.
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-03
+
+### Desktop and Server CE — fixed
+
+- A number of minor bugs.
+
 ## [0.13.1] - 2026-11-30
 
 ### Desktop — changed

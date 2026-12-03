@@ -93,7 +93,7 @@ helm repo add vorpilot https://vortilis.github.io/charts
 helm install vpce vorpilot/vpce --version <version> --namespace vp-ce --create-namespace -f vpce-values.yaml
 ```
 
-[deploy/docs/server-ce.md](deploy/docs/server-ce.md) walks through the prerequisites (Gateway API, certificates, your OIDC provider), the values and adding more clusters. Server CE gives everyone who signs in the installation's own permissions; Server Standard and Pro act as each user and connect clusters through agents — see [deploy/docs/server.md](deploy/docs/server.md).
+[deploy/docs/server-ce.md](deploy/docs/server-ce.md) walks through the prerequisites (Gateway API, certificates, your OIDC provider), the values and adding more clusters. Server CE gives everyone who signs in the installation's own permissions; Server SE acts as each user, connects clusters through agents, forwards ports and serves kubectl through the hub — see [deploy/docs/server.md](deploy/docs/server.md).
 
 ## Building from source
 
