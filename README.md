@@ -80,6 +80,14 @@ The newest release:
 | Windows | [vorpilot-windows-amd64-setup.exe](https://github.com/vortilis/vorpilot/releases/latest/download/vorpilot-windows-amd64-setup.exe) |
 | Linux x86-64 | [vorpilot-linux-amd64.AppImage](https://github.com/vortilis/vorpilot/releases/latest/download/vorpilot-linux-amd64.AppImage) |
 
+On macOS it also installs with [Homebrew](https://brew.sh):
+
+```bash
+brew install --cask vortilis/tap/vorpilot
+```
+
+The app keeps updating itself; `brew upgrade` leaves it alone.
+
 The macOS app is notarized and the Windows installer signed. The app updates itself from the [releases](https://github.com/vortilis/vorpilot/releases), each of which lists its files' checksums in a signed `checksums.txt`. To build it yourself, see [Building from source](#building-from-source).
 
 ### Server CE

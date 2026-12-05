@@ -21,9 +21,14 @@
  * muted replicas note in place of the version. The words — reasons, hints, the
  * replicas note — are the extension's (RemoteClusters), neutral without one.
  *
+ * On Desktop, kubeconfig files that do not load are said (useKubeconfigLoadProblem,
+ * asked again when the switcher opens): in place of "No clusters found." when
+ * no cluster is listed, above the list when its clusters are from before the
+ * files broke.
+ *
  * Uses clustersStore (Pinia) for global cluster state - persists across navigation.
  */
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { buildClusterPath } from '@/stores/contextStore'
 import { storeToRefs } from 'pinia'
@@ -33,9 +38,11 @@ import { useClustersStore } from '@/stores/clustersStore'
 import { classifyClusterError, type ClassifiedError } from '@/services/clusterErrorClassifier'
 import type { ClusterInfo } from '@/services/adapters/types'
 import {
-  clusterLabel, isRemoteCluster, isRemoteDegraded, isRemoteHealthProblem,
-  isRemoteStatusUnknown, switchesWithoutProbe,
+  clusterLabel, isHealthyStatus as isHealthy, isNeedsAuth, isRemoteCluster, isRemoteDegraded,
+  isRemoteHealthProblem, isRemoteStatusUnknown,
 } from '@/lib/clusterDisplay'
+import { useOpenCluster } from '@/composables/useOpenCluster'
+import { useKubeconfigLoadProblem } from '@/features/clusters/useKubeconfigLoadProblem'
 import { remoteClusterState, remoteClusterWords } from '@/lib/remoteClusterStatus'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { useSidebar } from '@/components/ui/sidebar'
@@ -63,7 +70,14 @@ const settingsStore = useSettingsStore()
 const { clusters, status, error, retryAttempt, retryCountdown, probing, probeErrors } = storeToRefs(clustersStore)
 // Use storeToRefs to get reactive ref directly from store
 const { hideUnavailableClusters } = storeToRefs(settingsStore)
-const { retryNow, probeAndSwitch, isUnverified: isUnverifiedStatus, isUnhealthy: isUnhealthyStatus } = clustersStore
+const { retryNow, isUnverified: isUnverifiedStatus, isUnhealthy: isUnhealthyStatus } = clustersStore
+const { openCluster } = useOpenCluster()
+/**
+ * Desktop: why the kubeconfig files do not load — said in place of "No
+ * clusters found.", or above clusters listed from before the files broke.
+ * Asked again whenever the switcher opens.
+ */
+const { problem: kubeconfigProblem, refresh: refreshKubeconfigProblem } = useKubeconfigLoadProblem()
 
 // Wails-only gate for the Recheck-all button (same pattern as StatusBar.vue).
 // forceRevalidateClusters is implemented only in wails.ts; in gRPC-Web
@@ -75,6 +89,7 @@ const { isMobile } = useSidebar()
 
 // Popover open state
 const open = ref(false)
+watch(open, (isOpen) => { if (isOpen) refreshKubeconfigProblem() })
 
 // Support both new (/c/:cluster) and legacy (/clusters/:clusterId) routes
 const currentClusterId = computed(() =>
@@ -99,20 +114,8 @@ const triggerSubtitle = computed(() => {
   return c?.version ?? 'No cluster selected'
 })
 
-const isHealthy = (clusterStatus: string) => {
-  return clusterStatus === 'CLUSTER_STATUS_HEALTHY'
-}
-
 /** Cluster requires interactive sign-in before health is known */
 const isUnverified = (c: { status: string }) => isUnverifiedStatus(c.status)
-
-/**
- * Typed sign-in-expired (was-live-now-frozen). Strict equality on the
- * typed reason; no errorMessage string-matching (no-hardcoded-logic). Visually
- * identical to UNVERIFIED (gray + Lock) — only the copy differs.
- */
-const isNeedsAuth = (c: { reason?: string }) =>
-  c.reason === 'CLUSTER_STATUS_REASON_NEEDS_AUTH'
 
 /** UNHEALTHY clusters also enter the probeAndSwitch path */
 const isUnhealthy = (c: { status: string }) => isUnhealthyStatus(c.status)
@@ -243,32 +246,12 @@ const selectCluster = (contextName: string) => {
 }
 
 /**
- * Single click for both healthy clusters (direct switch)
- * and UNVERIFIED clusters (probe → auto-switch on success). Two guards
- * defend against late-arriving probes: probeAndSwitch's supersession ref
- * (last user intent wins) and the route-cluster snapshot below (manual
- * mid-probe navigation wins).
+ * Single click for both healthy clusters (direct switch) and the others
+ * (probe → auto-switch on success): useOpenCluster, the rule every surface
+ * that opens a cluster shares.
  */
-async function onClusterItemClick(c: ClusterInfo) {
-  // Invert to a single positive gate: HEALTHY switches directly,
-  // every other status (UNKNOWN/UNHEALTHY/UNVERIFIED/unmapped) routes through
-  // probeAndSwitch. Closes the UNKNOWN dead-end; spinner feedback for free.
-  // A remote cluster switches directly too: a probe cannot verify it.
-  if (switchesWithoutProbe(c)) {
-    selectCluster(c.context)
-    return
-  }
-  const initialCluster = route.params.cluster as string | undefined
-  const shouldSwitch = await probeAndSwitch(c.context)
-  if (!shouldSwitch) return
-  if (route.params.cluster !== initialCluster) return
-
-  // The cluster may have been deleted mid-probe.
-  // Re-resolve from the store and bail if gone.
-  const stillExists = clusters.value.find(x => x.context === c.context)
-  if (!stillExists) return
-
-  selectCluster(c.context)
+function onClusterItemClick(c: ClusterInfo): Promise<void> {
+  return openCluster(c, selectCluster)
 }
 
 /** Footer entries an extension adds (e.g. "Connect a cluster…"); `close` closes the switcher. */
@@ -391,7 +374,22 @@ function getClusterError(errorMessage: string | undefined): ClassifiedError | nu
             <Command :model-value="currentClusterId ?? ''">
               <CommandInput placeholder="Search clusters..." />
               <CommandList>
-                <CommandEmpty>
+                <!-- Not in CommandEmpty, which shows only while a search finds nothing:
+                     the list may be empty with no search typed. Above a list, the
+                     clusters are the last load's: the files broke since. -->
+                <div
+                  v-if="kubeconfigProblem"
+                  class="space-y-1"
+                  :class="clusters.length === 0 ? 'px-4 py-6 text-center text-sm' : 'border-b px-3 py-2 text-xs'"
+                  data-testid="cluster-switcher-kubeconfig-problem"
+                >
+                  <p :class="clusters.length > 0 && 'font-medium text-status-warning'">The kubeconfig does not load.</p>
+                  <p class="break-words text-xs text-muted-foreground">{{ kubeconfigProblem }}</p>
+                  <p v-if="clusters.length > 0" class="text-muted-foreground">
+                    The clusters listed are from before the change.
+                  </p>
+                </div>
+                <CommandEmpty v-if="!(kubeconfigProblem && clusters.length === 0)">
                   <template v-if="status === 'loading'">
                     Loading clusters...
                   </template>

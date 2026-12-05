@@ -272,18 +272,29 @@ func (cm *ClusterManager) rawRestConfigForContext(contextName string, profile tr
 		return cm.embeddedRestConfig, nil
 	}
 
-	loadingRules := clientcmd.NewDefaultClientConfigLoadingRules()
+	// The files are read anew for every build: one broken since the last
+	// reload fails here, and this error becomes the cluster's message in the
+	// UI. So the loader describes it instead of quoting the files
+	// (KubeconfigLoadError), told in a fixed frame the UI recognises
+	// ("kubeconfig does not load for context"); and a validation refusal,
+	// which may quote a proxy-url, loses its user and password.
 	configOverrides := &clientcmd.ConfigOverrides{
 		CurrentContext: contextName,
 	}
-
-	restConfig, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
-		loadingRules,
-		configOverrides,
-	).ClientConfig()
-
+	clientConfig := newKubeconfigClientConfig(configOverrides)
+	restConfig, err := clientConfig.ClientConfig()
 	if err != nil {
-		return nil, fmt.Errorf("failed to create rest config for context %q: %w", contextName, err)
+		var unloadable *KubeconfigLoadError
+		if errors.As(err, &unloadable) {
+			return nil, fmt.Errorf("kubeconfig does not load for context %q: %w", contextName, err)
+		}
+		// The files loaded, so this is the merged config the refusal is about.
+		raw, rawErr := clientConfig.RawConfig()
+		var config *clientcmdapi.Config
+		if rawErr == nil {
+			config = &raw
+		}
+		return nil, fmt.Errorf("failed to create rest config for context %q: %w", contextName, redactCredentials(err, config))
 	}
 
 	// The ONE place that decides the transport shape, keyed on consumer

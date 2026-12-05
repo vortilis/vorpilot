@@ -19,6 +19,7 @@ package kubernetes
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"sync"
@@ -311,6 +312,14 @@ type ClusterManager struct {
 	// Buffered channel size 1 - coalesces multiple rapid changes into single processing.
 	// Used by file watcher to queue changes for worker goroutine.
 	changeCh chan struct{}
+
+	// kubeconfigBroken: the last load of the kubeconfig failed — the start of
+	// a manager allowed to start so (StartWithUnloadableKubeconfig), or a
+	// reload. While it is set on such a manager, the file watcher polls for the
+	// files to load (cluster_watcher.go, pollUnloadable).
+	kubeconfigBroken atomic.Bool
+	// unloadablePoll is that poll's interval; 0 means unloadableKubeconfigPoll.
+	unloadablePoll time.Duration
 }
 
 // NewClusterManager creates a new cluster manager.
@@ -330,17 +339,22 @@ func NewClusterManager(managerConfig *config.ClusterManagerConfig, logger *logpk
 		}
 	}
 
-	// Load kubeconfig from the standard paths
-	loadingRules := clientcmd.NewDefaultClientConfigLoadingRules()
-	configOverrides := &clientcmd.ConfigOverrides{}
-
-	config, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
-		loadingRules,
-		configOverrides,
-	).RawConfig()
-
+	// Load kubeconfig from the standard paths; a load error quotes nothing of
+	// the files (KubeconfigLoadError).
+	config, err := newKubeconfigClientConfig(&clientcmd.ConfigOverrides{}).RawConfig()
+	startedBroken := false
 	if err != nil {
-		return nil, fmt.Errorf("failed to load kubeconfig: %w", err)
+		var unloadable *KubeconfigLoadError
+		if !managerConfig.StartWithUnloadableKubeconfig || !errors.As(err, &unloadable) {
+			return nil, fmt.Errorf("failed to load kubeconfig: %w", err)
+		}
+		// The host asked to start anyway (Desktop): no clusters until the file
+		// watcher reloads the fixed files.
+		logger.TypedWithFields(logpkg.LogTypeKubernetes, map[string]any{
+			"problem": unloadable.Problem,
+		}).Warn("Kubeconfig does not load; starting with no clusters")
+		config = *api.NewConfig()
+		startedBroken = true
 	}
 
 	// Create the context for lifecycle management
@@ -367,6 +381,7 @@ func NewClusterManager(managerConfig *config.ClusterManagerConfig, logger *logpk
 		changeCh:              make(chan struct{}, 1),             // Buffered 1 - coalesces rapid changes
 		authStates:            make(map[string]*ClusterAuthState), // auth-state owner
 	}
+	manager.kubeconfigBroken.Store(startedBroken)
 
 	// Per-CM execfork engine. Drives exec-auth EAGERLY
 	// via GetCredsEager → native rest.Config field injection (the lazy fork-baked
@@ -678,19 +693,16 @@ func (cm *ClusterManager) GetCurrentContext() string {
 	return cm.current
 }
 
-// RefreshConfig reloads kubeconfig from the file.
+// RefreshConfig reloads kubeconfig from the files. A load error (a
+// KubeconfigLoadError, quoting nothing of the files) leaves the clusters as
+// they were and marks the kubeconfig broken until a reload succeeds.
 func (cm *ClusterManager) RefreshConfig() error {
-	loadingRules := clientcmd.NewDefaultClientConfigLoadingRules()
-	configOverrides := &clientcmd.ConfigOverrides{}
-
-	config, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
-		loadingRules,
-		configOverrides,
-	).RawConfig()
-
+	config, err := newKubeconfigClientConfig(&clientcmd.ConfigOverrides{}).RawConfig()
 	if err != nil {
+		cm.kubeconfigBroken.Store(true)
 		return fmt.Errorf("failed to reload kubeconfig: %w", err)
 	}
+	cm.kubeconfigBroken.Store(false)
 
 	// Update the config and re-parse the clusters (with the write lock)
 	cm.clustersMutex.Lock()

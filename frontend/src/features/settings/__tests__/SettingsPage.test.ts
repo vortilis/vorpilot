@@ -36,7 +36,8 @@ vi.mock('@/stores/settingsStore', () => ({
 }))
 
 // Mock platform detection (SettingsPage uses isDesktopMode, KubeconfigSection reloadApp)
-vi.mock('@/composables/usePlatform', () => ({
+vi.mock('@/composables/usePlatform', async importOriginal => ({
+  ...await importOriginal<typeof import('@/composables/usePlatform')>(),
   isDesktopMode: () => false,
   reloadApp: vi.fn(),
 }))

@@ -15,6 +15,9 @@
  *    Wails-only "Recheck all".
  *  - A remote cluster — display name, sort, neutral
  *    "Unknown" chip, kept by "Hide unavailable", selected without a probe.
+ *  - Desktop, kubeconfig files that do not load: the reason in place of "No
+ *    clusters found." with no cluster, above the list (its clusters from
+ *    before) with some; nothing said while the files load.
  *
  * Harness note: ClusterSwitcher.vue composes shadcn Popover/Command/Tooltip
  * (Radix portals) + the sidebar provider, none of which mount cleanly under
@@ -24,10 +27,14 @@
  * the component-store contract is what we exercise.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
+import { enableAutoUnmount, mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import { createRouter, createMemoryHistory, type Router } from 'vue-router'
 import type { ClusterInfo } from '@/services/adapters/types'
+
+// Each test's switcher goes with it: a shared composable (the kubeconfig
+// problem) lives while any user is mounted, and would keep an earlier test's store.
+enableAutoUnmount(afterEach)
 
 // --- Mock the scout client so the store constructs without a real adapter ---
 const mockClient = {
@@ -39,6 +46,11 @@ const mockClient = {
 vi.mock('@/services/scoutClient', () => ({
   isWailsMode: true,
   useScoutClient: () => mockClient,
+}))
+// Desktop's answer to why the kubeconfig lists no cluster ('' = it loads).
+const KubeconfigLoadProblem = vi.fn<() => Promise<string>>().mockResolvedValue('')
+vi.mock('../../../../wailsjs/go/backend/ScoutBackend', () => ({
+  KubeconfigLoadProblem: () => KubeconfigLoadProblem(),
 }))
 vi.mock('@/stores/subscriptionDebugStore', () => ({
   useSubscriptionDebugStore: () => ({
@@ -361,6 +373,41 @@ describe('ClusterSwitcher — skipped-clusters badge in cloud', () => {
     const title = wrapper.find(BADGE).attributes('title')
     expect(title).toContain('1 cluster was')
     expect(title).not.toContain('Recheck all')
+  })
+})
+
+describe('ClusterSwitcher — a kubeconfig that does not load (Desktop)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    ;(window as unknown as { go?: object }).go = {}
+  })
+
+  it('says why the list is empty instead of "No clusters found."', async () => {
+    KubeconfigLoadProblem.mockResolvedValueOnce('/u/.kube/a.yaml: user "dev" is defined more than once in this file')
+    const { wrapper } = await mountSwitcher([], (store) => { store.status = 'live' })
+    await flushPromises()
+    const line = wrapper.find('[data-testid="cluster-switcher-kubeconfig-problem"]')
+    expect(line.text()).toContain('The kubeconfig does not load.')
+    expect(line.text()).toContain('user "dev" is defined more than once')
+    expect(line.text()).not.toContain('from before the change')
+    expect(wrapper.text()).not.toContain('No clusters found.')
+  })
+
+  it('says above the clusters listed that they are from before the files broke', async () => {
+    KubeconfigLoadProblem.mockResolvedValueOnce('/u/.kube/a.yaml: not valid YAML at line 3')
+    const { wrapper } = await mountSwitcher([HEALTHY], (store) => { store.status = 'live' })
+    await flushPromises()
+    const line = wrapper.find('[data-testid="cluster-switcher-kubeconfig-problem"]')
+    expect(line.text()).toContain('The kubeconfig does not load.')
+    expect(line.text()).toContain('not valid YAML at line 3')
+    expect(line.text()).toContain('The clusters listed are from before the change.')
+    expect(wrapper.find(`[data-context="${HEALTHY.context}"]`).exists()).toBe(true)
+  })
+
+  it('says nothing while the files load', async () => {
+    const { wrapper } = await mountSwitcher([HEALTHY], (store) => { store.status = 'live' })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="cluster-switcher-kubeconfig-problem"]').exists()).toBe(false)
   })
 })
 

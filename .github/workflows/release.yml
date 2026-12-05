@@ -165,7 +165,11 @@ jobs:
       # things); saved only under a new key, i.e. when go.sum changes. Bump the
       # v<N> when a job starts building something new (another GOOS for lint):
       # an existing key never takes it in, and every run would rebuild it.
+      # GitHub only: the other forge's self-hosted runners keep these directories
+      # in volumes of their host, mounted into every job — always warm, nothing
+      # to restore or save.
       - &go-cache
+        if: github.server_url == 'https://github.com'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -237,10 +241,12 @@ jobs:
       - *setup-go
       - *go-cache
       - *toolchain-cache
+      # npm's cache on GitHub only, as Go's above: the self-hosted runners mount
+      # ~/.npm from a volume of their host.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-          cache: npm
+          cache: ${{ github.server_url == 'https://github.com' && 'npm' || '' }}
           cache-dependency-path: frontend/package-lock.json
       - name: Frontend checks
         run: |

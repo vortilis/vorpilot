@@ -3,7 +3,7 @@
 // logging_windows.go - fd 2 redirect stub for Windows.
 //
 // Windows does not support syscall.Dup2. Panic output will go to the
-// terminal only (not captured in vorp-error.log). Go-level stderr
+// terminal only (not captured in vorpilot-error.log). Go-level stderr
 // (fmt.Fprintf, log.Print) is still captured via the pipe.
 
 package backend

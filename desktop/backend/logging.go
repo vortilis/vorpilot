@@ -7,7 +7,7 @@
 // not stop the goroutine draining the pipe, or the process deadlocks on its own
 // output once the buffer fills. See tolerantMultiWriter.
 //
-// Panic capture: fd 2 is dup2'd directly to vorp-error.log so that Go runtime
+// Panic capture: fd 2 is dup2'd directly to vorpilot-error.log so that Go runtime
 // panic output (which bypasses os.Stderr and writes to fd 2 via syscall) is
 // always captured. The pipe + timestampWriter handles Go-level stderr only.
 //
@@ -17,9 +17,9 @@
 //   Windows: %LOCALAPPDATA%\VorPilot\logs\
 //
 // Files:
-//   vorp.log           - all stdout (Scout slog + backend fmt.Printf)
-//   vorp-error.log     - stderr only (errors, panics, runtime crashes)
-//   vorp-frontend.log  - JS console.* output (via WriteLog binding)
+//   vorpilot.log           - all stdout (Scout slog + backend fmt.Printf)
+//   vorpilot-error.log     - stderr only (errors, panics, runtime crashes)
+//   vorpilot-frontend.log  - JS console.* output (via WriteLog binding)
 
 package backend
 
@@ -229,22 +229,22 @@ func InitFileLogging(debugBuild bool) error {
 
 	// Open log files (truncate on each launch -- no rotation)
 	var err error
-	logState.logFile, err = openLogFile(filepath.Join(dir, "vorp.log"))
+	logState.logFile, err = openLogFile(filepath.Join(dir, "vorpilot.log"))
 	if err != nil {
-		return fmt.Errorf("failed to create vorp.log: %w", err)
+		return fmt.Errorf("failed to create vorpilot.log: %w", err)
 	}
 
-	logState.errFile, err = openLogFile(filepath.Join(dir, "vorp-error.log"))
+	logState.errFile, err = openLogFile(filepath.Join(dir, "vorpilot-error.log"))
 	if err != nil {
 		_ = logState.logFile.Close()
-		return fmt.Errorf("failed to create vorp-error.log: %w", err)
+		return fmt.Errorf("failed to create vorpilot-error.log: %w", err)
 	}
 
-	logState.frontendFile, err = openLogFile(filepath.Join(dir, "vorp-frontend.log"))
+	logState.frontendFile, err = openLogFile(filepath.Join(dir, "vorpilot-frontend.log"))
 	if err != nil {
 		_ = logState.logFile.Close()
 		_ = logState.errFile.Close()
-		return fmt.Errorf("failed to create vorp-frontend.log: %w", err)
+		return fmt.Errorf("failed to create vorpilot-frontend.log: %w", err)
 	}
 
 	// Redirect fd 2 directly to errFile BEFORE pipe setup.
@@ -252,7 +252,7 @@ func InitFileLogging(debugBuild bool) error {
 	// Without this, panic output only goes to the terminal and is lost.
 	if err := redirectFd2(logState.errFile); err != nil {
 		// Non-fatal: pipe-based logging still works for Go-level stderr.
-		// Only runtime panic output will be missing from vorp-error.log.
+		// Only runtime panic output will be missing from vorpilot-error.log.
 		fmt.Fprintf(os.Stderr, "[logging] warning: fd2 redirect failed: %v\n", err)
 	}
 
@@ -377,7 +377,7 @@ cleanup:
 	}
 }
 
-// WriteFrontendLog writes a timestamped entry to vorp-frontend.log.
+// WriteFrontendLog writes a timestamped entry to vorpilot-frontend.log.
 // Safe to call when logging is not initialized (no-op).
 // Messages exceeding maxFrontendLogMessage are truncated.
 func WriteFrontendLog(level, message string) {

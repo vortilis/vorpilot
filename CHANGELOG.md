@@ -24,6 +24,26 @@ release it updates to.
 
 ## [Unreleased]
 
+## [0.14.2] - 2026-12-05
+
+### Desktop — added
+
+- A Kubeconfig page (Reports → Kubeconfig; Settings → Kubeconfig → View contexts): the users, contexts and clusters of the selected kubeconfig files in three linked columns, grouped by user, cluster or file, with what each file overrides and what is wrong — missing clusters or users, expired certificates, exec plugins not found, settings kubectl refuses. No credential is shown.
+- The Kubeconfig page now edits the files: rename a context, set its namespace (from the cluster's own list when it is connected), point it at another cluster or user of the same file, make it current, add a context to a cluster, and delete a selection (Cmd/Ctrl-click for several) with what depends on it, keeping what other contexts still use. Comments and formatting stay, each edit can be undone, and backups of the last 20 are kept (Settings → Kubeconfig). Clicking a file's badge shows only that file's entries.
+
+### Desktop — changed
+
+- The settings folder is now `VorPilot`, the same name as the log folder (macOS `~/Library/Application Support/VorPilot`, Windows `%APPDATA%\VorPilot`, Linux `~/.config/VorPilot`); the log files are `vorpilot.log`, `vorpilot-error.log` and `vorpilot-frontend.log`. The old `vorp` folder is not read: after the update the app starts once with default settings — select the kubeconfig files and add your chart sources again. The old folder can be deleted.
+
+### Desktop — fixed
+
+- A kubeconfig that does not load is reported by what is wrong with it (for example, a user defined twice) instead of client-go's message, which quoted the file's credentials.
+- Desktop opens when a selected kubeconfig file does not load: the home page says which file and what is wrong, and the clusters appear once the file is fixed, without a restart.
+
+### Desktop and Server CE — security
+
+- A kubeconfig that does not load, for example one with a user defined twice, no longer puts the file's credentials into logs or into a cluster's error message. A proxy-url that kubectl would refuse no longer shows its password there either.
+
 ## [0.14.1] - 2026-12-03
 
 ### Server CE — changed

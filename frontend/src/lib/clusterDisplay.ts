@@ -60,6 +60,20 @@ export function clusterDisplayName(context: string, catalog: readonly ClusterIde
   return cluster ? clusterLabel(cluster) : context
 }
 
+/** A cluster Scout last found healthy. */
+export function isHealthyStatus(status: string): boolean {
+  return status === 'CLUSTER_STATUS_HEALTHY'
+}
+
+/**
+ * Typed sign-in-expired (was live, now frozen). Strict equality on the typed
+ * reason, never a match on the error message. Shown like UNVERIFIED (gray,
+ * lock); only the words differ.
+ */
+export function isNeedsAuth(c: Pick<ClusterInfo, 'reason'>): boolean {
+  return c.reason === 'CLUSTER_STATUS_REASON_NEEDS_AUTH'
+}
+
 type RemoteStatusInput = Pick<ClusterInfo, 'provider' | 'phase' | 'status' | 'reason'>
 
 /**
@@ -93,7 +107,7 @@ export function isRemoteHealthProblem(c: RemoteStatusInput): boolean {
  * spinner in front of the same navigation.
  */
 export function switchesWithoutProbe(c: Pick<ClusterInfo, 'provider' | 'status'>): boolean {
-  return c.status === 'CLUSTER_STATUS_HEALTHY' || isRemoteCluster(c)
+  return isHealthyStatus(c.status) || isRemoteCluster(c)
 }
 
 /**

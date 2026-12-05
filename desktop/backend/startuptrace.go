@@ -13,7 +13,7 @@
 //
 // Deliberately NOT structured logging: this is read by eye and by
 // `grep '\[STARTUP\]'`, and it has to interleave with scout's slog output and
-// with the frontend's own probes in vorp-frontend.log.
+// with the frontend's own probes in vorpilot-frontend.log.
 //
 // BUFFERING IS LOAD-BEARING. Group A fires before InitFileLogging, and a
 // GUI-subsystem Windows binary owns no console — its std handles are NULL and

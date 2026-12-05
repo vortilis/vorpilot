@@ -412,7 +412,7 @@ func TestCreateIsolatedKubeconfigMissingContextFailsFast(t *testing.T) {
 	}
 
 	// The failed create must not leak a temp kubeconfig.
-	tempPath := filepath.Join(os.TempDir(), fmt.Sprintf("vorp-shell-%s.kubeconfig", sessionID))
+	tempPath := filepath.Join(os.TempDir(), fmt.Sprintf("vorpilot-shell-%s.kubeconfig", sessionID))
 	if _, statErr := os.Stat(tempPath); !os.IsNotExist(statErr) {
 		os.Remove(tempPath)
 		t.Errorf("temp kubeconfig leaked on the missing-context error path: %s", tempPath)
@@ -519,7 +519,7 @@ func TestCreateIsolatedKubeconfigUnreadableSourceFails(t *testing.T) {
 		t.Fatalf("expected error for unreadable source kubeconfig, got nil (out=%q)", out)
 	}
 
-	tempPath := filepath.Join(os.TempDir(), fmt.Sprintf("vorp-shell-%s.kubeconfig", sessionID))
+	tempPath := filepath.Join(os.TempDir(), fmt.Sprintf("vorpilot-shell-%s.kubeconfig", sessionID))
 	if _, statErr := os.Stat(tempPath); !os.IsNotExist(statErr) {
 		os.Remove(tempPath)
 		t.Errorf("temp kubeconfig leaked on the read-error path: %s", tempPath)
@@ -544,10 +544,35 @@ func TestCreateIsolatedKubeconfigMalformedYAMLFails(t *testing.T) {
 		t.Fatalf("expected parse error for malformed kubeconfig, got nil (out=%q)", out)
 	}
 
-	tempPath := filepath.Join(os.TempDir(), fmt.Sprintf("vorp-shell-%s.kubeconfig", sessionID))
+	tempPath := filepath.Join(os.TempDir(), fmt.Sprintf("vorpilot-shell-%s.kubeconfig", sessionID))
 	if _, statErr := os.Stat(tempPath); !os.IsNotExist(statErr) {
 		os.Remove(tempPath)
 		t.Errorf("temp kubeconfig leaked on the parse-error path: %s", tempPath)
+	}
+}
+
+// TestCreateIsolatedKubeconfigDuplicateNameKeepsSecrets: the load error reaches
+// the terminal tab, so a user listed twice is named without its token
+// (client-go's own error prints the whole list).
+func TestCreateIsolatedKubeconfigDuplicateNameKeepsSecrets(t *testing.T) {
+	const token = "shell-secret-token"
+	src := filepath.Join(t.TempDir(), "config")
+	if err := os.WriteFile(src, []byte("apiVersion: v1\nkind: Config\nusers:\n"+
+		"- name: dev\n  user: {token: "+token+"}\n- name: dev\n  user: {token: "+token+"}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("KUBECONFIG", src)
+
+	out, err := createIsolatedKubeconfig("test-duplicate-name", "ctx-a")
+	if err == nil {
+		os.Remove(out)
+		t.Fatal("expected a load error for a user defined twice")
+	}
+	if strings.Contains(err.Error(), token) {
+		t.Fatalf("error quotes the token: %v", err)
+	}
+	if !strings.Contains(err.Error(), `user "dev" is defined more than once`) {
+		t.Fatalf("error does not say what is wrong: %v", err)
 	}
 }
 
@@ -679,7 +704,7 @@ contexts:
 // The copy holds credentials: it is removed, and a copy already gone (removed
 // by someone else, such as a temp-dir cleaner) is not an error worth reporting.
 func TestRemoveTempKubeconfig(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "vorp-shell-x.kubeconfig")
+	path := filepath.Join(t.TempDir(), "vorpilot-shell-x.kubeconfig")
 	if err := os.WriteFile(path, []byte("apiVersion: v1\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}

@@ -3,8 +3,9 @@
  *
  * Port Forwards is offered everywhere except Server CE: Scout refuses
  * port-forward there, so the entry is hidden rather than left to fail. The
- * licence tiers that used to put lock badges here are gone. Also kept: the DOM
- * invariant — no <button> nested in a <button>.
+ * licence tiers that used to put lock badges here are gone. Kubeconfig is the
+ * Desktop's and listed without a cluster too. Also kept: the DOM invariant —
+ * no <button> nested in a <button>.
  */
 
 import { describe, test, expect, beforeEach, vi } from 'vitest'
@@ -43,13 +44,16 @@ vi.mock('@/stores/pinnedReportsStore', () => ({
   }),
 }))
 
-vi.mock('@/stores/contextStore', async () => {
-  const { ref } = await vi.importActual<typeof import('vue')>('vue')
-  return {
-    useContextStore: () => ({ cluster: ref('prod') }),
-    buildReportPath: () => '/reports/x',
-  }
-})
+const selectedCluster = ref<string | null>('prod')
+vi.mock('@/stores/contextStore', () => ({
+  useContextStore: () => ({ cluster: selectedCluster }),
+  buildReportPath: () => '/reports/x',
+}))
+
+let desktop = false
+vi.mock('@/composables/usePlatform', () => ({
+  isDesktopMode: () => desktop,
+}))
 
 // Sidebar utils — same pattern as NavCompact.test.ts (avoid context-injection error).
 vi.mock('@/components/ui/sidebar/utils', () => ({
@@ -101,6 +105,29 @@ describe('NavReports', () => {
     mockPush.mockClear()
     portForwardAvailable.value = true
     identity.facts.isAdmin = true
+    selectedCluster.value = 'prod'
+    desktop = false
+  })
+
+  test('lists Kubeconfig on Desktop only', () => {
+    expect(mount(NavReports, { global: { stubs: componentStubs } }).text()).not.toContain('Kubeconfig')
+    desktop = true
+    expect(mount(NavReports, { global: { stubs: componentStubs } }).text()).toContain('Kubeconfig')
+  })
+
+  test('on Desktop with no cluster reports to show lists Kubeconfig alone, which opens its page', async () => {
+    desktop = true
+    const wrapper = mount(NavReports, { props: { clusterReports: false }, global: { stubs: componentStubs } })
+    expect(wrapper.text()).toContain('Reports')
+    expect(wrapper.text()).not.toContain('Permissions')
+    expect(wrapper.text()).not.toContain('Helm Releases')
+    await wrapper.find('[data-testid="nav-kubeconfig"]').trigger('click')
+    expect(mockPush).toHaveBeenCalledWith('/kubeconfig')
+  })
+
+  test('with no cluster selected and outside Desktop renders nothing', () => {
+    selectedCluster.value = null
+    expect(mount(NavReports, { global: { stubs: componentStubs } }).text()).toBe('')
   })
 
   test('lists Permissions, Port Forwards and Cluster Health where port-forward is offered', () => {
