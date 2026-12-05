@@ -13,7 +13,7 @@ import (
 // Whole-second RFC3339 was the previous layout, and it made the desktop log
 // unusable for measurement: vorp builds the logger with Format:"colored", so a
 // five-second startup interval could not be measured better than ±1s, and
-// vorp.log could not be correlated with vorp-frontend.log, which does carry
+// vorpilot.log could not be correlated with vorpilot-frontend.log, which does carry
 // milliseconds.
 //
 // Deliberately NOT time.RFC3339Nano: that layout trims trailing zeros, so the

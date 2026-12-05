@@ -91,7 +91,8 @@ func startTestWatch(t *testing.T, cm *ClusterManager, path string) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		cm.watchKubeconfigEvents(ctx, watcher, []string{path})
+		debouncer := &kubeconfigDebouncer{manager: cm, watcher: watcher, paths: []string{path}, all: []string{path}}
+		cm.watchKubeconfigEvents(ctx, watcher, debouncer, false)
 	}()
 	t.Cleanup(func() {
 		cancel()

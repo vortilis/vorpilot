@@ -3,11 +3,17 @@
  * selected in the order picked (numbered), saved as that list on Apply; names
  * shared by the selected files named with the file that wins, Apply still
  * allowed; nothing selected falls back to the system default; a removed
- * custom file leaves the selection; a refused Apply shows Go's error.
+ * custom file leaves the selection; a refused Apply shows Go's error; View
+ * contexts opens the kubeconfig page; the edits' backups are deleted only
+ * after a confirmation, a refusal shown as its sentence.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ref } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import KubeconfigSection from '../KubeconfigSection.vue'
+
+vi.mock('@/composables/keyboard/useDialogKeyboard', () => ({ useDialogKeyboard: () => ({ dialogRef: ref(null) }) }))
 
 const GetKubeconfigSettings = vi.fn()
 const KubeconfigConflicts = vi.fn()
@@ -15,7 +21,11 @@ const SetKubeconfigPaths = vi.fn()
 const BrowseKubeconfigFile = vi.fn()
 const AddCustomKubeconfigPath = vi.fn()
 const RemoveCustomKubeconfigPath = vi.fn()
+const GetKubeconfigBackups = vi.fn()
+const DeleteKubeconfigBackups = vi.fn()
 vi.mock('../../../../wailsjs/go/backend/ScoutBackend', () => ({
+  GetKubeconfigBackups: () => GetKubeconfigBackups(),
+  DeleteKubeconfigBackups: () => DeleteKubeconfigBackups(),
   GetKubeconfigSettings: () => GetKubeconfigSettings(),
   KubeconfigConflicts: (paths: string[]) => KubeconfigConflicts(paths),
   SetKubeconfigPaths: (paths: string[]) => SetKubeconfigPaths(paths),
@@ -25,8 +35,14 @@ vi.mock('../../../../wailsjs/go/backend/ScoutBackend', () => ({
 }))
 
 const reloadApp = vi.fn()
-vi.mock('@/composables/usePlatform', () => ({
+vi.mock('@/composables/usePlatform', async importOriginal => ({
+  ...await importOriginal<typeof import('@/composables/usePlatform')>(),
   reloadApp: () => reloadApp(),
+}))
+
+const routerPush = vi.fn()
+vi.mock('vue-router', () => ({
+  useRouter: () => ({ push: routerPush }),
 }))
 
 const CONFIG = '/home/u/.kube/config'
@@ -59,8 +75,15 @@ function applyButton(): HTMLButtonElement {
   return el('kubeconfig-apply') as HTMLButtonElement
 }
 
+/** A button of the open confirmation, by its label (the key hint follows it). */
+function dialogButton(label: string): HTMLButtonElement {
+  const dialog = document.querySelector('[role="dialog"]')!
+  return Array.from(dialog.querySelectorAll('button')).find(b => b.textContent?.trim().startsWith(label))!
+}
+
 describe('KubeconfigSection', () => {
   beforeEach(() => {
+    setActivePinia(createPinia())
     document.body.innerHTML = ''
     GetKubeconfigSettings.mockReset().mockResolvedValue(settings([]))
     KubeconfigConflicts.mockReset().mockResolvedValue([])
@@ -68,6 +91,8 @@ describe('KubeconfigSection', () => {
     BrowseKubeconfigFile.mockReset().mockResolvedValue('')
     AddCustomKubeconfigPath.mockReset().mockResolvedValue(undefined)
     RemoveCustomKubeconfigPath.mockReset().mockResolvedValue(undefined)
+    GetKubeconfigBackups.mockReset().mockResolvedValue({ count: 0, dir: '/home/u/app/kubeconfig-backups' })
+    DeleteKubeconfigBackups.mockReset().mockResolvedValue(undefined)
     reloadApp.mockReset().mockResolvedValue(undefined)
   })
 
@@ -206,6 +231,45 @@ describe('KubeconfigSection', () => {
     await flushPromises()
     expect(el('kubeconfig-error')!.textContent).toContain('file not found')
     expect(reloadApp).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('shows the edits\' backups and deletes them once confirmed', async () => {
+    GetKubeconfigBackups.mockResolvedValueOnce({ count: 3, dir: '/home/u/app/kubeconfig-backups' })
+    const wrapper = mount(KubeconfigSection, { attachTo: document.body })
+    await flushPromises()
+    expect(el('kubeconfig-backups')!.textContent).toContain('3 backups of edited kubeconfig files')
+
+    el('kubeconfig-delete-backups')!.click()
+    await flushPromises()
+    expect(DeleteKubeconfigBackups).not.toHaveBeenCalled()
+    expect(dialogButton('Delete').closest('[role="dialog"]')!.textContent).toContain('can no longer be undone')
+    dialogButton('Delete').click()
+    await flushPromises()
+    expect(DeleteKubeconfigBackups).toHaveBeenCalled()
+    expect(el('kubeconfig-backups')).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('shows the sentence of a refused delete of the backups, not its code', async () => {
+    GetKubeconfigBackups.mockResolvedValue({ count: 1, dir: '/home/u/app/kubeconfig-backups' })
+    DeleteKubeconfigBackups.mockRejectedValueOnce('write-failed: some backups could not be deleted.')
+    const wrapper = mount(KubeconfigSection, { attachTo: document.body })
+    await flushPromises()
+    el('kubeconfig-delete-backups')!.click()
+    await flushPromises()
+    dialogButton('Delete').click()
+    await flushPromises()
+    expect(el('kubeconfig-error')!.textContent!.trim()).toBe('some backups could not be deleted.')
+    wrapper.unmount()
+  })
+
+  it('View contexts opens the kubeconfig page', async () => {
+    const wrapper = mount(KubeconfigSection, { attachTo: document.body })
+    await flushPromises()
+
+    el('kubeconfig-view-contexts')!.click()
+    expect(routerPush).toHaveBeenCalledWith('/kubeconfig')
     wrapper.unmount()
   })
 })

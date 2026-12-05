@@ -217,6 +217,12 @@ func desktopScoutConfig() *embedded.Config {
 	// and ListClusters reports ValidationInProgress. Exec clusters are still marked
 	// UNVERIFIED at startup, so the UI shows "needs sign-in" rather than nothing.
 	cfg.Lifecycle.ClusterManager.InitialValidationOnDemand = true
+	// A selected kubeconfig file that does not load (a name defined twice, a
+	// folder macOS has not let the app read) must not keep the app from
+	// opening: the files are chosen again in Settings, inside the app. Scout
+	// starts with no clusters, the home page says why (KubeconfigLoadProblem),
+	// and a fixed file is picked up by the watcher.
+	cfg.Lifecycle.ClusterManager.StartWithUnloadableKubeconfig = true
 
 	// === Licensing: none ===
 	// Desktop is free: the embedded Scout builds no licence manager (scout's
@@ -472,7 +478,7 @@ func (b *ScoutBackend) DetectShells() []ShellChoice {
 	return b.shellManager.DetectShells()
 }
 
-// WriteLog writes a frontend log entry to vorp-frontend.log.
+// WriteLog writes a frontend log entry to vorpilot-frontend.log.
 // Called by frontend JS console override. No-op when file logging is disabled.
 func (b *ScoutBackend) WriteLog(level, message string) {
 	WriteFrontendLog(level, message)

@@ -419,6 +419,17 @@ type ClusterManagerConfig struct {
 	// ENV (standalone only): SCOUT_CLUSTER_INITIAL_VALIDATION_ON_DEMAND
 	InitialValidationOnDemand bool `json:"initial_validation_on_demand"`
 
+	// StartWithUnloadableKubeconfig lets the manager start when the kubeconfig
+	// does not load — a file of the list with a name defined twice, or one the
+	// system will not let it read: with no clusters and the problem logged; the
+	// file watcher picks up the fixed file. Without it the start fails.
+	//
+	// ⚠️ Default false: a server fails at start, which its orchestrator shows.
+	// Only the Desktop app sets it: there a failed start is an app that does
+	// not open, and the files can be chosen again only from inside it.
+	// No ENV: the host sets it.
+	StartWithUnloadableKubeconfig bool `json:"start_with_unloadable_kubeconfig"`
+
 	// File Watcher
 	DebounceInterval time.Duration `json:"debounce_interval"` // Debounce interval for file events (default: 500ms)
 	RetryAttempts    int           `json:"retry_attempts"`    // Attempts on reload error (default: 3)

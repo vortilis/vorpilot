@@ -6,12 +6,14 @@
 // - ApplyKubeconfig: sets env (one file, a list in order), unsets env
 // - SetKubeconfigPaths: validation (not dir, not exist, list separator), save/load roundtrip in order,
 //   repeats dropped, reset to default
-// - validateKubeconfigFile: valid kubeconfig, invalid YAML, directory, missing file
+// - validateKubeconfigFile: valid kubeconfig, invalid YAML, directory, missing file,
+//   a name defined twice told without the file's credentials
 // - AddCustomKubeconfigPath: valid file, invalid file, duplicate
 // - RemoveCustomKubeconfigPath: remove existing, remove a selected one (the others stay selected)
 // - SetKubeconfigPaths preserves CustomPaths
 // - GetKubeconfigSettings: the selection, a selected file missing from the list stays listed
 // - KubeconfigConflicts: names shared by files, in precedence order, unreadable files skipped
+// - KubeconfigLoadProblem: the files in use told without secrets, "" when they load
 //
 // Strategy: Use LoadAppConfigFrom(tempPath) for testability (approved pattern).
 // The methods that write the app config (appConfigPath) run under
@@ -48,6 +50,18 @@ func isolateAppConfig(t *testing.T) string {
 		t.Fatalf("appConfigPath() = %q, want a file under the test's %s", path, dir)
 	}
 	return path
+}
+
+// TestAppConfigPath_FolderName pins the settings folder's name: the Homebrew
+// cask's zap list names this folder, so a rename must change both.
+func TestAppConfigPath_FolderName(t *testing.T) {
+	path := isolateAppConfig(t)
+	if got := filepath.Base(filepath.Dir(path)); got != "VorPilot" {
+		t.Errorf("settings folder = %q, want VorPilot", got)
+	}
+	if got := filepath.Base(path); got != "config.json" {
+		t.Errorf("settings file = %q, want config.json", got)
+	}
 }
 
 // === LoadAppConfigFrom tests ===
@@ -358,6 +372,26 @@ func TestValidateKubeconfigFile_InvalidYAML(t *testing.T) {
 	}
 }
 
+// TestValidateKubeconfigFile_DuplicateNameKeepsSecrets: a user listed twice
+// fails client-go's conversion with the whole list printed; the error shown
+// in Settings and logged names the user, never its token.
+func TestValidateKubeconfigFile_DuplicateNameKeepsSecrets(t *testing.T) {
+	const token = "validate-secret-token"
+	path := writeKubeconfig(t, t.TempDir(), "config", "apiVersion: v1\nkind: Config\nusers:\n"+
+		"- name: dev\n  user:\n    token: "+token+"\n- name: dev\n  user:\n    token: "+token+"\n")
+
+	err := validateKubeconfigFile(path)
+	if err == nil {
+		t.Fatal("expected an error for a user defined twice")
+	}
+	if strings.Contains(err.Error(), token) {
+		t.Fatalf("error quotes the token: %v", err)
+	}
+	if !strings.Contains(err.Error(), `user "dev" is defined more than once`) {
+		t.Fatalf("error does not say what is wrong: %v", err)
+	}
+}
+
 // TestValidateKubeconfigFile_Directory verifies rejection of directory path.
 func TestValidateKubeconfigFile_Directory(t *testing.T) {
 	err := validateKubeconfigFile(t.TempDir())
@@ -632,6 +666,31 @@ func TestKubeconfigConflicts_SharedNames(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("expected %+v, got %+v", want, got)
+	}
+}
+
+// TestKubeconfigLoadProblem: the files in use (KUBECONFIG) are told as the
+// page with no cluster shows them — the file and what is wrong, no secret —
+// and nothing when they load.
+func TestKubeconfigLoadProblem(t *testing.T) {
+	const token = "load-problem-secret-token"
+	b := makeTestBackend()
+	dir := t.TempDir()
+	good := writeKubeconfig(t, dir, "good.yaml", validKubeconfigYAML)
+	broken := writeKubeconfig(t, dir, "broken.yaml", "apiVersion: v1\nkind: Config\nusers:\n"+
+		"- name: dev\n  user:\n    token: "+token+"\n- name: dev\n  user:\n    token: "+token+"\n")
+
+	t.Setenv("KUBECONFIG", good)
+	if got := b.KubeconfigLoadProblem(); got != "" {
+		t.Errorf("a file that loads: %q", got)
+	}
+	t.Setenv("KUBECONFIG", good+string(os.PathListSeparator)+broken)
+	got := b.KubeconfigLoadProblem()
+	if got != broken+`: user "dev" is defined more than once in this file` {
+		t.Errorf("a file that does not load: %q", got)
+	}
+	if strings.Contains(got, token) {
+		t.Fatalf("the problem quotes the token: %s", got)
 	}
 }
 

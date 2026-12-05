@@ -174,7 +174,6 @@ const userData = computed(() => {
           :is-sub-group-open="isSubGroupOpen"
           :set-sub-group-open="setSubGroupOpen"
         />
-        <NavReports />
       </template>
 
       <!-- No cluster selected -->
@@ -187,9 +186,14 @@ const userData = computed(() => {
       </template>
 
       <!-- Error state: navigation hidden (ClusterSwitcher shows error) -->
+
+      <!-- Reports: the cluster reports with the navigation, the Desktop's
+           Kubeconfig always (NavReports hides what has no turn) -->
+      <NavReports :cluster-reports="isReady && hasCluster" />
     </SidebarContent>
-    <!-- Pinned report shortcuts, above footer, hidden when no cluster or no pins -->
-    <NavPinnedReports v-if="hasCluster" />
+    <!-- Pinned report shortcuts, above footer; NavPinnedReports hides the ones
+         that need a cluster when none is selected, itself when nothing is left -->
+    <NavPinnedReports />
     <!-- Application button — separated from navigation -->
     <div class="border-t border-border p-2 group-data-[collapsible=icon]:border-t-0">
       <NavUser v-if="showsUser" :user="userData" />

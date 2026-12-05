@@ -1,18 +1,21 @@
 // config.go - Application configuration management for VorP desktop
 //
-// Manages persistent app settings stored in os.UserConfigDir()/vorp/config.json.
+// Manages persistent app settings stored in os.UserConfigDir()/VorPilot/config.json.
 // Provides kubeconfig selection for desktop mode (Wails only, not web).
 //
-// Config path:
-//   macOS:   ~/Library/Application Support/vorp/config.json
-//   Linux:   ~/.config/vorp/config.json
-//   Windows: %APPDATA%\vorp\config.json
+// Config path (the same folder name as the log folder; versions before the
+// rename used "vorp", which is no longer read — an older install starts once
+// with default settings):
+//   macOS:   ~/Library/Application Support/VorPilot/config.json
+//   Linux:   ~/.config/VorPilot/config.json
+//   Windows: %APPDATA%\VorPilot\config.json
 //
 // Usage flow:
 //   1. main.go: LoadAppConfig() -> ApplyKubeconfig(paths) -> NewScoutBackend()
 //   2. SettingsPage: GetKubeconfigSettings() -> KubeconfigConflicts() -> SetKubeconfigPaths() -> reloadApp()
 //   3. Browse: BrowseKubeconfigFile() -> AddCustomKubeconfigPath() -> persist in CustomPaths
 //   4. Remove: RemoveCustomKubeconfigPath() -> remove from CustomPaths and from the selection
+//   5. No cluster: KubeconfigLoadProblem() -> why the files in use do not load
 //
 // Several files are selected as one KUBECONFIG list: client-go merges them the
 // way kubectl does, the first file to define a context, cluster or user name
@@ -32,6 +35,7 @@ import (
 
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 	"k8s.io/client-go/tools/clientcmd"
+	"vortilis.com/vorpilot/internal/kubernetes"
 )
 
 // === Config types ===
@@ -76,7 +80,7 @@ const (
 	// kubeconfigScanMax is the maximum number of files returned from ~/.kube/ scan.
 	kubeconfigScanMax = 50
 	// configDirName is the subdirectory under os.UserConfigDir().
-	configDirName = "vorp"
+	configDirName = "VorPilot"
 	// configFileName is the name of the config file.
 	configFileName = "config.json"
 )
@@ -84,7 +88,7 @@ const (
 // === Config path helpers ===
 
 // appConfigPath returns the path to config.json.
-// Falls back to ~/.vorp/config.json if os.UserConfigDir() fails.
+// Falls back to ~/.VorPilot/config.json if os.UserConfigDir() fails.
 func appConfigPath() string {
 	dir, err := os.UserConfigDir()
 	if err != nil {
@@ -210,19 +214,24 @@ func saveAppConfig(cfg AppConfig) error {
 // validateKubeconfigFile checks that path is a valid, readable kubeconfig file.
 // Uses client-go's clientcmd.LoadFromFile for full YAML + structure validation.
 // A path holding the list separator is refused: KUBECONFIG would split it in two.
+// The error reaches the Settings page and the log, so a load failure is told
+// by its class only: client-go's own text may quote the file's credentials.
 func validateKubeconfigFile(path string) error {
 	if strings.ContainsRune(path, filepath.ListSeparator) {
 		return fmt.Errorf("path contains %q, which separates the files of KUBECONFIG: %s", filepath.ListSeparator, path)
 	}
 	info, err := os.Stat(path)
 	if err != nil {
-		return fmt.Errorf("file not found: %s", path)
+		// Not always "not found": a folder the system keeps the app out of
+		// refuses even the stat.
+		return fmt.Errorf("%s: %s", path, kubernetes.DescribeKubeconfigLoadError(err))
 	}
 	if info.IsDir() {
 		return fmt.Errorf("path is a directory: %s", path)
 	}
 	if _, err := clientcmd.LoadFromFile(path); err != nil {
-		return fmt.Errorf("invalid kubeconfig: %v", err)
+		// Not "invalid": the class may be a permission the file lacks.
+		return fmt.Errorf("the kubeconfig does not load: %s", kubernetes.DescribeKubeconfigLoadError(err))
 	}
 	return nil
 }
@@ -444,6 +453,20 @@ func (b *ScoutBackend) KubeconfigConflicts(paths []string) []KubeconfigConflict 
 		}
 	}
 	return conflicts
+}
+
+// KubeconfigLoadProblem tells why the kubeconfig files in use do not load,
+// in DescribeKubeconfigLoadError's words ("" when they load): Scout then runs
+// with no clusters (StartWithUnloadableKubeconfig), or — files broken while
+// it runs — with the clusters of the last load; the page shown with no cluster
+// and the cluster switcher say why. The files are read as Scout reads
+// them — client-go's default loading rules over the KUBECONFIG ApplyKubeconfig
+// set. Read-only.
+func (b *ScoutBackend) KubeconfigLoadProblem() string {
+	if _, err := kubernetes.LoadKubeconfig(); err != nil {
+		return err.Error()
+	}
+	return ""
 }
 
 // AddCustomKubeconfigPath validates and persists a custom kubeconfig path in config.json.

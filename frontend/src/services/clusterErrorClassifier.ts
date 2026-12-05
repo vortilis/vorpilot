@@ -35,6 +35,19 @@ interface ErrorPattern {
  * Generic patterns should be at the end.
  */
 const ERROR_PATTERNS: ErrorPattern[] = [
+  // ==================== Kubeconfig that does not load ====================
+  // Scout reads the files anew for each client; files broken since fail in a
+  // frame of their own, "kubeconfig does not load for context …: <path>:
+  // <what is wrong>" (rawRestConfigForContext). Keyed on the frame, not on
+  // the description's words, which belong to Go. First: the path is free text
+  // and could hold any word the patterns below look for.
+  {
+    pattern: /kubeconfig does not load for context /i,
+    category: 'config',
+    shortMessage: 'Kubeconfig does not load',
+    solution: 'Fix the kubeconfig file named in the error',
+  },
+
   // ==================== GKE ====================
   {
     pattern: /gke-gcloud-auth-plugin.*not found|executable gke-gcloud-auth-plugin not found/i,

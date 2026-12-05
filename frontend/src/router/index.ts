@@ -3,6 +3,7 @@
  *
  * URL Structure:
  * - / → Home (no cluster context)
+ * - /kubeconfig → the kubeconfig files' contexts, clusters and users (Desktop)
  * - /c/:cluster/:resourceType → Resource list view (all namespaces)
  * - /c/:cluster/:resourceType?ns=X → Resource list view (specific namespace)
  * - /c/:cluster/:resourceType/:name?ns=X → Resource detail view (ns required for namespaced)
@@ -30,7 +31,7 @@ import { useFieldFilterStore } from '@/stores/fieldFilterStore'
 import { getViewConfig } from '@/config/resourceViewConfig'
 import { stripColumnTerms } from '@/lib/filterParser'
 import { buildEffectivePath } from '@/lib/parseViewFilters'
-import { consumeSavedRoute } from '@/composables/usePlatform'
+import { consumeSavedRoute, isDesktopMode } from '@/composables/usePlatform'
 import AppLayout from '@/layouts/AppLayout.vue'
 
 // Augment vue-router's RouteMeta interface to include all keys consumed by
@@ -54,8 +55,7 @@ declare module 'vue-router' {
      * which triggers router.back() when `route.meta.isDetail OR
      * route.meta.hasBackNav` is true. Detail views activate via the
      * isDetail branch and do NOT set hasBackNav. Currently set on:
-     * /settings and all four /reports/* routes (port-forwards, topology,
-     * permissions, cluster-health).
+     * /settings, /compare, /kubeconfig and the /reports/* routes.
      */
     hasBackNav?: boolean
     /**
@@ -111,6 +111,18 @@ const routes: RouteRecordRaw[] = [
         // Left with either cluster and re-read on a changed identity
         // (useCatalogMembership names both sides).
         meta: { hasBackNav: true, reopenOnIdentity: true },
+      },
+
+      // Kubeconfig page (Desktop): every context of the kubeconfig files, so not
+      // under /c/:cluster — it opens with no cluster selected (all contexts broken
+      // included) and stays when a context it shows goes away. A browser (the
+      // Server) has no kubeconfig of its own: there it goes home.
+      {
+        path: 'kubeconfig',
+        name: 'kubeconfig',
+        component: () => import('@/features/kubeconfig/KubeconfigView.vue'),
+        meta: { hasBackNav: true },
+        beforeEnter: () => (isDesktopMode() ? undefined : '/'),
       },
 
       // Cluster-scoped routes

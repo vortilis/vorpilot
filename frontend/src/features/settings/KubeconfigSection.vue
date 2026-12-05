@@ -6,17 +6,26 @@
   merges them as kubectl does, the first file to define a context, cluster or
   user name wins. Names more than one selected file defines are named before
   Apply, with the file that wins; Apply is not refused for them. Apply saves
-  the selection and restarts the app.
+  the selection and restarts the app. View contexts opens the kubeconfig page
+  (the active selection's contexts, clusters and users). The page's edits
+  keep backups of the files they change; they hold credentials, so the
+  section says how many there are and where, and can delete them after a
+  confirmation (Go drops the in-memory copy Undo would use with them).
 -->
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
-import { AlertTriangle, FolderOpen, RefreshCw, X } from 'lucide-vue-next'
+import { useRouter } from 'vue-router'
+import { AlertTriangle, FileCog, FolderOpen, RefreshCw, X } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { reloadApp } from '@/composables/usePlatform'
+import { parseEditError } from '@/features/kubeconfig/kubeconfigEdit'
 import {
   AddCustomKubeconfigPath,
   BrowseKubeconfigFile,
+  DeleteKubeconfigBackups,
+  GetKubeconfigBackups,
   GetKubeconfigSettings,
   KubeconfigConflicts,
   RemoveCustomKubeconfigPath,
@@ -24,6 +33,7 @@ import {
 } from '../../../wailsjs/go/backend/ScoutBackend'
 import type { backend } from '../../../wailsjs/go/models'
 
+const router = useRouter()
 const settings = shallowRef<backend.KubeconfigSettings | null>(null)
 /** The selection being edited, in precedence order. */
 const selected = ref<string[]>([])
@@ -42,7 +52,31 @@ async function load(): Promise<void> {
 onMounted(async () => {
   await load()
   selected.value = [...(settings.value?.currentPaths ?? [])]
+  await loadBackups()
 })
+
+/** Backups the kubeconfig page's edits keep. */
+const backups = shallowRef<backend.KubeconfigBackups | null>(null)
+
+async function loadBackups(): Promise<void> {
+  try {
+    backups.value = await GetKubeconfigBackups()
+  } catch (e) {
+    console.error('[KubeconfigSection] Failed to read the kubeconfig backups:', e)
+  }
+}
+
+const confirmingBackups = ref(false)
+
+async function deleteBackups(): Promise<void> {
+  error.value = ''
+  try {
+    await DeleteKubeconfigBackups()
+  } catch (e) {
+    error.value = parseEditError(e).message
+  }
+  await loadBackups()
+}
 
 const files = computed(() => settings.value?.files ?? [])
 
@@ -233,10 +267,42 @@ async function apply(): Promise<void> {
         <RefreshCw class="mr-2 size-4" :class="{ 'animate-spin': applying }" />
         Apply
       </Button>
+      <Button
+        variant="ghost"
+        class="ml-auto"
+        data-testid="kubeconfig-view-contexts"
+        @click="router.push('/kubeconfig')"
+      >
+        <FileCog class="mr-2 size-4" />
+        View contexts
+      </Button>
     </div>
 
     <p class="text-xs text-muted-foreground">
       Requires app restart to take effect. Current session will end.
     </p>
+
+    <div
+      v-if="backups && backups.count > 0"
+      class="flex items-center gap-2 border-t pt-3 text-xs text-muted-foreground"
+      data-testid="kubeconfig-backups"
+    >
+      <span class="min-w-0 flex-1">
+        {{ backups.count }} {{ backups.count === 1 ? 'backup' : 'backups' }} of edited kubeconfig files, with their credentials, in
+        <span class="font-mono" :title="backups.dir">{{ backups.dir }}</span>
+      </span>
+      <Button variant="outline" size="sm" data-testid="kubeconfig-delete-backups" @click="confirmingBackups = true">Delete backups</Button>
+    </div>
+    <ConfirmDialog
+      v-if="confirmingBackups && backups"
+      :open="confirmingBackups"
+      title="Delete the kubeconfig backups?"
+      message="The copies of the files from before each edit are deleted, and the last edit can no longer be undone."
+      :resource-names="[`${backups.count} ${backups.count === 1 ? 'backup' : 'backups'} in ${backups.dir}`]"
+      confirm-label="Delete"
+      danger
+      @update:open="confirmingBackups = $event"
+      @confirm="deleteBackups"
+    />
   </div>
 </template>

@@ -21,6 +21,7 @@ import (
 
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 	"k8s.io/client-go/tools/clientcmd"
+	"vortilis.com/vorpilot/internal/kubernetes"
 )
 
 // ptyConn abstracts a platform PTY handle so both creack (*os.File on Unix,
@@ -537,9 +538,10 @@ func detectLinuxShell() string {
 // a name wins, or ~/.kube/config without it. Relative paths come back resolved
 // against the file that holds them, so the copy works from any directory.
 // Structural (clientcmd): no kubectl-in-PATH dependency, robust to YAML
-// anchors/merges.
+// anchors/merges. A load failure reaches the terminal tab, so it is told by its
+// class only (LoadKubeconfig): client-go's own text may quote the file's credentials.
 func createIsolatedKubeconfig(sessionId, contextName string) (string, error) {
-	cfg, err := clientcmd.NewDefaultClientConfigLoadingRules().Load()
+	cfg, err := kubernetes.LoadKubeconfig()
 	if err != nil {
 		return "", fmt.Errorf("cannot load kubeconfig: %w", err)
 	}
@@ -553,7 +555,7 @@ func createIsolatedKubeconfig(sessionId, contextName string) (string, error) {
 	cfg.CurrentContext = contextName
 
 	// WriteToFile creates the file 0600: it holds the user's credentials.
-	tempPath := filepath.Join(os.TempDir(), fmt.Sprintf("vorp-shell-%s.kubeconfig", sessionId))
+	tempPath := filepath.Join(os.TempDir(), fmt.Sprintf("vorpilot-shell-%s.kubeconfig", sessionId))
 	if err := clientcmd.WriteToFile(*cfg, tempPath); err != nil {
 		removeTempKubeconfig(tempPath)
 		return "", fmt.Errorf("cannot write temp kubeconfig: %w", err)

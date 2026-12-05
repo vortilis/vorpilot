@@ -1,4 +1,5 @@
-// Package kubernetes - file watcher for hot-reload kubeconfig
+// Package kubernetes - file watcher for hot-reload kubeconfig, and the poll a
+// manager allowed to run with an unloadable kubeconfig keeps until it loads.
 package kubernetes
 
 import (
@@ -27,6 +28,11 @@ import (
 // - Retry with backoff - on file read errors
 // - Diff detection - finds ADDED/MODIFIED/REMOVED clusters
 // - Cache invalidation - for critical changes (endpoint, certs)
+// - Poll while unloadable (StartWithUnloadableKubeconfig) - a fix with no file event
+//
+// The poll lives in this goroutine: when no watcher can be made (the system's
+// limit of them reached) or the home directory is unknown, there is no poll
+// either, and a fixed file is taken at the next start.
 func (cm *ClusterManager) startFileWatcher(ctx context.Context) {
 	defer close(cm.fileWatcherDone)
 	watcher, err := fsnotify.NewWatcher()
@@ -64,7 +70,11 @@ func (cm *ClusterManager) startFileWatcher(ctx context.Context) {
 		}
 		watched = append(watched, path)
 	}
-	if len(watched) == 0 {
+	// A manager that may run with a kubeconfig that does not load polls for
+	// it (pollUnloadable), even with no file watched — the file it cannot
+	// read cannot be watched either.
+	poll := cm.managerConfig.StartWithUnloadableKubeconfig
+	if len(watched) == 0 && !poll {
 		cm.logger.TypedInfo(logpkg.LogTypeKubernetes, "No kubeconfig file to watch")
 		return
 	}
@@ -74,8 +84,17 @@ func (cm *ClusterManager) startFileWatcher(ctx context.Context) {
 		"debounce_interval": cm.managerConfig.DebounceInterval.String(),
 	}).Info("File watcher started")
 	cm.startKubeconfigChangeWorker(ctx)
-	cm.watchKubeconfigEvents(ctx, watcher, watched)
+	debouncer := &kubeconfigDebouncer{manager: cm, watcher: watcher, paths: watched, all: kubeconfigPaths}
+	cm.watchKubeconfigEvents(ctx, watcher, debouncer, poll)
 }
+
+// unloadableKubeconfigPoll is how often a manager allowed to run with a
+// kubeconfig that does not load (StartWithUnloadableKubeconfig) checks
+// whether it loads now. A fix need not be a write to a watched file: a
+// permission granted — chmod, or the folder allowed in macOS privacy
+// settings — sends no event, and a file unreadable at start was never
+// watched. Reading a few small files every few seconds, only while broken.
+const unloadableKubeconfigPoll = 3 * time.Second
 
 // defaultKubeconfigPaths are the files the kubeconfig is loaded from, as
 // client-go's default loading rules read them: KUBECONFIG as a list of paths
@@ -136,14 +155,27 @@ func (cm *ClusterManager) startKubeconfigChangeWorker(ctx context.Context) {
 func (cm *ClusterManager) watchKubeconfigEvents(
 	ctx context.Context,
 	watcher *fsnotify.Watcher,
-	kubeconfigPaths []string,
+	debouncer *kubeconfigDebouncer,
+	poll bool,
 ) {
-	debouncer := &kubeconfigDebouncer{manager: cm, watcher: watcher, paths: kubeconfigPaths}
+	var pollTick <-chan time.Time
+	if poll {
+		interval := cm.unloadablePoll
+		if interval <= 0 {
+			interval = unloadableKubeconfigPoll
+		}
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		pollTick = ticker.C
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			cm.logger.TypedInfo(logpkg.LogTypeKubernetes, "File watcher stopping")
 			return
+
+		case <-pollTick:
+			debouncer.pollUnloadable()
 
 		case event, ok := <-watcher.Events:
 			if !ok {
@@ -162,12 +194,36 @@ func (cm *ClusterManager) watchKubeconfigEvents(
 	}
 }
 
+// kubeconfigDebouncer turns file events into one queued reload. Its paths
+// (the watched files) are read and grown only on the event loop's goroutine.
 type kubeconfigDebouncer struct {
 	manager *ClusterManager
 	watcher *fsnotify.Watcher
-	paths   []string
+	paths   []string // the files watched
+	all     []string // every file of the list, watched or not
 	timer   *time.Timer
 	mu      sync.Mutex
+}
+
+// pollUnloadable, while the kubeconfig does not load, watches the files of
+// the list that could not be watched yet and queues a reload once the files
+// load. The check reads them without logging: a reload is queued only when
+// it will succeed, so a file that stays broken fills no log.
+func (d *kubeconfigDebouncer) pollUnloadable() {
+	if !d.manager.kubeconfigBroken.Load() {
+		return
+	}
+	for _, path := range d.all {
+		if _, watched := watchedPath(d.paths, path); watched {
+			continue
+		}
+		if err := d.watcher.Add(path); err == nil {
+			d.paths = append(d.paths, path)
+		}
+	}
+	if _, err := LoadKubeconfig(); err == nil {
+		d.queueChange()
+	}
 }
 
 func (d *kubeconfigDebouncer) handle(event fsnotify.Event) {
