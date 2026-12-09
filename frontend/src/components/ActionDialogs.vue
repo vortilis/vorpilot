@@ -26,6 +26,7 @@ import DrainProgressDialog from '@/components/DrainProgressDialog.vue'
 import BulkProgressDialog, { type ItemProgress } from '@/components/BulkProgressDialog.vue'
 import ScaleDialog from '@/components/ScaleDialog.vue'
 import ResumeWorkloadsDialog from '@/components/ResumeWorkloadsDialog.vue'
+import AffinityDialog from '@/features/resources/affinity/AffinityDialog.vue'
 import { RESUME_WORKLOADS_DIALOG } from '@/services/resourceActions-suspend'
 import SetImageDialog from '@/components/SetImageDialog.vue'
 import SetEnvDialog from '@/components/SetEnvDialog.vue'
@@ -639,6 +640,7 @@ router.afterEach(() => {
   store.closeCustomDialog(RESUME_WORKLOADS_DIALOG)
   store.closeCustomDialog('action.setImage')
   store.closeCustomDialog('action.setEnv')
+  store.closeCustomDialog('action.affinity')
   store.closeCustomDialog('action.label')
   store.closeCustomDialog('action.delete')
   store.closeCustomDialog('action.portForward')
@@ -697,6 +699,7 @@ router.afterEach(() => {
 
   <!-- Resume Workloads Dialog (reads and resolves its own store entry) -->
   <ResumeWorkloadsDialog />
+  <AffinityDialog />
 
   <!-- SetImage Dialog -->
   <SetImageDialog

@@ -5,7 +5,9 @@
 # KUBECONFIG of each case (its own cluster first, kept when values from an older
 # chart lack inCluster.enabled); the log settings (format, /ping, Envoy's
 # access log); pod placement and extraEnv of the placement
-# case; and each ci/<name>-values.yaml must render
+# case; Envoy Gateway's keepalive toward browsers and the proxy Service's
+# source ranges; header names with an underscore dropped; the minimum
+# Kubernetes; and each ci/<name>-values.yaml must render
 # exactly the resources listed in ci/<name>.names ("Kind name namespace" per
 # line). A resource added, removed or renamed shows up as a diff; update the
 # list with `deploy/chart/ci/check.sh --update`. Needs helm.
@@ -177,6 +179,82 @@ grep -q '^      kind: EnvoyProxy$' <<<"$(doc Gateway vpce <<<"$placement")" ||
   { echo "✗ placement: the Gateway does not point at the EnvoyProxy"; fail=1; }
 grep -q '^        name: envoy-vp-ce-vpce$' <<<"$(helm template vpce "$CHART" -n "$NAMESPACE" -f "$CI/full-values.yaml" | doc EnvoyProxy vpce)" ||
   { echo "✗ the VPA's proxy Deployment lost its fixed name"; fail=1; }
+
+# Envoy Gateway's HTTP/2 keepalive toward browsers sits in the UI listener's one
+# ClientTrafficPolicy next to the windows (a second policy on the section would
+# be Conflicted); either of them alone still renders it, neither renders none.
+policy_of() {
+  helm template vpce "$CHART" -n "$NAMESPACE" -f "$CI/minimal-values.yaml" "$@" | doc ClientTrafficPolicy vpce
+}
+policy="$(policy_of)"
+grep -q '^      interval: 30s$' <<<"$policy" && grep -q '^      timeout: 29s$' <<<"$policy" &&
+  grep -q 'initialStreamWindowSize' <<<"$policy" || { echo "✗ keepalive: the policy lacks the 30s/29s keepalive or the windows"; fail=1; }
+grep -q '^    withUnderscoresAction: DropHeader$' <<<"$policy" ||
+  { echo "✗ headers: the UI listener's policy does not drop header names with an underscore"; fail=1; }
+policy="$(policy_of --set gateway.envoyGateway.flowControl.enabled=false)"
+grep -q 'connectionKeepalive:' <<<"$policy" && ! grep -q 'initialStreamWindowSize\|bufferLimit\|idleTimeout\|withUnderscoresAction' <<<"$policy" ||
+  { echo "✗ keepalive: without the windows the policy is not the keepalive alone"; fail=1; }
+policy="$(policy_of --set gateway.envoyGateway.clientKeepalive.enabled=false)"
+grep -q 'initialStreamWindowSize' <<<"$policy" && ! grep -q 'connectionKeepalive' <<<"$policy" ||
+  { echo "✗ keepalive: turned off, it is still in the policy"; fail=1; }
+# Into a variable first: a failed render also prints nothing.
+if both_off="$(helm template vpce "$CHART" -n "$NAMESPACE" -f "$CI/minimal-values.yaml" \
+  --set gateway.envoyGateway.clientKeepalive.enabled=false --set gateway.envoyGateway.flowControl.enabled=false 2>&1)"; then
+  [ -z "$(doc ClientTrafficPolicy vpce <<<"$both_off")" ] ||
+    { echo "✗ keepalive: a policy renders with both the keepalive and the windows off"; fail=1; }
+else
+  echo "✗ keepalive: the chart does not render with both the keepalive and the windows off: $both_off"; fail=1
+fi
+# A leading zero is decimal, as in Gateway API (not octal: 030s is 30 s).
+grep -q '^      interval: 030s$' <<<"$(policy_of --set gateway.envoyGateway.clientKeepalive.interval=030s)" ||
+  { echo "✗ keepalive: an interval of 030s (above the 29s timeout) is refused"; fail=1; }
+grep -q '^      timeout: 29s$' <<<"$(policy_of --set gateway.envoyGateway.clientKeepalive=null)" ||
+  { echo "✗ keepalive: values without clientKeepalive (an older chart's) lose it"; fail=1; }
+grep -q '^      interval: 1m$' <<<"$(policy_of --set gateway.envoyGateway.clientKeepalive.interval=1m --set gateway.envoyGateway.clientKeepalive.timeout=59s500ms)" ||
+  { echo "✗ keepalive: a timeout of 59s500ms below an interval of 1m is refused"; fail=1; }
+for case_bad in "interval=30s,gateway.envoyGateway.clientKeepalive.timeout=30s|must be below its interval" \
+  "interval=1m,gateway.envoyGateway.clientKeepalive.timeout=90s|must be below its interval" \
+  "timeout=29|must be a duration"; do
+  if out="$(helm template vpce "$CHART" -n "$NAMESPACE" -f "$CI/minimal-values.yaml" --set "gateway.envoyGateway.clientKeepalive.${case_bad%%|*}" 2>&1)"; then
+    echo "✗ keepalive: the chart renders with ${case_bad%%|*}"; fail=1
+  elif ! grep -q "${case_bad#*|}" <<<"$out"; then
+    echo "✗ keepalive: ${case_bad%%|*} fails without saying why: $out"; fail=1
+  fi
+done
+! grep -q 'EnvoyPatchPolicy' <<<"$minimal" || { echo "✗ keepalive: an EnvoyPatchPolicy still renders"; fail=1; }
+
+# The internal Envoy drops header names with an underscore with any controller
+# (a caller's x_auth_request_groups would otherwise pass the sanitizing).
+for case_eg in "" "--set gateway.envoyGateway.enabled=false"; do
+  # shellcheck disable=SC2086 # the case's arguments split on purpose
+  envoy_config="$(helm template vpce "$CHART" -n "$NAMESPACE" -f "$CI/minimal-values.yaml" $case_eg | doc ConfigMap envoy-config)"
+  grep -q 'headers_with_underscores_action: DROP_HEADER' <<<"$envoy_config" ||
+    { echo "✗ headers: the internal Envoy keeps header names with an underscore ($case_eg)"; fail=1; }
+done
+
+# Kubernetes: the oldest a supported Envoy Gateway line runs on.
+if out="$(helm template vpce "$CHART" -n "$NAMESPACE" -f "$CI/minimal-values.yaml" --kube-version 1.32.9 2>&1)"; then
+  echo "✗ the chart renders for Kubernetes 1.32"; fail=1
+elif ! grep -q 'kubeVersion' <<<"$out"; then
+  echo "✗ Kubernetes 1.32 is refused without naming kubeVersion: $out"; fail=1
+fi
+helm template vpce "$CHART" -n "$NAMESPACE" -f "$CI/minimal-values.yaml" --kube-version 1.33.0 >/dev/null ||
+  { echo "✗ the chart refuses Kubernetes 1.33"; fail=1; }
+
+# The proxy Service's source ranges: what Envoy Gateway refuses in an EnvoyProxy
+# stops the render instead of the whole EnvoyProxy being rejected.
+too_many="$(printf '"10.0.%d.0/24",' $(seq 0 64))"
+for case_bad in "[\"10.0.0.0/8\",\"10.1.2.3\"]|is not a CIDR" "[\"2001:db8::/129\"]|is not a CIDR" \
+  "[\"1::2::3/64\"]|is not a CIDR" "[\"12345::/64\"]|is not a CIDR" "[${too_many%,}]|at most 64 entries"; do
+  if out="$(helm template vpce "$CHART" -n "$NAMESPACE" -f "$CI/placement-values.yaml" --set-json "gateway.envoyService.loadBalancerSourceRanges=${case_bad%%|*}" 2>&1)"; then
+    echo "✗ source ranges: the chart renders with ${case_bad%%|*}"; fail=1
+  elif ! grep -q "${case_bad#*|}" <<<"$out"; then
+    echo "✗ source ranges: ${case_bad%%|*} fails without saying why: $out"; fail=1
+  fi
+done
+grep -q -- '- 2001:db8::/32' <<<"$(helm template vpce "$CHART" -n "$NAMESPACE" -f "$CI/placement-values.yaml" \
+  --set-json 'gateway.envoyService.loadBalancerSourceRanges=["203.0.113.0/24","2001:db8::/32"]' | doc EnvoyProxy vpce)" ||
+  { echo "✗ source ranges: IPv4 and IPv6 CIDRs do not reach the proxy Service"; fail=1; }
 
 for values in "$CI"/*-values.yaml; do
   case_name="$(basename "$values" -values.yaml)"

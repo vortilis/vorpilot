@@ -4,6 +4,8 @@
  * URL Structure:
  * - / → Home (no cluster context)
  * - /kubeconfig → the kubeconfig files' contexts, clusters and users (Desktop)
+ * - /clusters → every cluster as a card (Desktop)
+ * - /clusters/:context → one cluster's page; does not select the cluster (Desktop)
  * - /c/:cluster/:resourceType → Resource list view (all namespaces)
  * - /c/:cluster/:resourceType?ns=X → Resource list view (specific namespace)
  * - /c/:cluster/:resourceType/:name?ns=X → Resource detail view (ns required for namespaced)
@@ -17,9 +19,9 @@
  * - Wails app restart loses URL, so route is saved/restored via localStorage
  * - See usePlatform.ts for save logic, router.isReady() for restore
  *
- * Legacy routes (backward compatibility):
+ * Legacy routes (backward compatibility, off Desktop):
  * - /clusters → redirects to /
- * - /clusters/:clusterId → redirects to /c/:cluster/pods
+ * - /clusters/:id → redirects to the cluster's default view
  */
 import { createRouter, createWebHashHistory, type RouteRecordRaw } from 'vue-router'
 import { useContextStore } from '@/stores/contextStore'
@@ -55,7 +57,8 @@ declare module 'vue-router' {
      * which triggers router.back() when `route.meta.isDetail OR
      * route.meta.hasBackNav` is true. Detail views activate via the
      * isDetail branch and do NOT set hasBackNav. Currently set on:
-     * /settings, /compare, /kubeconfig and the /reports/* routes.
+     * /settings, /compare, /kubeconfig, /clusters, /clusters/:context and the
+     * /reports/* routes.
      */
     hasBackNav?: boolean
     /**
@@ -66,6 +69,13 @@ declare module 'vue-router' {
      * those are keyed on their target instead (routeViewKey).
      */
     reopenOnIdentity?: boolean
+    /**
+     * A cluster report that shows the cluster page's body instead of itself
+     * while its cluster does not serve (Desktop; AppLayout). Never on views
+     * holding a session or edits (exec, logs, yaml, files, deploy, detail) nor
+     * on Port Forwards (its sessions live in Scout, not in the cluster).
+     */
+    unavailableBody?: boolean
   }
 }
 
@@ -80,6 +90,12 @@ const SettingsPage = () => import('@/features/settings/SettingsPage.vue')
  * (extensions/types.ts routes; main.ts adds them before the first navigation).
  */
 export const APP_LAYOUT_ROUTE = 'app'
+
+/** Where the legacy /clusters/:id led (kept off Desktop): the cluster's default view. */
+function legacyClusterRedirect(clusterId: string): string {
+  const cluster = encodeURIComponent(clusterId)
+  return isKnownNonAdmin() ? `/c/${cluster}/pods` : `/c/${cluster}/reports/cluster-health`
+}
 
 const routes: RouteRecordRaw[] = [
   {
@@ -223,7 +239,7 @@ const routes: RouteRecordRaw[] = [
             path: 'reports/topology',
             name: 'topology',
             component: () => import('@/features/reports/TopologyView.vue'),
-            meta: { isReport: true, hasBackNav: true, reopenOnIdentity: true },
+            meta: { isReport: true, hasBackNav: true, reopenOnIdentity: true, unavailableBody: true },
           },
 
           // Permissions report
@@ -231,7 +247,7 @@ const routes: RouteRecordRaw[] = [
             path: 'reports/permissions',
             name: 'permissions',
             component: () => import('@/features/reports/PermissionsView.vue'),
-            meta: { isReport: true, hasBackNav: true, reopenOnIdentity: true },
+            meta: { isReport: true, hasBackNav: true, reopenOnIdentity: true, unavailableBody: true },
           },
 
           // Port Forward Sessions report
@@ -252,7 +268,7 @@ const routes: RouteRecordRaw[] = [
             path: 'reports/helm-releases',
             name: 'helm-releases',
             component: () => import('@/features/reports/HelmReleasesView.vue'),
-            meta: { isReport: true, hasBackNav: true, reopenOnIdentity: true },
+            meta: { isReport: true, hasBackNav: true, reopenOnIdentity: true, unavailableBody: true },
           },
           {
             path: 'reports/helm-releases/:namespace/:release',
@@ -266,7 +282,7 @@ const routes: RouteRecordRaw[] = [
             path: 'reports/cluster-health',
             name: 'cluster-health',
             component: () => import('@/features/reports/ClusterHealthView.vue'),
-            meta: { isReport: true, hasBackNav: true, reopenOnIdentity: true },
+            meta: { isReport: true, hasBackNav: true, reopenOnIdentity: true, unavailableBody: true },
             beforeEnter: (to) => {
               if (isKnownNonAdmin()) {
                 return `/c/${encodeURIComponent(to.params.cluster as string)}/pods`
@@ -295,20 +311,24 @@ const routes: RouteRecordRaw[] = [
         ],
       },
 
-      // Legacy routes (backward compatibility)
+      // Clusters report and cluster page (Desktop): every context of the
+      // kubeconfig, so not under /c/:cluster — they open with no cluster
+      // selected. The page's parameter is `context`, not `cluster`: the page
+      // must not select the cluster (afterEach below would) nor subscribe.
+      // A browser (the Server) keeps the legacy redirects of these paths.
       {
         path: 'clusters',
-        redirect: '/',
+        name: 'clusters',
+        component: () => import('@/features/clusters/ClustersReportView.vue'),
+        meta: { hasBackNav: true },
+        beforeEnter: () => (isDesktopMode() ? undefined : '/'),
       },
       {
-        path: 'clusters/:clusterId',
-        redirect: (to) => {
-          const cluster = encodeURIComponent(to.params.clusterId as string)
-          if (isKnownNonAdmin()) {
-            return `/c/${cluster}/pods`
-          }
-          return `/c/${cluster}/reports/cluster-health`
-        },
+        path: 'clusters/:context',
+        name: 'cluster-page',
+        component: () => import('@/features/clusters/ClusterPageView.vue'),
+        meta: { hasBackNav: true },
+        beforeEnter: (to) => (isDesktopMode() ? undefined : legacyClusterRedirect(to.params.context as string)),
       },
 
       // Anything else goes home: a link to a page this build does not have

@@ -7,6 +7,7 @@
  * 3. Back button click calls router.back()
  * 4. Settings heading is rendered
  * 5. An extension's Settings sections render
+ * 6. ?section=whats-new opens About
  */
 
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
@@ -16,13 +17,10 @@ import { installExtension, resetExtension } from '@/extensions/registry'
 // Mock vue-router
 const mockBack = vi.fn()
 const mockPush = vi.fn()
+const mockRoute = vi.hoisted(() => ({ params: {}, query: {} as Record<string, string>, meta: { hasBackNav: true } }))
 vi.mock('vue-router', () => ({
   useRouter: () => ({ back: mockBack, push: mockPush }),
-  useRoute: () => ({
-    params: {},
-    query: {},
-    meta: { hasBackNav: true },
-  }),
+  useRoute: () => mockRoute,
 }))
 
 // Mock settings store
@@ -45,7 +43,7 @@ vi.mock('@/composables/usePlatform', async importOriginal => ({
 
 // Stubs for UI components (SettingsPage's own children) that require context.
 const componentStubs = {
-  Collapsible: { template: '<div class="collapsible"><slot /></div>' },
+  Collapsible: { props: ['open'], template: '<div class="collapsible" :data-open="open"><slot /></div>' },
   CollapsibleTrigger: { template: '<div class="collapsible-trigger"><slot /></div>' },
   CollapsibleContent: { template: '<div class="collapsible-content"><slot /></div>' },
   Input: { template: '<input />', props: ['modelValue'] },
@@ -62,6 +60,20 @@ describe('SettingsPage', () => {
   beforeEach(() => {
     mockBack.mockClear()
     mockPush.mockClear()
+    mockRoute.query = {}
+  })
+
+  test('?section=whats-new opens About; without it About stays closed', async () => {
+    const mod = await SettingsPage()
+    wrapper = mount(mod.default, { global: { stubs: componentStubs } })
+    expect(wrapper.find('.collapsible[data-open="true"]').exists()).toBe(false)
+    wrapper.unmount()
+
+    mockRoute.query = { section: 'whats-new' }
+    wrapper = mount(mod.default, { global: { stubs: componentStubs } })
+    const open = wrapper.findAll('.collapsible[data-open="true"]')
+    expect(open).toHaveLength(1)
+    expect(open[0].text()).toContain('About')
   })
 
   afterEach(() => {

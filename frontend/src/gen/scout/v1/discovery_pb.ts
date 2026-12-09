@@ -14,7 +14,89 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file scout/v1/discovery.proto.
  */
 export const file_scout_v1_discovery: GenFile = /*@__PURE__*/
-  fileDesc("ChhzY291dC92MS9kaXNjb3ZlcnkucHJvdG8SCHNjb3V0LnYxIi4KGFdhdGNoQXBpRGlzY292ZXJ5UmVxdWVzdBISCgpjbHVzdGVyX2lkGAEgASgJIrIBChRBcGlEaXNjb3ZlcnlTbmFwc2hvdBISCgpjbHVzdGVyX2lkGAEgASgJEigKCXJlc291cmNlcxgCIAMoCzIVLnNjb3V0LnYxLkFwaVJlc291cmNlEi4KCnVwZGF0ZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhYKDnJlc291cmNlX2NvdW50GAQgASgFEhQKDGlzX2hlYXJ0YmVhdBgFIAEoCCKVAQoLQXBpUmVzb3VyY2USDQoFZ3JvdXAYASABKAkSDwoHdmVyc2lvbhgCIAEoCRIMCgRraW5kGAMgASgJEgwKBG5hbWUYBCABKAkSEgoKbmFtZXNwYWNlZBgFIAEoCBINCgV2ZXJicxgGIAMoCRITCgtzaG9ydF9uYW1lcxgHIAMoCRISCgpjYXRlZ29yaWVzGAggAygJImgKGEdldFByaW50ZXJDb2x1bW5zUmVxdWVzdBISCgpjbHVzdGVyX2lkGAEgASgJEhEKCWFwaV9ncm91cBgCIAEoCRITCgthcGlfdmVyc2lvbhgDIAEoCRIQCghyZXNvdXJjZRgEIAEoCSJFChlHZXRQcmludGVyQ29sdW1uc1Jlc3BvbnNlEigKB2NvbHVtbnMYASADKAsyFy5zY291dC52MS5QcmludGVyQ29sdW1uImIKDVByaW50ZXJDb2x1bW4SDAoEbmFtZRgBIAEoCRIMCgR0eXBlGAIgASgJEg4KBmZvcm1hdBgDIAEoCRITCgtkZXNjcmlwdGlvbhgEIAEoCRIQCghwcmlvcml0eRgFIAEoBTKhAgoQRGlzY292ZXJ5U2VydmljZRJjChtXYXRjaEt1YmVybmV0ZXNBcGlEaXNjb3ZlcnkSIi5zY291dC52MS5XYXRjaEFwaURpc2NvdmVyeVJlcXVlc3QaHi5zY291dC52MS5BcGlEaXNjb3ZlcnlTbmFwc2hvdDABElwKEUdldFByaW50ZXJDb2x1bW5zEiIuc2NvdXQudjEuR2V0UHJpbnRlckNvbHVtbnNSZXF1ZXN0GiMuc2NvdXQudjEuR2V0UHJpbnRlckNvbHVtbnNSZXNwb25zZRJKCgtHZXRUb3BvbG9neRIcLnNjb3V0LnYxLkdldFRvcG9sb2d5UmVxdWVzdBodLnNjb3V0LnYxLkdldFRvcG9sb2d5UmVzcG9uc2VCL1otdm9ydGlsaXMuY29tL3ZvcnBpbG90L2dlbi9nby9zY291dC92MTtzY291dHYxYgZwcm90bzM", [file_google_protobuf_timestamp, file_scout_v1_topology]);
+  fileDesc("ChhzY291dC92MS9kaXNjb3ZlcnkucHJvdG8SCHNjb3V0LnYxIikKE0dldEFwaUdyb3Vwc1JlcXVlc3QSEgoKY2x1c3Rlcl9pZBgBIAEoCSJBCghBcGlHcm91cBIMCgRuYW1lGAEgASgJEg8KB3ZlcnNpb24YAiABKAkSFgoOcmVzb3VyY2VfY291bnQYAyABKAUiagoUR2V0QXBpR3JvdXBzUmVzcG9uc2USIgoGZ3JvdXBzGAEgAygLMhIuc2NvdXQudjEuQXBpR3JvdXASLgoKdXBkYXRlZF9hdBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiLgoYV2F0Y2hBcGlEaXNjb3ZlcnlSZXF1ZXN0EhIKCmNsdXN0ZXJfaWQYASABKAkisgEKFEFwaURpc2NvdmVyeVNuYXBzaG90EhIKCmNsdXN0ZXJfaWQYASABKAkSKAoJcmVzb3VyY2VzGAIgAygLMhUuc2NvdXQudjEuQXBpUmVzb3VyY2USLgoKdXBkYXRlZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFgoOcmVzb3VyY2VfY291bnQYBCABKAUSFAoMaXNfaGVhcnRiZWF0GAUgASgIIpUBCgtBcGlSZXNvdXJjZRINCgVncm91cBgBIAEoCRIPCgd2ZXJzaW9uGAIgASgJEgwKBGtpbmQYAyABKAkSDAoEbmFtZRgEIAEoCRISCgpuYW1lc3BhY2VkGAUgASgIEg0KBXZlcmJzGAYgAygJEhMKC3Nob3J0X25hbWVzGAcgAygJEhIKCmNhdGVnb3JpZXMYCCADKAkiaAoYR2V0UHJpbnRlckNvbHVtbnNSZXF1ZXN0EhIKCmNsdXN0ZXJfaWQYASABKAkSEQoJYXBpX2dyb3VwGAIgASgJEhMKC2FwaV92ZXJzaW9uGAMgASgJEhAKCHJlc291cmNlGAQgASgJIkUKGUdldFByaW50ZXJDb2x1bW5zUmVzcG9uc2USKAoHY29sdW1ucxgBIAMoCzIXLnNjb3V0LnYxLlByaW50ZXJDb2x1bW4iYgoNUHJpbnRlckNvbHVtbhIMCgRuYW1lGAEgASgJEgwKBHR5cGUYAiABKAkSDgoGZm9ybWF0GAMgASgJEhMKC2Rlc2NyaXB0aW9uGAQgASgJEhAKCHByaW9yaXR5GAUgASgFMvACChBEaXNjb3ZlcnlTZXJ2aWNlEmMKG1dhdGNoS3ViZXJuZXRlc0FwaURpc2NvdmVyeRIiLnNjb3V0LnYxLldhdGNoQXBpRGlzY292ZXJ5UmVxdWVzdBoeLnNjb3V0LnYxLkFwaURpc2NvdmVyeVNuYXBzaG90MAESXAoRR2V0UHJpbnRlckNvbHVtbnMSIi5zY291dC52MS5HZXRQcmludGVyQ29sdW1uc1JlcXVlc3QaIy5zY291dC52MS5HZXRQcmludGVyQ29sdW1uc1Jlc3BvbnNlEkoKC0dldFRvcG9sb2d5Ehwuc2NvdXQudjEuR2V0VG9wb2xvZ3lSZXF1ZXN0Gh0uc2NvdXQudjEuR2V0VG9wb2xvZ3lSZXNwb25zZRJNCgxHZXRBcGlHcm91cHMSHS5zY291dC52MS5HZXRBcGlHcm91cHNSZXF1ZXN0Gh4uc2NvdXQudjEuR2V0QXBpR3JvdXBzUmVzcG9uc2VCL1otdm9ydGlsaXMuY29tL3ZvcnBpbG90L2dlbi9nby9zY291dC92MTtzY291dHYxYgZwcm90bzM", [file_google_protobuf_timestamp, file_scout_v1_topology]);
+
+/**
+ * Request for a cluster's API groups
+ *
+ * @generated from message scout.v1.GetApiGroupsRequest
+ */
+export type GetApiGroupsRequest = Message<"scout.v1.GetApiGroupsRequest"> & {
+  /**
+   * Cluster ID (context name from the kubeconfig)
+   *
+   * @generated from field: string cluster_id = 1;
+   */
+  clusterId: string;
+};
+
+/**
+ * Describes the message scout.v1.GetApiGroupsRequest.
+ * Use `create(GetApiGroupsRequestSchema)` to create a new message.
+ */
+export const GetApiGroupsRequestSchema: GenMessage<GetApiGroupsRequest> = /*@__PURE__*/
+  messageDesc(file_scout_v1_discovery, 0);
+
+/**
+ * One API group the cluster serves
+ *
+ * @generated from message scout.v1.ApiGroup
+ */
+export type ApiGroup = Message<"scout.v1.ApiGroup"> & {
+  /**
+   * Group name; empty string for the core group
+   *
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * Preferred version of the group (e.g. "v1", "v1beta1")
+   *
+   * @generated from field: string version = 2;
+   */
+  version: string;
+
+  /**
+   * Number of resource types the group serves (subresources not counted)
+   *
+   * @generated from field: int32 resource_count = 3;
+   */
+  resourceCount: number;
+};
+
+/**
+ * Describes the message scout.v1.ApiGroup.
+ * Use `create(ApiGroupSchema)` to create a new message.
+ */
+export const ApiGroupSchema: GenMessage<ApiGroup> = /*@__PURE__*/
+  messageDesc(file_scout_v1_discovery, 1);
+
+/**
+ * A cluster's API groups, sorted by name (the core group first)
+ *
+ * @generated from message scout.v1.GetApiGroupsResponse
+ */
+export type GetApiGroupsResponse = Message<"scout.v1.GetApiGroupsResponse"> & {
+  /**
+   * @generated from field: repeated scout.v1.ApiGroup groups = 1;
+   */
+  groups: ApiGroup[];
+
+  /**
+   * When the discovery cache was last refreshed
+   *
+   * @generated from field: google.protobuf.Timestamp updated_at = 2;
+   */
+  updatedAt?: Timestamp;
+};
+
+/**
+ * Describes the message scout.v1.GetApiGroupsResponse.
+ * Use `create(GetApiGroupsResponseSchema)` to create a new message.
+ */
+export const GetApiGroupsResponseSchema: GenMessage<GetApiGroupsResponse> = /*@__PURE__*/
+  messageDesc(file_scout_v1_discovery, 2);
 
 /**
  * Request to subscribe to API discovery updates
@@ -35,7 +117,7 @@ export type WatchApiDiscoveryRequest = Message<"scout.v1.WatchApiDiscoveryReques
  * Use `create(WatchApiDiscoveryRequestSchema)` to create a new message.
  */
 export const WatchApiDiscoveryRequestSchema: GenMessage<WatchApiDiscoveryRequest> = /*@__PURE__*/
-  messageDesc(file_scout_v1_discovery, 0);
+  messageDesc(file_scout_v1_discovery, 3);
 
 /**
  * Full snapshot of the available API resources in the cluster
@@ -92,7 +174,7 @@ export type ApiDiscoverySnapshot = Message<"scout.v1.ApiDiscoverySnapshot"> & {
  * Use `create(ApiDiscoverySnapshotSchema)` to create a new message.
  */
 export const ApiDiscoverySnapshotSchema: GenMessage<ApiDiscoverySnapshot> = /*@__PURE__*/
-  messageDesc(file_scout_v1_discovery, 1);
+  messageDesc(file_scout_v1_discovery, 4);
 
 /**
  * Information about one API resource
@@ -170,7 +252,7 @@ export type ApiResource = Message<"scout.v1.ApiResource"> & {
  * Use `create(ApiResourceSchema)` to create a new message.
  */
 export const ApiResourceSchema: GenMessage<ApiResource> = /*@__PURE__*/
-  messageDesc(file_scout_v1_discovery, 2);
+  messageDesc(file_scout_v1_discovery, 5);
 
 /**
  * Request for the columns for server-side printing
@@ -213,7 +295,7 @@ export type GetPrinterColumnsRequest = Message<"scout.v1.GetPrinterColumnsReques
  * Use `create(GetPrinterColumnsRequestSchema)` to create a new message.
  */
 export const GetPrinterColumnsRequestSchema: GenMessage<GetPrinterColumnsRequest> = /*@__PURE__*/
-  messageDesc(file_scout_v1_discovery, 3);
+  messageDesc(file_scout_v1_discovery, 6);
 
 /**
  * Response with the columns for server-side printing
@@ -235,7 +317,7 @@ export type GetPrinterColumnsResponse = Message<"scout.v1.GetPrinterColumnsRespo
  * Use `create(GetPrinterColumnsResponseSchema)` to create a new message.
  */
 export const GetPrinterColumnsResponseSchema: GenMessage<GetPrinterColumnsResponse> = /*@__PURE__*/
-  messageDesc(file_scout_v1_discovery, 4);
+  messageDesc(file_scout_v1_discovery, 7);
 
 /**
  * Definition of one column for server-side printing
@@ -291,7 +373,7 @@ export type PrinterColumn = Message<"scout.v1.PrinterColumn"> & {
  * Use `create(PrinterColumnSchema)` to create a new message.
  */
 export const PrinterColumnSchema: GenMessage<PrinterColumn> = /*@__PURE__*/
-  messageDesc(file_scout_v1_discovery, 5);
+  messageDesc(file_scout_v1_discovery, 8);
 
 /**
  * ===================================================================
@@ -351,6 +433,22 @@ export const DiscoveryService: GenService<{
     methodKind: "unary";
     input: typeof GetTopologyRequestSchema;
     output: typeof GetTopologyResponseSchema;
+  },
+  /**
+   * Get the cluster's API groups in one answer, without a stream: the groups
+   * the discovery cache holds, each with its preferred version and how many
+   * resource types it serves. A cache that is empty or stale is filled first
+   * (one discovery request). Refused with FailedPrecondition for a cluster that
+   * is not ready, as resource reads are — no exec plugin is started for it.
+   * Only kubeconfig contexts: another key (an extension's remote cluster)
+   * answers NotFound.
+   *
+   * @generated from rpc scout.v1.DiscoveryService.GetApiGroups
+   */
+  getApiGroups: {
+    methodKind: "unary";
+    input: typeof GetApiGroupsRequestSchema;
+    output: typeof GetApiGroupsResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_scout_v1_discovery, 0);

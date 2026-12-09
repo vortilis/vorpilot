@@ -467,6 +467,19 @@ export interface ApiDiscoverySnapshot {
   isHeartbeat?: boolean  // true if heartbeat message (empty resources, don't process as data)
 }
 
+/** One API group a cluster serves (DiscoveryService.GetApiGroups) */
+export interface ApiGroup {
+  name: string           // "" for the core group
+  version: string        // preferred version
+  resourceCount: number  // resource types, subresources not counted
+}
+
+/** A cluster's API groups, sorted by name (core first) */
+export interface ApiGroupsResponse {
+  groups: ApiGroup[]
+  updatedAt?: string     // RFC3339; when the discovery cache was refreshed
+}
+
 // ============================================================
 // Callback Types
 // ============================================================

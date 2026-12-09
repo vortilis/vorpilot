@@ -2,7 +2,7 @@ module vortilis.com/vorpilot
 
 go 1.26.0
 
-toolchain go1.26.11
+toolchain go1.26.12
 
 require (
 	github.com/Masterminds/semver/v3 v3.5.0

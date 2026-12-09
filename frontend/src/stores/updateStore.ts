@@ -13,11 +13,9 @@
  *   tracked via `lastNotifiedVersion` in localStorage. A 24h re-check
  *   on the same version is silent.
  * - After a successful Install(), a persistent `ready` state flips on
- *   and the "restart to apply" notification is shown. The actual
- *   Install payload (release notes) is stashed in localStorage as
- *   `pendingReleaseNotes` so WhatsNewDialog can display it after
- *   restart — it won't fit into the normal lifecycle otherwise
- *   because the process replaces itself.
+ *   and the "restart to apply" notification is shown. What the new
+ *   version brings is told after the restart by What's new
+ *   (features/whatsnew), whatever way the update came.
  * - ErrReleasesUnavailable (release repo not publicly readable) and other backend errors
  *   surface as a dedicated error state + single warning notification
  *   (again, once-per-session).
@@ -42,38 +40,20 @@ export type UpdateStatus =
 const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000
 
 /**
- * localStorage keys — namespaced with `vorp-update-` to match project
- * convention. Only two persisted keys now:
- *  - LS_LAST_SEEN: last version WhatsNewDialog was shown for. Persisted
- *    so the dialog doesn't re-open on every app relaunch after install.
- *  - LS_PENDING_NOTES: the release notes stashed by install() right
- *    before the bundle swap, consumed by WhatsNewDialog post-restart.
- *
- * Toast dedup is intentionally NOT persisted — see notifiedSessionVersion
- * below. Persisting it meant that dismissing the toast without clicking
- * Install silently suppressed re-notification across subsequent restarts,
- * leaving the user no re-entry path (NotificationCenter history strips
- * action handlers). Session-scoped dedup lets the toast re-fire on the
- * next app launch while still deduping within a single session's 24h
- * interval.
+ * Nothing is persisted here. Toast dedup is intentionally session-scoped —
+ * see notifiedSessionVersion below. Persisting it meant that dismissing the
+ * toast without clicking Install silently suppressed re-notification across
+ * subsequent restarts, leaving the user no re-entry path (NotificationCenter
+ * history strips action handlers). Session-scoped dedup lets the toast
+ * re-fire on the next app launch while still deduping within a single
+ * session's 24h interval.
  */
-const LS_LAST_SEEN = 'vorp-update-last-seen-version'
-const LS_PENDING_NOTES = 'vorp-update-pending-notes'
-
-export interface PendingReleaseNotes {
-  version: string
-  notes: string
-  // Timestamp so we can ignore stale notes if something went sideways
-  // (e.g. user installed, then manually downgraded externally).
-  stashedAt: number
-}
 
 export const useUpdateStore = defineStore('update', () => {
   // --- State ---
   const status = ref<UpdateStatus>('idle')
   const release = ref<updater.ReleaseInfo | null>(null)
   const error = ref<string | null>(null)
-  const currentVersion = ref<string>('dev')
   const lastCheckAt = ref<number | null>(null)
 
   // Interval handle; null when stopped or when this build has no updater.
@@ -106,21 +86,6 @@ export const useUpdateStore = defineStore('update', () => {
   const isReadyToRestart = computed(() => status.value === 'ready')
 
   // --- Actions ---
-
-  /**
-   * Fetch current version from backend (ldflags-stamped main.version).
-   * Runs once at startPeriodicCheck() — version doesn't change during
-   * a single process lifetime. Stored on the store for UI display.
-   */
-  async function loadCurrentVersion(): Promise<void> {
-    try {
-      const b = await ensureBindings()
-      currentVersion.value = await b.CurrentVersion()
-    } catch (e) {
-      console.warn('[updateStore] CurrentVersion failed:', e)
-      // Non-fatal — falls back to 'dev'.
-    }
-  }
 
   /**
    * Check GitHub for a newer release. Safe to call multiple times —
@@ -158,30 +123,11 @@ export const useUpdateStore = defineStore('update', () => {
    * Download + apply the available update. Serialized by the backend
    * (atomic.Bool guard in Binding.Install), so concurrent calls from
    * different UI components return an error rather than racing.
-   *
-   * Stashes release notes to localStorage BEFORE calling Install —
-   * because a successful Install leaves the current process marked
-   * "ready to restart" and the new process needs to know what version
-   * it came from (for WhatsNewDialog).
    */
   async function install(): Promise<void> {
     if (status.value !== 'available' || !release.value) return
     status.value = 'downloading'
     error.value = null
-
-    // Stash BEFORE Install — the bundle swap in backend is atomic and
-    // we can't run frontend code after restart to write this.
-    const pending: PendingReleaseNotes = {
-      version: release.value.version,
-      notes: release.value.notes,
-      stashedAt: Date.now(),
-    }
-    try {
-      localStorage.setItem(LS_PENDING_NOTES, JSON.stringify(pending))
-    } catch {
-      // localStorage full / disabled — non-fatal, WhatsNewDialog just
-      // won't show after restart.
-    }
 
     try {
       const b = await ensureBindings()
@@ -191,12 +137,10 @@ export const useUpdateStore = defineStore('update', () => {
       } else {
         error.value = result.error || 'install failed'
         status.value = 'error'
-        localStorage.removeItem(LS_PENDING_NOTES)
       }
     } catch (e) {
       error.value = String(e)
       status.value = 'error'
-      localStorage.removeItem(LS_PENDING_NOTES)
     }
   }
 
@@ -220,40 +164,6 @@ export const useUpdateStore = defineStore('update', () => {
   }
 
   /**
-   * Pop the stashed release notes from a prior update — used by
-   * WhatsNewDialog.vue on mount. Returns null when there's nothing to
-   * show (first run, or already dismissed). `consume` removes the
-   * entry; pass false to peek.
-   */
-  function popPendingNotes(consume = true): PendingReleaseNotes | null {
-    try {
-      const raw = localStorage.getItem(LS_PENDING_NOTES)
-      if (!raw) return null
-      const parsed = JSON.parse(raw) as PendingReleaseNotes
-
-      // Sanity: only show if the stashed version matches what we're
-      // running. Otherwise the notes are from a different update path.
-      if (parsed.version !== currentVersion.value) {
-        if (consume) localStorage.removeItem(LS_PENDING_NOTES)
-        return null
-      }
-      if (consume) localStorage.removeItem(LS_PENDING_NOTES)
-      return parsed
-    } catch {
-      return null
-    }
-  }
-
-  /** Mark this version as seen so WhatsNewDialog won't re-show on next startup. */
-  function markSeen(): void {
-    try {
-      localStorage.setItem(LS_LAST_SEEN, currentVersion.value)
-    } catch {
-      // ignore
-    }
-  }
-
-  /**
    * Whether this build updates itself. A build of the open source stamps no
    * update repository and has none; only a distribution's release build does.
    * Asked once, before the first check.
@@ -272,8 +182,7 @@ export const useUpdateStore = defineStore('update', () => {
     if (running) return // already running
     running = true
     const mine = ++generation
-    void loadCurrentVersion()
-      .then(updatesEnabled)
+    void updatesEnabled()
       .then((enabled) => {
         // No updater in this build: no checks, so no toast and no indicator.
         // A later stop or start has superseded this chain: leave it to that one.
@@ -301,7 +210,6 @@ export const useUpdateStore = defineStore('update', () => {
     status,
     release,
     error,
-    currentVersion,
     lastCheckAt,
     // getters
     hasUpdate,
@@ -312,8 +220,6 @@ export const useUpdateStore = defineStore('update', () => {
     install,
     markNotified,
     shouldNotify,
-    popPendingNotes,
-    markSeen,
     startPeriodicCheck,
     stopPeriodicCheck,
   }

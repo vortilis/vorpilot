@@ -82,6 +82,7 @@ import {
   listPortForwardSessions as _listPortForwardSessions,
   listAllActiveSessionsWithHealth as _listAllActiveSessionsWithHealth,
   getTopology as _getTopology,
+  getApiGroups as _getApiGroups,
   getAllPermissions as _getAllPermissions,
   getPermissionsSummary as _getPermissionsSummary,
   checkCreateAccess as _checkCreateAccess,
@@ -125,6 +126,7 @@ import type {
   DownloadProgress,
   UploadProgress,
   DownloadResult,
+  ApiGroupsResponse,
 } from './types-core'
 import type {
   NodeActionRequest,
@@ -732,6 +734,10 @@ export class WailsAdapter implements ScoutClientAdapter {
 
   async getTopology(request: GetTopologyRequest): Promise<GetTopologyResponse> {
     return _getTopology(request)
+  }
+
+  async getApiGroups(clusterId: string): Promise<ApiGroupsResponse> {
+    return _getApiGroups(clusterId)
   }
 
   async getAllPermissions(clusterId: string): Promise<AllPermissionsResponse> {

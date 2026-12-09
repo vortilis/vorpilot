@@ -8,11 +8,12 @@
  * - Label Columns: configure visible label columns
  * - Apply Settings: SSA field manager override (desktop: editable, web: read-only server value)
  * - Downloads: BlobSink max file size (web mode only)
+ * - About: version, What's new (desktop mode only; ?section=whats-new opens it), licenses
  * - An installed extension's sections (extensions/types.ts settingsSections)
  */
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, computed, nextTick, onMounted, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { isDesktopMode } from '@/composables/usePlatform'
 import { Input } from '@/components/ui/input'
@@ -31,6 +32,17 @@ import { runtimeConfig } from '@/services/runtimeConfig'
 const router = useRouter()
 const settingsStore = useSettingsStore()
 const extraSections = extension().settingsSections ?? []
+
+// ?section=whats-new (What's new's "All releases", the sidebar version):
+// About opens and scrolls to its What's new.
+const route = useRoute()
+const aboutOpen = ref(false)
+watch(() => route.query.section, async (section) => {
+  if (section !== 'whats-new') return
+  aboutOpen.value = true
+  await nextTick()
+  document.getElementById('whats-new')?.scrollIntoView({ block: 'start' })
+}, { immediate: true })
 
 function goBack() {
   router.back()
@@ -372,13 +384,13 @@ const serverFieldManager = computed(() =>
           About — version and third-party notices. Never hidden behind a licensing
           guard: the notices discharge the open-source licence obligations.
         -->
-        <Collapsible class="group/collapsible overflow-hidden rounded-lg border bg-card">
+        <Collapsible v-model:open="aboutOpen" class="group/collapsible overflow-hidden rounded-lg border bg-card">
           <CollapsibleTrigger class="flex w-full items-center gap-2 px-4 py-3 text-left hover:bg-muted/50">
             <Info class="size-5 text-muted-foreground" />
             <div class="flex-1 min-w-0">
               <h2 class="font-medium">About</h2>
               <p class="text-sm text-muted-foreground">
-                Version and open-source licenses
+                {{ isWeb ? 'Version and open-source licenses' : 'Version, what\'s new and open-source licenses' }}
               </p>
             </div>
             <ChevronRight class="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />

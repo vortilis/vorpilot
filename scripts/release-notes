@@ -10,8 +10,7 @@
 A missing or empty ## [X.Y.Z] section (blank lines and headings only), or one
 with a ### subsection the header of CHANGELOG.md does not name, is an error
 (exit 1) in every mode: a release is never published without its notes, and
-no entry drops silently out of the Desktop app's (it shows the ### Desktop …
-subsections). Options: --changelog PATH.
+no entry drops silently out of them. Options: --changelog PATH.
 """
 from __future__ import annotations
 
@@ -25,7 +24,7 @@ SECTION_HEADING = re.compile(r"^## ")
 SUBSECTION_HEADING = re.compile(r"^### ")
 # The subsections the header of CHANGELOG.md names: a version's own section
 # may use these only, so an entry under another heading cannot drop silently
-# out of the Desktop app's notes.
+# out of the release's notes.
 KNOWN_SUBSECTION = re.compile(
     r"^### (Server CE|Desktop|Desktop and Server CE) — (added|changed|deprecated|fixed|removed|security)$")
 FENCE = re.compile(r"^\s*(```|~~~)")

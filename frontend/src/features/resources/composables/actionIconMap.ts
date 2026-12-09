@@ -25,6 +25,7 @@ import {
   Image,
   Code,
   Tag,
+  Magnet,
 } from 'lucide-vue-next'
 import type { Component } from 'vue'
 
@@ -49,6 +50,7 @@ const ICON_MAP: Record<string, Component> = {
   Image,
   Code,
   Tag,
+  Magnet,
 }
 
 /**

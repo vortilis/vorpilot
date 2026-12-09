@@ -7,6 +7,10 @@
  * - Data subscription (useResourceData)
  * - Error/loading boundaries
  * - Table state persistence on route transitions
+ * - On Desktop, a cluster that does not serve (UNVERIFIED / UNHEALTHY) and a
+ *   slot that never synced: the cluster page's body (what is wrong, how to fix
+ *   it) in place of the table and its action bar — lib/unavailableBody.ts. A
+ *   slot with data keeps it frozen under the layout's banner.
  *
  * All action handling, selection, keyboard shortcuts now handled by ResourceTable.
  */
@@ -31,6 +35,10 @@ import type { DeploymentLike } from '@/composables/useOwnedByDeployment'
 import type { ResourceRow } from '@/services/adapters/types'
 import { buildDetailUrl } from '@/utils/buildDetailUrl'
 import { degradedConnectionText } from '@/lib/remoteClusterStatus'
+import { isDesktopMode } from '@/composables/usePlatform'
+import { useClustersStore } from '@/stores/clustersStore'
+import { showsUnavailableBody } from '@/features/clusters/lib/unavailableBody'
+import ClusterUnavailableBody from '@/features/clusters/ClusterUnavailableBody.vue'
 
 const router = useRouter()
 const filterStore = useFilterStore()
@@ -198,11 +206,23 @@ const {
   active: isActive, // KeepAlive: pass reactive ref for guard logic
 })
 
+// The cluster page's body in place of the table (Desktop): the cluster does not
+// serve and this slot never synced, so there is no frozen data to show.
+const clustersStore = useClustersStore()
+const desktop = isDesktopMode()
+const showUnavailable = computed(() => showsUnavailableBody({
+  desktop,
+  catalogLive: clustersStore.isLive,
+  cluster: clusterId.value ? clustersStore.getCluster(clusterId.value) : undefined,
+  synced: lastUpdate.value !== null,
+}))
+
 // Publish stream-connection state to the global StatusBar. `needs-auth` is
-// intentionally excluded — ClusterAuthOverlay already owns that surface; `live` → no signal.
+// intentionally excluded — ClusterStateBanner already owns that surface; `live` → no signal.
+// "Data is frozen" only while there is data: the body says the rest.
 const connectionStatusMessage = computed<string | null>(() => {
   switch (connectionHealth.value) {
-    case 'unreachable': return 'Cluster unreachable — data is frozen'
+    case 'unreachable': return showUnavailable.value ? null : 'Cluster unreachable — data is frozen'
     case 'degraded': return degradedConnectionText(degradedSummary.value)
     case 'reconnecting': return 'Connection lost — reconnecting…'
     case 'stale': return 'No heartbeat — data may be stale'
@@ -423,8 +443,11 @@ const footerResource = computed(() => displayLabel.value ?? '')
       :deployment="drilldownDeployment"
     />
 
+    <!-- The cluster does not serve and nothing synced: what is wrong and how to fix it -->
+    <ClusterUnavailableBody v-if="showUnavailable && clusterId" :context="clusterId" />
+
     <!-- Error, or no namespace where this kind is readable -->
-    <div v-if="hasError || emptyScope" class="error-state">
+    <div v-else-if="hasError || emptyScope" class="error-state">
       <div class="error-icon" :class="isPermissionError || emptyScope ? 'text-status-error' : ''">
         <svg v-if="isPermissionError || emptyScope" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
           <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />

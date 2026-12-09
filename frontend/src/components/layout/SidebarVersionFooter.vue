@@ -9,6 +9,8 @@
  * otherwise). The edition source may replace that label and give it a tone
  * (useAppEdition().footerLabel) — e.g. a trial's days left with color
  * escalation.
+ * On Desktop the text is a button to Settings → About → What's new, the
+ * notes of every release.
  * Hidden in collapsed (icon) sidebar mode.
  */
 <script setup lang="ts">
@@ -17,8 +19,11 @@ import { useAppEdition } from '@/composables/useAppEdition'
 import { isDesktopMode } from '@/composables/usePlatform'
 import type { FooterTone } from '@/extensions/types'
 import UpdateIndicator from '@/components/updater/UpdateIndicator.vue'
+import { useRouter } from 'vue-router'
+import { WHATS_NEW_SETTINGS } from '@/features/whatsnew/routes'
 
 const { editionLabel: baseLabel, footerLabel } = useAppEdition()
+const router = useRouter()
 
 const version = import.meta.env.VITE_APP_VERSION ?? 'dev'
 const isDesktop = isDesktopMode()
@@ -46,7 +51,17 @@ const footerText = computed(() =>
 
 <template>
   <div class="h-9 shrink-0 border-t border-border bg-muted/30 px-3 flex items-center gap-1.5 group-data-[collapsible=icon]:hidden">
-    <span class="text-xs truncate" :class="labelColorClass">
+    <button
+      v-if="isDesktop" type="button"
+      class="text-xs truncate rounded-xs hover:text-foreground hover:underline underline-offset-4"
+      :class="labelColorClass"
+      title="What's new"
+      data-testid="sidebar-version-whats-new"
+      @click="router.push(WHATS_NEW_SETTINGS)"
+    >
+      {{ footerText }}
+    </button>
+    <span v-else class="text-xs truncate" :class="labelColorClass">
       {{ footerText }}
     </span>
     <!--

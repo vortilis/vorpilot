@@ -28,7 +28,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # --- Go (ARM64 tarball) ---
 # The exact patch the Mac and the Server images build with.
-ARG GO_VERSION=1.26.11
+ARG GO_VERSION=1.26.12
 RUN curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-arm64.tar.gz" | \
       tar -xz -C /usr/local
 ENV PATH="/usr/local/go/bin:${PATH}"

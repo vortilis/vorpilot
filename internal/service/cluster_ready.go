@@ -63,7 +63,13 @@ func requireClusterReady(ctx context.Context, cm *kubernetes.ClusterManager, clu
 	if !ok || !clusterAccessBlockedStatus(cl.Status) {
 		return nil
 	}
+	return clusterNotReadyError(clusterID, cl.Status)
+}
+
+// clusterNotReadyError is the FailedPrecondition answer for a cluster whose
+// status blocks resource access (clusterAccessBlockedStatus).
+func clusterNotReadyError(clusterID string, clusterStatus pbv1.ClusterStatus) error {
 	return status.Errorf(codes.FailedPrecondition,
 		"cluster %q is not ready for resource access (status: %s); sign in / wait for HEALTHY, then retry",
-		clusterID, cl.Status.String())
+		clusterID, clusterStatus.String())
 }

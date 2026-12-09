@@ -21,6 +21,7 @@ import type { HotkeyDefinition } from './types'
 // - id: 'action.<name>' format
 // - showInToolbar: true = visible in toolbar (development phase - show all)
 // - supportsBulk: true = action accepts multiple targets
+// - group: actions sharing it are one split button on the toolbar
 // - resourceTypes: array of resource types (undefined = all types)
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -31,6 +32,7 @@ export const resourceActionHotkeys: readonly HotkeyDefinition[] = [
     modifiers: { shift: true },
     label: 'Logs',
     description: 'View logs in full screen',
+    group: 'logs',
     context: 'resource-action',
     category: 'Actions',
     icon: 'Terminal',
@@ -44,6 +46,7 @@ export const resourceActionHotkeys: readonly HotkeyDefinition[] = [
     modifiers: { shift: true, alt: true },
     label: 'Logs (Panel)',
     description: 'View logs in bottom panel',
+    group: 'logs',
     context: 'resource-action',
     category: 'Actions',
     resourceTypes: ['pods', 'deployments', 'daemonsets', 'statefulsets', 'jobs', 'replicasets'],
@@ -56,6 +59,7 @@ export const resourceActionHotkeys: readonly HotkeyDefinition[] = [
     modifiers: { shift: true },
     label: 'Exec',
     description: 'Open exec in container (full screen)',
+    group: 'exec',
     context: 'resource-action',
     category: 'Actions',
     icon: 'SquareTerminal',
@@ -69,6 +73,7 @@ export const resourceActionHotkeys: readonly HotkeyDefinition[] = [
     modifiers: { shift: true, alt: true },
     label: 'Exec (Panel)',
     description: 'Open exec in bottom panel',
+    group: 'exec',
     context: 'resource-action',
     category: 'Actions',
     resourceTypes: ['pods'],
@@ -106,6 +111,7 @@ export const resourceActionHotkeys: readonly HotkeyDefinition[] = [
     modifiers: { shift: true },
     label: 'Edit',
     description: 'Edit resource YAML',
+    group: 'edit',
     context: 'resource-action',
     category: 'Actions',
     icon: 'Pencil',
@@ -118,6 +124,7 @@ export const resourceActionHotkeys: readonly HotkeyDefinition[] = [
     modifiers: { shift: true },
     label: 'YAML',
     description: 'View resource YAML (read-only)',
+    group: 'yaml',
     context: 'resource-action',
     category: 'Actions',
     icon: 'FileCode',
@@ -130,6 +137,7 @@ export const resourceActionHotkeys: readonly HotkeyDefinition[] = [
     modifiers: { shift: true, alt: true },
     label: 'YAML (Panel)',
     description: 'View YAML in bottom panel',
+    group: 'yaml',
     context: 'resource-action',
     category: 'Actions',
     supportsBulk: false,
@@ -141,6 +149,7 @@ export const resourceActionHotkeys: readonly HotkeyDefinition[] = [
     modifiers: { shift: true, alt: true },
     label: 'Edit (Panel)',
     description: 'Edit YAML in bottom panel',
+    group: 'edit',
     context: 'resource-action',
     category: 'Actions',
     supportsBulk: false,
@@ -349,6 +358,19 @@ export const resourceActionHotkeys: readonly HotkeyDefinition[] = [
     category: 'Actions',
     icon: 'Code',
     resourceTypes: ['deployments', 'daemonsets', 'statefulsets', 'replicasets'],
+    supportsBulk: false, // Dialog works with single resource only
+    showInToolbar: true,
+  },
+  {
+    id: 'action.affinity',
+    keys: ['KeyA'],
+    modifiers: { shift: true, alt: true },
+    label: 'Affinity',
+    description: 'Choose the nodes the pods run on',
+    context: 'resource-action',
+    category: 'Actions',
+    icon: 'Magnet',
+    resourceTypes: ['deployments', 'statefulsets', 'daemonsets', 'cronjobs'],
     supportsBulk: false, // Dialog works with single resource only
     showInToolbar: true,
   },

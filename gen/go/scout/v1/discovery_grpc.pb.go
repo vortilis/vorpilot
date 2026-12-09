@@ -22,6 +22,7 @@ const (
 	DiscoveryService_WatchKubernetesApiDiscovery_FullMethodName = "/scout.v1.DiscoveryService/WatchKubernetesApiDiscovery"
 	DiscoveryService_GetPrinterColumns_FullMethodName           = "/scout.v1.DiscoveryService/GetPrinterColumns"
 	DiscoveryService_GetTopology_FullMethodName                 = "/scout.v1.DiscoveryService/GetTopology"
+	DiscoveryService_GetApiGroups_FullMethodName                = "/scout.v1.DiscoveryService/GetApiGroups"
 )
 
 // DiscoveryServiceClient is the client API for DiscoveryService service.
@@ -43,6 +44,14 @@ type DiscoveryServiceClient interface {
 	// Returns the graph of all related resources: config, storage, network, RBAC, scaling.
 	// Used to visualize the "blast radius" during an incident.
 	GetTopology(ctx context.Context, in *GetTopologyRequest, opts ...grpc.CallOption) (*GetTopologyResponse, error)
+	// Get the cluster's API groups in one answer, without a stream: the groups
+	// the discovery cache holds, each with its preferred version and how many
+	// resource types it serves. A cache that is empty or stale is filled first
+	// (one discovery request). Refused with FailedPrecondition for a cluster that
+	// is not ready, as resource reads are — no exec plugin is started for it.
+	// Only kubeconfig contexts: another key (an extension's remote cluster)
+	// answers NotFound.
+	GetApiGroups(ctx context.Context, in *GetApiGroupsRequest, opts ...grpc.CallOption) (*GetApiGroupsResponse, error)
 }
 
 type discoveryServiceClient struct {
@@ -103,6 +112,15 @@ func (c *discoveryServiceClient) GetTopology(ctx context.Context, in *GetTopolog
 	return out, nil
 }
 
+func (c *discoveryServiceClient) GetApiGroups(ctx context.Context, in *GetApiGroupsRequest, opts ...grpc.CallOption) (*GetApiGroupsResponse, error) {
+	out := new(GetApiGroupsResponse)
+	err := c.cc.Invoke(ctx, DiscoveryService_GetApiGroups_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // DiscoveryServiceServer is the server API for DiscoveryService service.
 // All implementations must embed UnimplementedDiscoveryServiceServer
 // for forward compatibility
@@ -122,6 +140,14 @@ type DiscoveryServiceServer interface {
 	// Returns the graph of all related resources: config, storage, network, RBAC, scaling.
 	// Used to visualize the "blast radius" during an incident.
 	GetTopology(context.Context, *GetTopologyRequest) (*GetTopologyResponse, error)
+	// Get the cluster's API groups in one answer, without a stream: the groups
+	// the discovery cache holds, each with its preferred version and how many
+	// resource types it serves. A cache that is empty or stale is filled first
+	// (one discovery request). Refused with FailedPrecondition for a cluster that
+	// is not ready, as resource reads are — no exec plugin is started for it.
+	// Only kubeconfig contexts: another key (an extension's remote cluster)
+	// answers NotFound.
+	GetApiGroups(context.Context, *GetApiGroupsRequest) (*GetApiGroupsResponse, error)
 	mustEmbedUnimplementedDiscoveryServiceServer()
 }
 
@@ -137,6 +163,9 @@ func (UnimplementedDiscoveryServiceServer) GetPrinterColumns(context.Context, *G
 }
 func (UnimplementedDiscoveryServiceServer) GetTopology(context.Context, *GetTopologyRequest) (*GetTopologyResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetTopology not implemented")
+}
+func (UnimplementedDiscoveryServiceServer) GetApiGroups(context.Context, *GetApiGroupsRequest) (*GetApiGroupsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetApiGroups not implemented")
 }
 func (UnimplementedDiscoveryServiceServer) mustEmbedUnimplementedDiscoveryServiceServer() {}
 
@@ -208,6 +237,24 @@ func _DiscoveryService_GetTopology_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _DiscoveryService_GetApiGroups_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetApiGroupsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DiscoveryServiceServer).GetApiGroups(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: DiscoveryService_GetApiGroups_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DiscoveryServiceServer).GetApiGroups(ctx, req.(*GetApiGroupsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // DiscoveryService_ServiceDesc is the grpc.ServiceDesc for DiscoveryService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -222,6 +269,10 @@ var DiscoveryService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetTopology",
 			Handler:    _DiscoveryService_GetTopology_Handler,
+		},
+		{
+			MethodName: "GetApiGroups",
+			Handler:    _DiscoveryService_GetApiGroups_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

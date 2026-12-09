@@ -109,6 +109,15 @@ static_resources:
                 stat_prefix: ingress_http
                 # Scout's watch streams stay open as long as the UI shows them.
                 stream_idle_timeout: 0s
+                # Header names with an underscore are dropped before any filter:
+                # the sanitizing below removes x-auth-request-* by its hyphenated
+                # name, and a server that reads _ and - alike would take a
+                # caller's x_auth_request_groups for oauth2-proxy's answer.
+                # Dropped rather than refused, so a client behind a proxy that
+                # adds such headers of its own still works. With Envoy Gateway
+                # the UI listener drops them first; this covers any controller.
+                common_http_protocol_options:
+                  headers_with_underscores_action: DROP_HEADER
                 # Windows for the requests from the Gateway, instead of Envoy's
                 # 256Mi defaults: Scout reads its requests continuously, so no
                 # stream holds its share of the connection for long.

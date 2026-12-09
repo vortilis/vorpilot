@@ -64,6 +64,7 @@ import {
   watchExecOutput as _watchExecOutput,
   closeExecSession as _closeExecSession,
   getTopology as _getTopology,
+  getApiGroups as _getApiGroups,
   getAllPermissions as _getAllPermissions,
   getPermissionsSummary as _getPermissionsSummary,
   checkCreateAccess as _checkCreateAccess,
@@ -117,6 +118,7 @@ import type {
   ResolvedServiceEndpoints,
   PortForwardSessionInfo,
   CloseSessionResult,
+  ApiGroupsResponse,
 } from './types-core'
 // Action types
 import type {
@@ -621,6 +623,10 @@ export class GrpcWebAdapter implements ScoutClientAdapter {
 
   async getTopology(request: GetTopologyRequest): Promise<GetTopologyResponse> {
     return _getTopology(this.getDiscoveryClient(), request)
+  }
+
+  async getApiGroups(clusterId: string): Promise<ApiGroupsResponse> {
+    return _getApiGroups(this.getDiscoveryClient(), clusterId)
   }
 
   async getAllPermissions(clusterId: string): Promise<AllPermissionsResponse> {

@@ -173,8 +173,12 @@ func ClassifyExecPlugin(exec *clientcmdapi.ExecConfig) PluginClass {
 	// so a full-path Silent plugin (aws/gke) would be wrongly gated. Basename keeps
 	// known plugins classified correctly regardless of how they are spelled.
 	base := execCmdBase(exec)
+	args := exec.Args
+	if base == "kubelogin" {
+		args = normalizeKubeloginArgs(args)
+	}
 	for _, p := range execPatternTable {
-		if base == p.cmd && argsContainSequence(exec.Args, p.argsSeq) {
+		if base == p.cmd && argsContainSequence(args, p.argsSeq) {
 			return p.class
 		}
 	}
@@ -201,6 +205,32 @@ func execCmdBase(exec *clientcmdapi.ExecConfig) string {
 	}
 	base := strings.ToLower(filepath.Base(exec.Command))
 	return strings.TrimSuffix(base, ".exe")
+}
+
+// normalizeKubeloginArgs rewrites every spelling kubelogin's flag parser
+// (pflag) accepts for the login mode — `--login X`, `-l X`, `-l=X`, `-lX` — into
+// the one form the table rows use, `--login=X`. Without it the space and short
+// forms miss rows 4/10/11: a silent `--login azurecli` cluster falls to Unknown
+// and waits for a click, an interactive `-l devicecode` loses its class. Only the
+// login flag is touched; a trailing `--login`/`-l` with no value is left as is.
+// Returns a new slice; args is not modified.
+func normalizeKubeloginArgs(args []string) []string {
+	out := make([]string, 0, len(args))
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case (a == "--login" || a == "-l") && i+1 < len(args):
+			out = append(out, "--login="+args[i+1])
+			i++
+		case strings.HasPrefix(a, "-l=") && len(a) > len("-l="):
+			out = append(out, "--login="+a[len("-l="):])
+		case strings.HasPrefix(a, "-l") && !strings.HasPrefix(a, "--") && len(a) > len("-l"):
+			out = append(out, "--login="+a[len("-l"):])
+		default:
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 // argsContainSequence reports whether seq appears as a contiguous subsequence

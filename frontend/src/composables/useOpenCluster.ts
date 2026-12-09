@@ -6,9 +6,15 @@
  * check, not a sign-in), opens at once. Any other is probed first through
  * clustersStore.probeAndSwitch — the click-to-connect contract of exec
  * sign-in: an interactive plugin starts only on the user's click — and opens
- * only when the probe succeeds, the click is still the latest intent, the
+ * when the probe call did not fail, the click is still the latest intent, the
  * route has not moved to another cluster meanwhile and the cluster is still
  * in the catalog.
+ *
+ * "Did not fail" differs by transport. On gRPC-Web the probe answers with its
+ * verdict, so a failed probe does not open. On Wails (Desktop) the probe
+ * answers at once and the verdict follows on the cluster stream: the cluster
+ * opens right away and its view shows "Connecting…", then what is wrong and
+ * how to fix it, in place of the table (features/clusters/ClusterUnavailableBody).
  */
 import { useRoute } from 'vue-router'
 import { useClustersStore } from '@/stores/clustersStore'

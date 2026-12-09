@@ -17,7 +17,6 @@ Deployment oauth2-proxy vp-ce
 Deployment scout vp-ce
 BackendTrafficPolicy vpce vp-ce
 ClientTrafficPolicy vpce vp-ce
-EnvoyPatchPolicy vpce-keepalive vp-ce
 EnvoyProxy vpce vp-ce
 Gateway vpce vp-ce
 HTTPRoute vpce vp-ce

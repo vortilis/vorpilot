@@ -108,13 +108,27 @@ describe('Cluster-health admin gate and redirects', () => {
     return (route.beforeEnter as (to: RouteLocationNormalized) => string | undefined)(to)
   }
 
-  test.each(['/c/:cluster', '/c/:cluster/overview', '/clusters/:clusterId'])('%s sends a known non-admin to pods', (path) => {
+  test.each(['/c/:cluster', '/c/:cluster/overview'])('%s sends a known non-admin to pods', (path) => {
     identity.facts.isAdmin = false
     expect(redirectOf(path)).toBe('/c/prod/pods')
     identity.facts.isAdmin = null // not known yet: no redirect away from the admin page
     expect(redirectOf(path)).toBe('/c/prod/reports/cluster-health')
     identity.facts.isAdmin = true
     expect(redirectOf(path)).toBe('/c/prod/reports/cluster-health')
+  })
+
+  // Off Desktop the cluster page's path keeps the legacy redirect, from its guard.
+  test('/clusters/:context outside Desktop sends a known non-admin to pods', () => {
+    const page = router.getRoutes().find((r) => r.name === 'cluster-page')!
+    const legacy = () => (page.beforeEnter as (to: RouteLocationNormalized) => string | undefined)(
+      { params: { context: 'prod' } } as unknown as RouteLocationNormalized,
+    )
+    identity.facts.isAdmin = false
+    expect(legacy()).toBe('/c/prod/pods')
+    identity.facts.isAdmin = null
+    expect(legacy()).toBe('/c/prod/reports/cluster-health')
+    identity.facts.isAdmin = true
+    expect(legacy()).toBe('/c/prod/reports/cluster-health')
   })
 
   test('cluster-health refuses a known non-admin only', () => {

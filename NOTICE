@@ -7,3 +7,17 @@ It includes third-party software under its own licenses. The Go modules and
 npm packages it ships, with their licenses and notices, are listed in
 frontend/src/assets/notices.generated.json (regenerated with `make notices`)
 and shown in the Desktop app under Settings → About.
+
+It shows the Kubernetes, k3s and minikube logos, unmodified, to say which
+software a cluster runs (frontend/src/features/clusters/assets/providers).
+They are trademarks of The Linux Foundation, used under its trademark usage
+guidelines (https://www.linuxfoundation.org/trademark-usage/); their use
+implies no sponsorship or endorsement. Sources:
+- kubernetes.svg: https://github.com/cncf/artwork,
+  projects/kubernetes/icon/color/kubernetes-icon-color.svg
+- k3s.svg: https://github.com/cncf/artwork,
+  projects/k3s/icon/color/k3s-icon-color.svg
+- minikube.svg: https://github.com/kubernetes/minikube (Apache-2.0),
+  images/logo/logo.svg
+Cloud providers have no logo in the product: their icon sets are licensed for
+architecture diagrams and documentation only.

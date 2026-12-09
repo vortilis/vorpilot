@@ -73,7 +73,9 @@ var allowedMarkdown = []string{
 	"SECURITY.md",
 	// How to install the server editions, next to the chart and the demo. The
 	// releases package each as its chart's README.md (helm show readme, chart
-	// catalogs).
+	// catalogs); traefik.md, the install with another Gateway API controller,
+	// is not packaged, so the guides link it by its GitHub address.
+	"deploy/docs/traefik.md",
 	"deploy/docs/server-ce.md",
 	"deploy/docs/server.md",
 }

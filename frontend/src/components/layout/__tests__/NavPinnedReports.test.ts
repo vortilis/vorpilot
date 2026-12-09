@@ -2,9 +2,9 @@
  * NavPinnedReports.test.ts — pinned report shortcuts.
  *
  * A pinned report stays pinned but is hidden where it does not apply: Port
- * Forwards on Server CE, Cluster Health for non-admins, Kubeconfig outside
- * Desktop, a cluster report with no cluster selected. Kubeconfig opens its own
- * page, with or without a cluster.
+ * Forwards on Server CE, Cluster Health for non-admins, Clusters and Kubeconfig
+ * outside Desktop, a cluster report with no cluster selected. Clusters and
+ * Kubeconfig open their own pages, with or without a cluster.
  */
 import { describe, test, expect, vi, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
@@ -16,16 +16,17 @@ const identity = fakeIdentity({ known: true, isAdmin: true })
 useExtension({ identity: identity.source })
 
 const push = vi.fn()
+const route = { name: '' }
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push }),
-  useRoute: () => ({ name: '' }),
+  useRoute: () => route,
 }))
 vi.mock('@/composables/useAppEdition', () => ({
   useAppEdition: () => ({ portForwardAvailable }),
 }))
 vi.mock('@/stores/pinnedReportsStore', () => ({
   usePinnedReportsStore: () => ({
-    pinnedList: ['permissions', 'port-forwards', 'cluster-health', 'kubeconfig'],
+    pinnedList: ['permissions', 'port-forwards', 'cluster-health', 'kubeconfig', 'clusters'],
     toggle: vi.fn(),
   }),
 }))
@@ -45,7 +46,7 @@ const stubs = {
   SidebarMenu: { template: '<div><slot /></div>' },
   SidebarMenuItem: { template: '<div><slot /></div>' },
   SidebarMenuButton: {
-    template: '<button v-bind="$attrs" @click="$emit(\'click\')"><slot /></button>',
+    template: '<button v-bind="$attrs" :data-active="isActive" @click="$emit(\'click\')"><slot /></button>',
     props: ['tooltip', 'isActive'],
     emits: ['click'],
   },
@@ -88,13 +89,25 @@ describe('NavPinnedReports', () => {
     expect(mount(NavPinnedReports, { global: { stubs } }).text()).toContain('Kubeconfig')
   })
 
-  test('with no cluster selected keeps only Kubeconfig, which opens its page', async () => {
+  test('shows a pinned Clusters on Desktop only, lit on a cluster page', () => {
+    expect(mount(NavPinnedReports, { global: { stubs } }).text()).not.toContain('Clusters')
+    desktop = true
+    route.name = 'cluster-page'
+    const wrapper = mount(NavPinnedReports, { global: { stubs } })
+    const button = wrapper.findAll('button').find(b => b.text() === 'Clusters')
+    expect(button?.attributes('data-active')).toBe('true')
+    route.name = ''
+  })
+
+  test('with no cluster selected keeps Clusters and Kubeconfig, which open their pages', async () => {
     desktop = true
     cluster.value = null
     const wrapper = mount(NavPinnedReports, { global: { stubs } })
-    expect(wrapper.text()).toBe('Kubeconfig')
-    await wrapper.find('button').trigger('click')
+    expect(wrapper.findAll('button').map(b => b.text())).toEqual(['Kubeconfig', 'Clusters'])
+    await wrapper.findAll('button')[0].trigger('click')
     expect(push).toHaveBeenCalledWith('/kubeconfig')
+    await wrapper.findAll('button')[1].trigger('click')
+    expect(push).toHaveBeenCalledWith('/clusters')
   })
 
   test('renders nothing with no cluster selected outside Desktop', () => {

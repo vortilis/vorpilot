@@ -31,7 +31,7 @@
  *
  * File structure:
  * - resourceActions-types.ts: ActionResult, ActionContext, ResourceRef
- * - resourceActions-dialogs.ts: delete, scale, setImage, setEnv, label
+ * - resourceActions-dialogs.ts: delete, scale, setImage, setEnv, affinity, label
  * - resourceActions-cronjob.ts: trigger, suspend, resume
  * - resourceActions-node.ts: cordon, uncordon, drain
  * - resourceActions-workload.ts: restart, portForward
@@ -103,7 +103,7 @@ export function useResourceActions() {
 
   const baseCtx: ActionContext = { dialogStore, notifications, toKeyboardRef }
 
-  const { deleteResource, scale, setImage, setEnv, label } = createDialogActions(baseCtx)
+  const { deleteResource, scale, setImage, setEnv, affinity, label } = createDialogActions(baseCtx)
 
   const { triggerCronJob, suspendCronJob, resumeCronJob } = createCronJobActions({
     ...baseCtx,
@@ -454,6 +454,8 @@ export function useResourceActions() {
         return setImage(ref)
       case 'action.setEnv':
         return setEnv(ref)
+      case 'action.affinity':
+        return affinity(ref)
       case 'action.suspendWorkload':
         return suspendWorkload(targets)
       case 'action.resumeWorkload':
@@ -501,6 +503,7 @@ export function useResourceActions() {
     scale,
     setImage,
     setEnv,
+    affinity,
     label,
     restart,
     suspendWorkload,

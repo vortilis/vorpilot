@@ -1,8 +1,13 @@
 <script setup lang="ts">
+/**
+ * DropdownMenuRadioItem — one choice of a radio group in a dropdown menu. The
+ * chosen one is marked with a check, as the cluster and namespace selectors
+ * mark theirs (not the filled dot of the shadcn default).
+ */
 import type { DropdownMenuRadioItemEmits, DropdownMenuRadioItemProps } from "reka-ui"
 import type { HTMLAttributes } from "vue"
 import { reactiveOmit } from "@vueuse/core"
-import { Circle } from "lucide-vue-next"
+import { Check } from "lucide-vue-next"
 import {
   DropdownMenuItemIndicator,
   DropdownMenuRadioItem,
@@ -29,7 +34,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits)
   >
     <span class="absolute left-2 flex h-3.5 w-3.5 items-center justify-center">
       <DropdownMenuItemIndicator>
-        <Circle class="h-4 w-4 fill-current" />
+        <Check class="size-4 text-primary" />
       </DropdownMenuItemIndicator>
     </span>
     <slot />

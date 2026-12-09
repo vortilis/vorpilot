@@ -604,8 +604,11 @@ function switchNamespace(namespace: string) {
 
 // Switch context/cluster. `typed` is a context or a remote cluster's display name,
 // resolved to the context by findTypedCluster; an unknown argument stays as typed.
-// Healthy pushes directly, UNVERIFIED probes → auto-push on
-// success. Guards: probeAndSwitch's supersession ref + the route snapshot below.
+// Healthy pushes directly, the rest goes through probeAndSwitch. On Wails the
+// probe answers before its verdict, so the push happens at once and the view
+// shows "Connecting…" (the cluster page's body) until the verdict arrives;
+// on gRPC-Web a failed probe stops the push. Guards: probeAndSwitch's
+// supersession ref + the route snapshot below.
 async function switchContext(typed: string) {
   const cluster = findTypedCluster(typed, clusters.value)
   const context = cluster?.context ?? typed

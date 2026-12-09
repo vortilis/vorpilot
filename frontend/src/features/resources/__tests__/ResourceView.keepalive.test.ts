@@ -95,6 +95,12 @@ vi.mock('@/composables/useDrilldown', () => ({
   }),
 }))
 
+// The unavailable-body rule reads the catalog: a cluster it does not hold
+// never swaps the table.
+vi.mock('@/stores/clustersStore', () => ({
+  useClustersStore: () => ({ isLive: true, getCluster: () => undefined }),
+}))
+
 vi.mock('@/features/resources/ResourceTable.vue', () => ({
   default: defineComponent({
     name: 'ResourceTable',

@@ -37,6 +37,15 @@ export function isMac(): boolean {
 }
 
 /**
+ * Check if running on Windows.
+ * Used where printed shell commands differ (PowerShell quoting).
+ */
+export function isWindows(): boolean {
+  if (typeof navigator === 'undefined') return false
+  return navigator.platform.toLowerCase().startsWith('win')
+}
+
+/**
  * Save current route for restoration after restart.
  * Uses localStorage which survives full process restart (unlike sessionStorage).
  */

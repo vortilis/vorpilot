@@ -63,7 +63,10 @@ You need:
 
 - a Kubernetes 1.33+ cluster for the hub that can provide LoadBalancer
   addresses, with a network plugin that enforces NetworkPolicy;
-- `kubectl` with cluster-admin permissions and Helm 3.10+;
+- `kubectl` with cluster-admin permissions and Helm 3.14+;
+- a Gateway API controller: Envoy Gateway 1.9 or later (step 1 installs it;
+  Envoy Gateway 1.10 runs on Kubernetes 1.34–1.37, 1.9 on 1.33–1.36), or
+  [Traefik or another one](https://github.com/vortilis/vorpilot/blob/main/deploy/docs/traefik.md);
 - three DNS names: the UI, and for the agents a control and a tunnel endpoint;
 - an OIDC client in your identity provider (Keycloak, Dex, Authentik, Okta,
   Microsoft Entra ID, Google or any other OIDC provider) with the redirect URI
@@ -98,13 +101,12 @@ the hub's cluster first (`kubectl config use-context <hub>`), or add
 
 Skip whatever the cluster already has.
 
-**Envoy Gateway** (another Gateway API controller works too: set
-`gateway.envoyGateway.enabled: false` in step 4):
+**Envoy Gateway** (for Traefik or another Gateway API controller, follow
+[Traefik and other controllers](https://github.com/vortilis/vorpilot/blob/main/deploy/docs/traefik.md) instead):
 
 ```bash
-helm install eg oci://docker.io/envoyproxy/gateway-helm --version v1.9.2 \
-  --namespace "$EG_NS" --create-namespace \
-  --set config.envoyGateway.extensionApis.enableEnvoyPatchPolicy=true
+helm install eg oci://docker.io/envoyproxy/gateway-helm --version v1.10.0 \
+  --namespace "$EG_NS" --create-namespace
 
 kubectl apply -f - <<'EOF'
 apiVersion: gateway.networking.k8s.io/v1
@@ -116,16 +118,24 @@ spec:
 EOF
 ```
 
-An Envoy Gateway you already run works as it is. Without
-`enableEnvoyPatchPolicy` it only skips the hub's HTTP/2 keepalive towards
-browsers and port-forward clients, so a vanished client holds its streams
-longer.
+On Kubernetes 1.33, install `v1.9.4` instead. An Envoy Gateway you already run
+works if it is 1.9 or later. With 1.7 or older the chart stops at the agent
+routes (their CRDs serve no TLSRoute v1), and the keepalive field would be
+dropped, so upgrade first (see [Upgrades](#envoy-gateway)). The chart sets
+everything through Envoy Gateway's standard policies; no extension APIs need
+turning on.
 
 **cert-manager** with a `ClusterIssuer` that can issue a certificate for
 `$HOST` with a DNS-01 solver (the Gateway listens on HTTPS only), named
 `$ISSUER`. Without cert-manager, bring your own TLS Secret and set
 `certificate.create: false`. The agent endpoints need no public certificate:
 the hub serves its own.
+
+The UI certificate must be trusted by the users' operating systems, not only
+by their browsers: port forwarding goes through `vorpf`, which checks it
+against the system's trust store and has no "proceed anyway". With a
+certificate from a private CA, install that CA as trusted on the users'
+computers (step 12, "For the users", says how).
 
 ```bash
 helm install cert-manager oci://quay.io/jetstack/charts/cert-manager --version v1.20.1 \
@@ -246,7 +256,8 @@ something is missing or inconsistent.
 
 The agents reach the hub on their two hostnames, both on port 443, with TLS
 passed through to the hub untouched. `mode: gateway` needs a controller with
-`TLSRoute` and TLS passthrough (Envoy Gateway has both); otherwise use
+`TLSRoute` v1 (Gateway API 1.5 or later) and TLS passthrough (Envoy Gateway
+1.9+ and Traefik 3.7+ have both); otherwise use
 `mode: loadBalancer`, two LoadBalancer Services straight to the hub. Restrict
 who may reach them to your clusters' egress addresses where you can
 (`agents.gateway.ingress.loadBalancer.loadBalancerSourceRanges`).
@@ -479,6 +490,15 @@ refuses a cluster that runs an agent.
 
   `SHA256SUMS` beside them lists their hashes. A port forward opened in the
   browser then shows up as a local port on the user's computer.
+
+  `vorpf` trusts the hub's certificate only if the operating system does: a
+  certificate the browser was told to accept anyway is not enough, and the
+  port forward then never connects (the session appears in the hub, no traffic
+  flows). With a private CA, mark it trusted for SSL on each user's computer:
+  macOS — Keychain Access, the CA → Trust → Always Trust, or
+  `security add-trusted-cert -r trustRoot -p ssl -k ~/Library/Keychains/login.keychain-db ca.pem`;
+  Windows — import it into "Trusted Root Certification Authorities"; Linux —
+  the distribution's CA store (`update-ca-certificates`, `update-ca-trust`).
 - **kubectl, Lens, k9s.** Settings → kubectl access: download the kubeconfig,
   or copy the setup command for the user's shell. The user needs kubectl access
   on the cluster (Cluster visibility).
@@ -500,6 +520,34 @@ helm upgrade vorpilot vorpilot/vorpilot-server --version <new version> \
 The hub's version decides its agents' version: "Connect a cluster" writes
 commands for the hub's own. Each release's notes say what to do first, if
 anything.
+
+A release with plain `--reuse-values` from a chart before Envoy Gateway's own
+keepalive field stops with `gateway.clientKeepalive.timeout (30s) must be below
+its interval`: the values file or `--reset-then-reuse-values` takes the new
+default, 29s.
+
+### Envoy Gateway
+
+The hub needs Envoy Gateway 1.9 or later. To move one you installed with step 1
+to 1.10, apply its CRDs first, then upgrade the controller: `helm upgrade` never
+updates a chart's CRDs. `--reset-then-reuse-values` keeps your settings but
+takes the new chart's images; plain `--reuse-values` would keep running the old
+controller image.
+
+```bash
+helm pull oci://docker.io/envoyproxy/gateway-helm --version v1.10.0 --untar --untardir eg-v1.10.0
+kubectl apply --server-side --force-conflicts -f eg-v1.10.0/gateway-helm/charts/crds/crds/gatewayapi-crds.yaml
+kubectl apply --server-side --force-conflicts -f eg-v1.10.0/gateway-helm/charts/crds/crds/generated
+helm upgrade eg oci://docker.io/envoyproxy/gateway-helm --version v1.10.0 \
+  --namespace "$EG_NS" --reset-then-reuse-values
+kubectl -n "$EG_NS" rollout status deploy/envoy-gateway
+kubectl -n "$NS" get gateway,httproute,tlsroute,clienttrafficpolicy   # Programmed / Accepted
+```
+
+The order against a hub upgrade does not matter: this chart works with both 1.9
+and 1.10. Earlier instructions turned on
+`config.envoyGateway.extensionApis.enableEnvoyPatchPolicy`; the hub no longer
+uses it, and it can stay or go.
 
 ## Removal
 

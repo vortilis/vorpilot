@@ -241,9 +241,9 @@ onUnmounted(() => {
   <NotificationCenter />
   <!-- An extension's overlays (e.g. a screen that blocks the app), in its order. -->
   <component :is="overlay" v-for="(overlay, index) in extensionOverlays" :key="index" />
-  <!-- Wails-only: shows once after an auto-update completes and the app
-       restarts into the new version. Self-gated on pending notes in
-       localStorage, so mounting is cheap in web mode (no-op render). -->
+  <!-- Desktop only: What's new since the last version the user was told
+       about, checked once at start (features/whatsnew). The notes of every
+       release are in Settings → About. -->
   <WhatsNewDialog v-if="isWailsMode" />
   <!-- DEV-only debug modal - use :is to handle null component in production -->
   <component

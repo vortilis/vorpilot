@@ -1,7 +1,8 @@
 /**
  * kubectlEquivalent.ts — the kubectl command that does what an action dialog
  * is about to do: rollout restart, scale, set image / env, labels, delete,
- * cordon / uncordon, CronJob suspend / resume / trigger, port-forward.
+ * cordon / uncordon, CronJob suspend / resume / trigger, port-forward, a
+ * merge patch (affinity).
  * Pure builders; the dialogs show the result with a copy button
  * (KubectlEquivalent.vue).
  *
@@ -121,6 +122,11 @@ export function setEnvCommand(
 ): string {
   const pairs = [...set.map(v => shellQuote(`${v.name}=${v.value}`)), ...remove.map(name => shellQuote(`${name}-`))]
   return command(target, ['set', 'env', token(target), '-c', shellQuote(container), ...pairs], contextOf)
+}
+
+/** A JSON merge patch of one resource, as the dialog applies it (affinity). */
+export function mergePatchCommand(target: KubectlTarget, patch: unknown, contextOf: ContextOf): string {
+  return command(target, ['patch', token(target), '--type', 'merge', '-p', shellQuote(JSON.stringify(patch))], contextOf)
 }
 
 export function labelCommands(

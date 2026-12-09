@@ -104,6 +104,12 @@ export function useSubscriptionLifecycle() {
         return
       }
       heartbeatBound = true
+      // The first heartbeat goes out at once: it makes this page the backend's
+      // current session, so the streams of the page it replaced (a reload) are
+      // cancelled after the supersession grace, not five minutes later — and a
+      // page reloaded within its first five minutes no longer leaves its
+      // streams to the 12-minute reaper.
+      emit(clientSessionId, [...activeSubIds.value])
       heartbeatTimer = setInterval(() => {
         emit(clientSessionId, [...activeSubIds.value])
       }, HEARTBEAT_INTERVAL_MS)

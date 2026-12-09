@@ -1,6 +1,7 @@
 {{- /*
-Envoy Gateway's own resources (gateway.envoyGateway.enabled): HTTP/2 windows of
-the UI listener and of its route, the PING keepalive toward browsers, and the
+Envoy Gateway's own resources (gateway.envoyGateway.enabled, Envoy Gateway 1.9
+or later): HTTP/2 windows of the UI listener and of its route, the PING
+keepalive toward browsers, and the
 EnvoyProxy that gives the proxy Deployment a fixed name for its VPA, places its
 pods (scheduling, gateway.scheduling) and sets its Service
 (gateway.envoyService). Policies on
@@ -33,7 +34,10 @@ spec:
 ---
 {{- end }}
 {{- if .Values.gateway.create }}
-{{- if $eg.flowControl.enabled }}
+{{- /* One policy carries both the windows and the keepalive: a second
+       ClientTrafficPolicy on the same listener section is marked Conflicted. */}}
+{{- $keepalive := include "vpce.clientKeepalive" . | fromYaml }}
+{{- if or $eg.flowControl.enabled $keepalive }}
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: ClientTrafficPolicy
 metadata:
@@ -48,8 +52,23 @@ spec:
       name: vpce
       sectionName: https
   http2:
+    {{- if $eg.flowControl.enabled }}
     initialStreamWindowSize: {{ $eg.flowControl.client.streamWindow }}
     initialConnectionWindowSize: {{ $eg.flowControl.client.connectionWindow }}
+    {{- end }}
+    {{- with $keepalive }}
+    # HTTP/2 PING toward browsers: TCP keepalive never fires while unacknowledged
+    # data is queued, so without it a vanished client keeps its streams (and a
+    # port-forward slot) until Linux stops retransmitting, about 15 minutes.
+    connectionKeepalive:
+      interval: {{ .interval }}
+      timeout: {{ .timeout }}
+    {{- end }}
+  {{- if $eg.flowControl.enabled }}
+  # Envoy Gateway's default refuses the whole request; the internal Envoy
+  # drops such headers too, with any controller.
+  headers:
+    withUnderscoresAction: DropHeader
   connection:
     bufferLimit: {{ $eg.flowControl.client.bufferLimit }}
     {{- with $eg.flowControl.client.connectionLimit }}
@@ -59,33 +78,7 @@ spec:
   timeout:
     http:
       idleTimeout: {{ $eg.flowControl.client.idleTimeout }}
----
-{{- end }}
-{{- if $eg.clientKeepalive.enabled }}
-apiVersion: gateway.envoyproxy.io/v1alpha1
-kind: EnvoyPatchPolicy
-metadata:
-  name: vpce-keepalive
-  namespace: {{ .Release.Namespace }}
-  labels:
-    {{- include "vpce.labels" (list "gateway" .) | nindent 4 }}
-spec:
-  targetRef:
-    group: gateway.networking.k8s.io
-    kind: Gateway
-    name: vpce
-  type: JSONPatch
-  jsonPatches:
-    # Envoy Gateway names the listener <namespace>/<gateway>/<listener>.
-    - type: type.googleapis.com/envoy.config.listener.v3.Listener
-      name: {{ printf "%s/vpce/https" .Release.Namespace }}
-      operation:
-        op: add
-        jsonPath: "..filters[?(@.name=='envoy.filters.network.http_connection_manager')].typed_config.http2_protocol_options"
-        path: /connection_keepalive
-        value:
-          interval: {{ $eg.clientKeepalive.interval }}
-          timeout: {{ $eg.clientKeepalive.timeout }}
+  {{- end }}
 ---
 {{- end }}
 {{- if eq (include "vpce.envoyProxy" .) "true" }}

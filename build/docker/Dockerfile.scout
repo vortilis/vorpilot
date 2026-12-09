@@ -11,7 +11,7 @@
 #
 # The builder runs on the build platform and cross-compiles to TARGETARCH. A
 # release may pass GO_BUILDER_IMAGE pinned by digest; it must be the same Go.
-ARG GO_BUILDER_IMAGE=golang:1.26.11-alpine
+ARG GO_BUILDER_IMAGE=golang:1.26.12-alpine
 FROM --platform=$BUILDPLATFORM ${GO_BUILDER_IMAGE} AS builder
 
 # Never fetch another toolchain: the check below names the mismatch instead.

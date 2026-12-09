@@ -75,7 +75,7 @@
     "license-checker-rseidelsohn": "^4.4.2",
     "postcss": "^8.5.33",
     "tailwindcss": "^4.1.18",
-    "terser": "^5.46.1",
+    "terser": "^5.51.4",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.50.0",
     "vite": "^6.4.6",
@@ -85,6 +85,15 @@
   "overrides": {
     "monaco-editor": {
       "dompurify": "^3.5.1"
+    },
+    "js-beautify": {
+      "glob": "^14.0.6"
+    },
+    "read-package-json": {
+      "glob": "^14.0.6"
+    },
+    "editorconfig": {
+      "minimatch": "~11.0.10"
     }
   }
 }

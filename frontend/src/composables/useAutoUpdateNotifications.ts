@@ -88,11 +88,11 @@ export function useAutoUpdateNotifications(): () => void {
     if (next !== 'available' || !release.value) return
     if (!updateStore.shouldNotify()) return
 
-    // Body is a FIXED, controlled string — never the raw release body. The
-    // release notes (GitHub release body) are build-side text and shown in full
-    // only in WhatsNewDialog after the update lands; surfacing their first line
-    // here leaked internal text (e.g. the release-notes placeholder) straight
-    // into a user-facing toast. The version already conveys "what" in the title.
+    // Body is a FIXED, controlled string — never the raw release body, which is
+    // build-side text: surfacing its first line here once leaked internal text
+    // (the release-notes placeholder) into a user-facing toast. What the release
+    // brings is told after the update by What's new, from the app's own notes;
+    // the version already conveys "what" in the title.
     notifications.info(
       `Update available: v${release.value.version}`,
       'Click Install to download and apply.',
