@@ -7,12 +7,13 @@
  *   (hidden on Server CE, which has no port-forward)
  * - Helm Releases: router navigation to the Helm releases report (every deployment)
  * - Cluster Health: router navigation to cluster health dashboard
+ * - Clusters (Desktop only): every cluster as a card, /clusters
  * - Kubeconfig (Desktop only): the kubeconfig files' page, /kubeconfig
  *
  * The four cluster reports need a selected cluster whose navigation is ready
- * (clusterReports, AppSidebar's call). Kubeconfig needs neither: it is listed
- * with no cluster selected, while the navigation loads and when it fails —
- * the moment a broken kubeconfig is most worth a look.
+ * (clusterReports, AppSidebar's call). Clusters and Kubeconfig need neither:
+ * they are listed with no cluster selected, while the navigation loads and
+ * when it fails — the moment a broken cluster is most worth a look.
  *
  * Topology is intentionally NOT listed here -- it lives on the resource
  * detail page (per-resource graph) and was previously a placeholder
@@ -26,7 +27,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { Shield, Cable, Activity, Package, Pin, FileCog } from 'lucide-vue-next'
+import { Pin } from 'lucide-vue-next'
+import { APP_SCREENS } from '@/lib/appScreens'
 import { useContextStore, buildReportPath } from '@/stores/contextStore'
 import { isDesktopMode } from '@/composables/usePlatform'
 import { usePortForwardStore } from '@/stores/portForwardStore'
@@ -60,11 +62,14 @@ const { cluster } = storeToRefs(contextStore)
 /** The four cluster reports are listed: a cluster is selected and the caller says it is their turn */
 const showClusterReports = computed(() => props.clusterReports && !!cluster.value)
 
-/** Kubeconfig is the Desktop's own: a browser has no kubeconfig files */
+/** Kubeconfig and Clusters are the Desktop's own: a browser has no kubeconfig files */
 const showKubeconfig = isDesktopMode()
 
 /** Check if the kubeconfig page is active */
 const isKubeconfigActive = computed(() => route.name === 'kubeconfig')
+
+/** Check if the Clusters report or a cluster page is active */
+const isClustersActive = computed(() => route.name === 'clusters' || route.name === 'cluster-page')
 
 /** Check if permissions route is active */
 const isPermissionsActive = computed(() => route.name === 'permissions')
@@ -106,6 +111,10 @@ function onKubeconfigClick() {
   router.push('/kubeconfig')
 }
 
+function onClustersClick() {
+  router.push('/clusters')
+}
+
 // Port Forwards is not offered on Server CE; Cluster Health is admin-only.
 const { portForwardAvailable } = useAppEdition()
 </script>
@@ -120,7 +129,7 @@ const { portForwardAvailable } = useAppEdition()
           :is-active="isPermissionsActive"
           @click="onPermissionsClick"
         >
-          <Shield class="size-4" />
+          <component :is="APP_SCREENS.permissions.icon" class="size-4" />
           <span>Permissions</span>
         </SidebarMenuButton>
         <SidebarMenuAction
@@ -137,7 +146,7 @@ const { portForwardAvailable } = useAppEdition()
           :is-active="isPortForwardsActive"
           @click="onPortForwardsClick"
         >
-          <Cable class="size-4" />
+          <component :is="APP_SCREENS['port-forwards'].icon" class="size-4" />
           <span>Port Forwards</span>
           <!-- Badge shifted left to clear the pin icon (both default to absolute right-1) -->
           <SidebarMenuBadge v-if="pfBadgeCount > 0" class="!right-7">
@@ -158,7 +167,7 @@ const { portForwardAvailable } = useAppEdition()
           :is-active="isHelmActive"
           @click="onHelmClick"
         >
-          <Package class="size-4" />
+          <component :is="APP_SCREENS['helm-releases'].icon" class="size-4" />
           <span>Helm Releases</span>
         </SidebarMenuButton>
         <SidebarMenuAction
@@ -175,7 +184,7 @@ const { portForwardAvailable } = useAppEdition()
           :is-active="isClusterHealthActive"
           @click="onClusterHealthClick"
         >
-          <Activity class="size-4" />
+          <component :is="APP_SCREENS['cluster-health'].icon" class="size-4" />
           <span>Cluster Health</span>
         </SidebarMenuButton>
         <SidebarMenuAction
@@ -188,12 +197,30 @@ const { portForwardAvailable } = useAppEdition()
       </SidebarMenuItem>
       <SidebarMenuItem v-if="showKubeconfig">
         <SidebarMenuButton
+          :tooltip="'Clusters'"
+          :is-active="isClustersActive"
+          data-testid="nav-clusters"
+          @click="onClustersClick"
+        >
+          <component :is="APP_SCREENS.clusters.icon" class="size-4" />
+          <span>Clusters</span>
+        </SidebarMenuButton>
+        <SidebarMenuAction
+          :show-on-hover="!pinnedReportsStore.isPinned('clusters')"
+          :class="pinnedReportsStore.isPinned('clusters') ? 'text-foreground' : 'text-muted-foreground'"
+          @click.stop="pinnedReportsStore.toggle('clusters')"
+        >
+          <Pin class="size-3.5" />
+        </SidebarMenuAction>
+      </SidebarMenuItem>
+      <SidebarMenuItem v-if="showKubeconfig">
+        <SidebarMenuButton
           :tooltip="'Kubeconfig'"
           :is-active="isKubeconfigActive"
           data-testid="nav-kubeconfig"
           @click="onKubeconfigClick"
         >
-          <FileCog class="size-4" />
+          <component :is="APP_SCREENS.kubeconfig.icon" class="size-4" />
           <span>Kubeconfig</span>
         </SidebarMenuButton>
         <SidebarMenuAction

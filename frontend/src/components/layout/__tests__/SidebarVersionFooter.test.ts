@@ -2,7 +2,8 @@
  * SidebarVersionFooter.test.ts — the sidebar version line.
  *
  * Coverage:
- * - Desktop: "VorPilot · vX" — no edition label, lock or trial badge
+ * - Desktop: "VorPilot · vX" — no edition label, lock or trial badge; the
+ *   text leads to Settings → About → What's new
  * - Server: useAppEdition's edition label ("CE" for the core alone, an
  *   extension's own otherwise), or the edition source's footer label in its
  *   tone (a trial's days left come from the extension's edition source,
@@ -41,6 +42,9 @@ vi.mock('@/components/updater/UpdateIndicator.vue', () => ({
   default: { template: '<div class="update-indicator-stub" />' },
 }))
 
+const push = vi.hoisted(() => vi.fn())
+vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }))
+
 const version = `v${import.meta.env.VITE_APP_VERSION ?? 'dev'}`
 
 beforeEach(() => {
@@ -69,6 +73,11 @@ describe('Desktop (free, no licence)', () => {
     const wrapper = mountFooter()
     expect(wrapper.find('button[title="Activate license"]').exists()).toBe(false)
     expect(wrapper.find('.update-indicator-stub').exists()).toBe(true)
+  })
+
+  test('the version leads to Settings → About → What\'s new', async () => {
+    await mountFooter().get('[data-testid="sidebar-version-whats-new"]').trigger('click')
+    expect(push).toHaveBeenCalledWith({ path: '/settings', query: { section: 'whats-new' } })
   })
 })
 

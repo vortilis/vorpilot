@@ -35,10 +35,13 @@ your own, run the demo in the [quickstart](https://github.com/vortilis/vorpilot/
 
 You need:
 
-- a Kubernetes 1.29+ cluster that can provide a LoadBalancer address, with a
+- a Kubernetes 1.33+ cluster that can provide a LoadBalancer address, with a
   network plugin that enforces NetworkPolicy: the chart's policies keep other
   pods from calling Scout, and its cluster permissions, directly;
-- `kubectl` with cluster-admin permissions and Helm 3.10+;
+- `kubectl` with cluster-admin permissions and Helm 3.14+;
+- a Gateway API controller: Envoy Gateway 1.9 or later (step 1 installs it;
+  Envoy Gateway 1.10 runs on Kubernetes 1.34–1.37, 1.9 on 1.33–1.36), or
+  [Traefik or another one](https://github.com/vortilis/vorpilot/blob/main/deploy/docs/traefik.md);
 - a DNS name for the UI;
 - an OIDC client in your identity provider with the redirect URI
   `https://<UI hostname>/oauth2/callback`.
@@ -73,9 +76,8 @@ install Envoy Gateway. It brings the Gateway API CRDs and runs next to an
 Ingress controller you may already have:
 
 ```bash
-helm install eg oci://docker.io/envoyproxy/gateway-helm --version v1.9.2 \
-  --namespace "$GATEWAY_NS" --create-namespace \
-  --set config.envoyGateway.extensionApis.enableEnvoyPatchPolicy=true
+helm install eg oci://docker.io/envoyproxy/gateway-helm --version v1.10.0 \
+  --namespace "$GATEWAY_NS" --create-namespace
 
 kubectl apply -f - <<EOF
 apiVersion: gateway.networking.k8s.io/v1
@@ -87,14 +89,16 @@ spec:
 EOF
 ```
 
-An Envoy Gateway you already run works as it is. Without
-`enableEnvoyPatchPolicy` it only skips the HTTP/2 keepalive towards browsers,
-so a vanished browser holds its streams longer.
+On Kubernetes 1.33, install `v1.9.4` instead. An Envoy Gateway you already run
+works if it is 1.9 or later; 1.7 and older don't know the chart's keepalive
+field and drop it, so upgrade first (see [Upgrades](#envoy-gateway)). The chart
+sets everything through Envoy Gateway's standard policies; no extension APIs
+need turning on.
 
-For another controller, add `gateway.envoyGateway.enabled: false` to the values
-in step 4, and check which listener port it binds (`gateway.listenerPort`). To
-use a Gateway you already have, set `gateway.create: false` and
-`gateway.parentRef`.
+For another controller, follow [Traefik and other controllers](https://github.com/vortilis/vorpilot/blob/main/deploy/docs/traefik.md):
+it sets `gateway.envoyGateway.enabled: false` and the listener port, and says
+what to configure in the controller instead. To use a Gateway you already have,
+set `gateway.create: false` and `gateway.parentRef`.
 
 **The UI certificate.** With cert-manager, the chart requests the certificate
 from a `ClusterIssuer` with a DNS-01 solver: the Gateway listens on HTTPS only,
@@ -410,6 +414,34 @@ their security updates, are not applied.
 Each release's notes (on the [releases page](https://github.com/vortilis/vorpilot/releases))
 say what to do first, if anything. Take that release's `add-clusters.sh` and
 `remove-clusters.sh` too.
+
+A release with `--reuse-values` from a chart before Envoy Gateway's own
+keepalive field stops with `clientKeepalive.timeout (30s) must be below its
+interval`: the values file or `--reset-then-reuse-values` takes the new
+default, 29s.
+
+### Envoy Gateway
+
+The chart needs Envoy Gateway 1.9 or later. To move one you installed with
+step 1 to 1.10, apply its CRDs first, then upgrade the controller: `helm
+upgrade` never updates a chart's CRDs. `--reset-then-reuse-values` keeps your
+settings but takes the new chart's images; plain `--reuse-values` would keep
+running the old controller image.
+
+```bash
+helm pull oci://docker.io/envoyproxy/gateway-helm --version v1.10.0 --untar --untardir eg-v1.10.0
+kubectl apply --server-side --force-conflicts -f eg-v1.10.0/gateway-helm/charts/crds/crds/gatewayapi-crds.yaml
+kubectl apply --server-side --force-conflicts -f eg-v1.10.0/gateway-helm/charts/crds/crds/generated
+helm upgrade eg oci://docker.io/envoyproxy/gateway-helm --version v1.10.0 \
+  --namespace "$GATEWAY_NS" --reset-then-reuse-values
+kubectl -n "$GATEWAY_NS" rollout status deploy/envoy-gateway
+kubectl -n "$NS" get gateway,httproute,clienttrafficpolicy   # Programmed / Accepted
+```
+
+The order against a VorPilot upgrade does not matter: this chart works with
+both 1.9 and 1.10. Earlier instructions turned on
+`config.envoyGateway.extensionApis.enableEnvoyPatchPolicy`; the chart no longer
+uses it, and it can stay or go.
 
 ## Images from source
 

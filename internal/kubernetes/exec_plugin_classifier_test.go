@@ -1,8 +1,9 @@
 // exec_plugin_classifier_test.go — table-driven unit tests for the tri-state
 // classifier (SilentIfCached was removed). Covers the Silent +
 // LikelyInteractive rows, the now-Unknown former cache plugins, and negative
-// canaries (aws s3 ls, kubelogin interactive vs Azure non-interactive). A dedicated
-// TestArgsContainSequence guards the helper against accidental regression.
+// canaries (aws s3 ls, kubelogin interactive vs Azure non-interactive), and every
+// spelling of kubelogin's login flag. A dedicated TestArgsContainSequence guards the
+// helper against accidental regression.
 package kubernetes
 
 import (
@@ -45,6 +46,26 @@ func TestClassifyExecPlugin(t *testing.T) {
 		{"row4_kubelogin_ropc", &clientcmdapi.ExecConfig{
 			Command: "kubelogin", Args: []string{"get-token", "--login=ropc"},
 		}, Silent},
+		// The login flag in every spelling pflag accepts (space, short, short=, short glued).
+		{"row4_kubelogin_space_form", &clientcmdapi.ExecConfig{
+			Command: "kubelogin", Args: []string{"get-token", "--login", "azurecli"},
+		}, Silent},
+		{"row4_kubelogin_short_form", &clientcmdapi.ExecConfig{
+			Command: "kubelogin", Args: []string{"get-token", "-l", "msi"},
+		}, Silent},
+		{"row11_kubelogin_short_equals", &clientcmdapi.ExecConfig{
+			Command: "kubelogin", Args: []string{"get-token", "-l=devicecode"},
+		}, LikelyInteractive},
+		{"row10_kubelogin_short_glued", &clientcmdapi.ExecConfig{
+			Command: "kubelogin", Args: []string{"get-token", "-linteractive"},
+		}, LikelyInteractive},
+		{"row10_kubelogin_space_form", &clientcmdapi.ExecConfig{
+			Command: "kubelogin", Args: []string{"get-token", "--login", "interactive", "--server-id", "x"},
+		}, LikelyInteractive},
+		// A login flag with no value stays as is: no row matches, Unknown.
+		{"kubelogin_login_without_value", &clientcmdapi.ExecConfig{
+			Command: "kubelogin", Args: []string{"get-token", "--login"},
+		}, Unknown},
 		// Row 5: DigitalOcean doctl (Silent).
 		{"row5_doctl", &clientcmdapi.ExecConfig{
 			Command: "doctl",

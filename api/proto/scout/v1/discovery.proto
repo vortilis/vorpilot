@@ -43,6 +43,42 @@ service DiscoveryService {
   // Used to visualize the "blast radius" during an incident.
   rpc GetTopology(GetTopologyRequest)
       returns (GetTopologyResponse);
+
+  // Get the cluster's API groups in one answer, without a stream: the groups
+  // the discovery cache holds, each with its preferred version and how many
+  // resource types it serves. A cache that is empty or stale is filled first
+  // (one discovery request). Refused with FailedPrecondition for a cluster that
+  // is not ready, as resource reads are — no exec plugin is started for it.
+  // Only kubeconfig contexts: another key (an extension's remote cluster)
+  // answers NotFound.
+  rpc GetApiGroups(GetApiGroupsRequest)
+      returns (GetApiGroupsResponse);
+}
+
+// Request for a cluster's API groups
+message GetApiGroupsRequest {
+  // Cluster ID (context name from the kubeconfig)
+  string cluster_id = 1;
+}
+
+// One API group the cluster serves
+message ApiGroup {
+  // Group name; empty string for the core group
+  string name = 1;
+
+  // Preferred version of the group (e.g. "v1", "v1beta1")
+  string version = 2;
+
+  // Number of resource types the group serves (subresources not counted)
+  int32 resource_count = 3;
+}
+
+// A cluster's API groups, sorted by name (the core group first)
+message GetApiGroupsResponse {
+  repeated ApiGroup groups = 1;
+
+  // When the discovery cache was last refreshed
+  google.protobuf.Timestamp updated_at = 2;
 }
 
 // Request to subscribe to API discovery updates

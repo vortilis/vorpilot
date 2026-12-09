@@ -27,7 +27,8 @@
  * and the cluster cache, then one notification per burst. Discovery and pinned views get the catalog check
  * injected (they cannot import clustersStore without creating its listeners).
  * The route is left only when the URL names the cluster (the `/c/:cluster`
- * param, or either side of the compare page): an admin removing a
+ * param, the cluster page's `context` — which leaves for the Clusters report —
+ * or either side of the compare page): an admin removing a
  * remote cluster on an extension's admin page stays there. Port-forward sessions are not touched
  * by design: VorP never closes them, they live on in Scout and the local helper.
  *
@@ -128,14 +129,17 @@ export function useCatalogMembership(): void {
   })
 
   /**
-   * The clusters the current URL names: the `/c/:cluster` param, or both
-   * sides of the compare page (its query) — a page showing either is left
-   * when that cluster goes.
+   * The clusters the current URL names: the `/c/:cluster` param, the cluster
+   * page's `context` (Desktop), or both sides of the compare page (its query)
+   * — a page showing either is left when that cluster goes.
    */
   function routeClusters(): string[] {
     const route = router.currentRoute.value
     const value = route.params.cluster
     if (typeof value === 'string' && value !== '') return [value]
+    if (route.name === 'cluster-page' && typeof route.params.context === 'string' && route.params.context !== '') {
+      return [route.params.context]
+    }
     if (route.name === 'compare') {
       const sides = parseCompareQuery(route.query)
       if (sides) return [...new Set([sides.left.clusterId, sides.right.clusterId])]
@@ -170,7 +174,8 @@ export function useCatalogMembership(): void {
   async function depart(clusterId: string, label: string, deepLink: boolean): Promise<void> {
     if (routeClusters().includes(clusterId)) {
       dialogs.dismissActionDialogs()
-      await router.replace('/')
+      // The cluster page goes back to the report it came from.
+      await router.replace(router.currentRoute.value.name === 'cluster-page' ? '/clusters' : '/')
       // Back (ADDED) while the navigation ran: nothing else to tear down.
       if (clustersStore.getCluster(clusterId)) return
     }

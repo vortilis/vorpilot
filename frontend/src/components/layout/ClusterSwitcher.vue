@@ -91,10 +91,9 @@ const { isMobile } = useSidebar()
 const open = ref(false)
 watch(open, (isOpen) => { if (isOpen) refreshKubeconfigProblem() })
 
-// Support both new (/c/:cluster) and legacy (/clusters/:clusterId) routes
-const currentClusterId = computed(() =>
-  (route.params.cluster as string) || (route.params.clusterId as string) || undefined
-)
+// The cluster the URL selects (/c/:cluster). The cluster page (/clusters/:context)
+// shows a cluster without selecting it, so it is not read here.
+const currentClusterId = computed(() => (route.params.cluster as string) || undefined)
 
 const currentCluster = computed(() => {
   if (!currentClusterId.value) return null

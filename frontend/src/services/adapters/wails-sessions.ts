@@ -1,7 +1,7 @@
 /**
  * wails-sessions.ts — Session, streaming, and query operations for WailsAdapter.
  * Standalone functions delegated from the main WailsAdapter class.
- * Includes: Logs, Exec sessions, Port Forward, Topology, Permissions.
+ * Includes: Logs, Exec sessions, Port Forward, API groups, Topology, Permissions.
  */
 
 import { EventsOn } from '../../../wailsjs/runtime/runtime'
@@ -12,6 +12,7 @@ import {
   StopWatchControllerLogs,
   StopWatchNamespaceEvents,
   StopWatchResourceEvents,
+  GetApiGroups,
   GetTopology,
   GetAllPermissions,
   GetPermissionsSummary,
@@ -42,6 +43,7 @@ import {
 import { useSubscriptionLifecycle } from '@/composables/useSubscriptionLifecycle'
 import { cancelListenersLater } from './wails-listeners'
 import type {
+  ApiGroupsResponse,
   CanPortForwardResult,
   ExposedPort,
   ResolvedServiceEndpoints,
@@ -349,6 +351,18 @@ export function watchResourceEvents(
     // Explicit Stop is race-free — see watchPodLogs comment.
     StopWatchResourceEvents(subId).catch(() => {})
     lifecycle.unregister(subId)
+  }
+}
+
+// ============================================================
+// DiscoveryService - API groups
+// ============================================================
+
+export async function getApiGroups(clusterId: string): Promise<ApiGroupsResponse> {
+  const resp = await GetApiGroups(clusterId)
+  return {
+    groups: (resp.groups ?? []).map(g => ({ name: g.name, version: g.version, resourceCount: g.resourceCount })),
+    updatedAt: resp.updatedAt || undefined,
   }
 }
 

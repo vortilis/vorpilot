@@ -1,5 +1,7 @@
 <!--
-  AboutSection.vue — version and the third-party notices.
+  AboutSection.vue — version, What's new (Desktop: the notes of every release,
+  #whats-new, where the dialog's "All releases" and the sidebar version lead),
+  and the third-party notices.
 
   THIS is the surface the licence obligations attach to. MIT and ISC require the notice to
   be included in copies, BSD to be reproduced in materials provided with the distribution,
@@ -17,6 +19,11 @@
     <div class="flex items-baseline gap-2">
       <span class="text-sm text-muted-foreground">Version</span>
       <span class="font-mono text-sm text-foreground">{{ appVersion }}</span>
+    </div>
+
+    <div v-if="isDesktop" id="whats-new" class="space-y-2 scroll-mt-4">
+      <h3 class="text-sm font-medium text-foreground">What's new</h3>
+      <WhatsNewHistory />
     </div>
 
     <div class="space-y-2">
@@ -113,6 +120,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { ChevronRight } from 'lucide-vue-next'
 import { Dialog, DialogHeader, DialogScrollContent, DialogTitle } from '@/components/ui/dialog'
+import { isDesktopMode } from '@/composables/usePlatform'
+import WhatsNewHistory from '@/features/whatsnew/WhatsNewHistory.vue'
 
 interface Notice {
   name: string
@@ -123,6 +132,8 @@ interface Notice {
 }
 
 const appVersion = import.meta.env.VITE_APP_VERSION ?? 'dev'
+/** What's new tells about the Desktop app's releases only. */
+const isDesktop = isDesktopMode()
 
 const notices = ref<Notice[]>([])
 const licenseOpen = ref(false)

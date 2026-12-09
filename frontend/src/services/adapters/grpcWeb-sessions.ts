@@ -1,7 +1,7 @@
 /**
  * grpcWeb-sessions.ts — Session, streaming, and query operations for GrpcWebAdapter.
  * Standalone functions delegated from the main GrpcWebAdapter class.
- * Includes: Logs, Events, Exec sessions, Topology, Permissions.
+ * Includes: Logs, Events, Exec sessions, API groups, Topology, Permissions.
  *
  * Each function receives the relevant gRPC client and activeStreams set as parameters.
  */
@@ -12,7 +12,7 @@ import type { SessionService } from '@/gen/scout/v1/session_pb.js'
 import type { DiscoveryService } from '@/gen/scout/v1/discovery_pb.js'
 import type { AuthService } from '@/gen/scout/v1/auth_pb.js'
 
-import { timestampFromDate } from '@bufbuild/protobuf/wkt'
+import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt'
 import {
   mapLogEntry,
   mapEventEntry,
@@ -46,6 +46,7 @@ import type {
   CreateAccessResponse,
   NamespaceScope,
 } from './types-sessions'
+import type { ApiGroupsResponse } from './types-core'
 
 /**
  * The text of Scout's NotFound for a cluster the caller cannot reach
@@ -488,6 +489,21 @@ export async function closeExecSession(
 ): Promise<{ success: boolean; message?: string }> {
   const response = await client.closeExecSession({ sessionId }, { signal })
   return { success: response.success, message: response.message || undefined }
+}
+
+// ============================================================
+// DiscoveryService - API groups
+// ============================================================
+
+export async function getApiGroups(
+  client: Client<typeof DiscoveryService>,
+  clusterId: string
+): Promise<ApiGroupsResponse> {
+  const response = await client.getApiGroups({ clusterId })
+  return {
+    groups: response.groups.map(g => ({ name: g.name, version: g.version, resourceCount: g.resourceCount })),
+    updatedAt: response.updatedAt ? timestampDate(response.updatedAt).toISOString() : undefined,
+  }
 }
 
 // ============================================================

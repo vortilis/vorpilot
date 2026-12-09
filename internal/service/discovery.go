@@ -2,7 +2,8 @@
 //
 // DiscoveryService implements the WatchKubernetesApiDiscovery and
 // GetPrinterColumns APIs for discovery information about Kubernetes API
-// resources.
+// resources; GetApiGroups (a cluster's API groups in one answer) lives in
+// discovery_api_groups.go.
 //
 // DISCOVERY HOOK. An extension may check every
 // WatchKubernetesApiDiscovery against its own cluster list (SetDiscoveryHook):

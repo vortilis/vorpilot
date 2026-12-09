@@ -7,5 +7,6 @@ type: application
 # A release sets both to its version; the default image tag is appVersion.
 version: 0.0.0-dev
 appVersion: 0.0.0-dev
-kubeVersion: ">=1.29.0-0"
+# The oldest Kubernetes a supported Envoy Gateway line runs on (1.9: 1.33–1.36).
+kubeVersion: ">=1.33.0-0"
 keywords: [kubernetes, dashboard, vorpilot]

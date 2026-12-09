@@ -10,8 +10,12 @@
  * reloads once. The previous model stays on screen while a reload runs; an
  * answer to an older request is dropped. Listeners and the timer go with the
  * page (onUnmounted).
+ *
+ * `active` (optional) pauses reloads while its owner is off screen — a body
+ * inside a view KeepAlive keeps cached; a reason to reload that came meanwhile
+ * reloads once it is back.
  */
-import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, shallowRef, toValue, watch, type MaybeRefOrGetter } from 'vue'
 import { useClustersStore } from '@/stores/clustersStore'
 import { GetKubeconfigView } from '../../../wailsjs/go/backend/ScoutBackend'
 import type { backend } from '../../../wailsjs/go/models'
@@ -21,7 +25,7 @@ export const RELOAD_DELAY_MS = 500
 /** Focus coming back reloads at most this often. */
 export const FOCUS_THROTTLE_MS = 2000
 
-export function useKubeconfigView() {
+export function useKubeconfigView(active: MaybeRefOrGetter<boolean> = true) {
   const view = shallowRef<backend.KubeconfigView | null>(null)
   const loading = ref(false)
   const error = ref('')
@@ -30,6 +34,8 @@ export function useKubeconfigView() {
   let request = 0
   let timer: ReturnType<typeof setTimeout> | null = null
   let lastFocusReload = 0
+  /** A reason to reload came while paused. */
+  let missed = false
 
   async function load(): Promise<void> {
     const id = ++request
@@ -47,6 +53,10 @@ export function useKubeconfigView() {
   }
 
   function scheduleReload(): void {
+    if (!toValue(active)) {
+      missed = true
+      return
+    }
     if (timer !== null) clearTimeout(timer)
     timer = setTimeout(() => {
       timer = null
@@ -67,6 +77,11 @@ export function useKubeconfigView() {
     .map(c => [c.context, c.server, c.namespace ?? '', c.status].join('\u0000'))
     .join('\u0001'))
   watch(catalogSignature, scheduleReload)
+  watch(() => toValue(active), on => {
+    if (!on || !missed) return
+    missed = false
+    scheduleReload()
+  })
 
   onMounted(() => {
     void load()

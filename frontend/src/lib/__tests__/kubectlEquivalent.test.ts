@@ -7,7 +7,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   contextOfPlatform, cordonCommands, cronJobSuspendCommands, deleteCommands, kubectlResource,
-  kubectlTargetOf, labelCommands, portForwardCommand, restartCommands, scaleCommands, setEnvCommand,
+  kubectlTargetOf, labelCommands, mergePatchCommand, portForwardCommand, restartCommands, scaleCommands, setEnvCommand,
   setImageCommand, shellQuote, triggerCronJobCommands, workloadSuspendCommands, type KubectlTarget,
 } from '../kubectlEquivalent'
 
@@ -51,6 +51,11 @@ describe('kubectlEquivalent', () => {
     expect(setImageCommand(deploy('api'), 'web', 'nginx:1.27', none)).toBe('kubectl set image deployments.apps/api web=nginx:1.27 -n web')
     expect(setEnvCommand(deploy('api'), 'web', [{ name: 'GREETING', value: 'hello world' }, { name: 'MODE', value: 'prod' }], ['OLD'], none))
       .toBe("kubectl set env deployments.apps/api -c web 'GREETING=hello world' MODE=prod OLD- -n web")
+  })
+
+  it('builds a merge patch with the JSON single-quoted', () => {
+    expect(mergePatchCommand(deploy('api'), { spec: { note: "it's" } }, desktop))
+      .toBe(`kubectl --context=kind-dev patch deployments.apps/api --type merge -p '{"spec":{"note":"it'"'"'s"}}' -n web`)
   })
 
   it('builds labels with removals and --overwrite, and delete with or without force', () => {

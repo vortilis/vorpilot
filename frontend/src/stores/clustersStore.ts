@@ -399,9 +399,9 @@ export const useClustersStore = defineStore('clusters', () => {
   /**
    * One-click "probe then switch" composition helper.
    *
-   * Wraps probeCluster() with two guards so the user can click an UNVERIFIED
-   * or UNHEALTHY cluster and have the app auto-navigate when
-   * the probe resolves HEALTHY:
+   * Wraps probeCluster() with two guards so a click on an UNVERIFIED or UNHEALTHY
+   * cluster navigates: on gRPC-Web after a verdict that is not a failure; on Wails
+   * at once (the verdict follows on WatchClusters; the view shows the probe):
    *
    *   - supersession: lastProbeAndSwitchIntent tracks the most recent click;
    *     a late-resolving call for ctx A sees the ref has moved on to ctx C
@@ -415,9 +415,9 @@ export const useClustersStore = defineStore('clusters', () => {
    *     ("re-enter after fail" semantics).
    *
    * Returns true if the caller should navigate, false otherwise:
-   *  - false if the probe failed (probeErrors.has(ctx))
+   *  - false if the probe call failed (probeErrors.has(ctx))
    *  - false if a subsequent probeAndSwitch call superseded this one
-   *  - true if the probe succeeded AND this call is still the latest intent
+   *  - true otherwise (on Wails before the verdict, see above)
    *
    * NB there is deliberately no sync-true shortcut: the "worst case =
    * brief UV render before HEALTHY fires" assumption does not hold, because

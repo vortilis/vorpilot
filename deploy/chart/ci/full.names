@@ -19,7 +19,6 @@ Deployment scout vp-ce
 BackendTrafficPolicy vpce vp-ce
 Certificate vpce-tls vp-ce
 ClientTrafficPolicy vpce vp-ce
-EnvoyPatchPolicy vpce-keepalive vp-ce
 EnvoyProxy vpce vp-ce
 Gateway vpce vp-ce
 HTTPRoute vpce vp-ce

@@ -192,12 +192,13 @@ gateway:
     # Where Envoy Gateway runs its proxies (for the proxy's VPA).
     controllerNamespace: envoy-gateway-system
     # HTTP/2 PING keepalive toward browsers, so a vanished client releases its
-    # streams in about interval + timeout. Needs EnvoyPatchPolicy enabled in
-    # Envoy Gateway; without it the policy stays unaccepted and has no effect.
+    # streams in about interval + timeout. Set in the UI listener's
+    # ClientTrafficPolicy (with the windows below); the timeout must be below
+    # the interval.
     clientKeepalive:
       enabled: true
       interval: 30s
-      timeout: 30s
+      timeout: 29s
     # HTTP/2 windows of the UI listener and of its route, above Envoy Gateway's
     # defaults (64Ki per stream), which cap a file upload at a few MiB/s.
     flowControl:

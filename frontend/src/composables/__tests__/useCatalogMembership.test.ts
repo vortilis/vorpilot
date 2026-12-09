@@ -3,7 +3,8 @@
  * deferred departures (2 s for REMOVED and direct clusters of a reopened list,
  * 30 s for remote clusters of a reopened list), ADDED cancelling them, nothing
  * while the catalog is not live, the cleanup order (route left before table
- * state is dropped), a page without a cluster in its URL left alone, the deep link, one notification per
+ * state is dropped), the cluster page left for the Clusters report, a page
+ * without a cluster in its URL left alone, the deep link, one notification per
  * burst and per cluster, and port-forward state untouched.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
@@ -40,7 +41,7 @@ vi.mock('@/composables/useUserScopedKey', async () => {
 // A real ref: the rule watches the route's cluster param (Back into history).
 const route = await vi.hoisted(async () => {
   const { shallowRef } = await import('vue')
-  return shallowRef({ params: {} as Record<string, string> })
+  return shallowRef<{ params: Record<string, string>; name?: string }>({ params: {} })
 })
 const order = vi.hoisted(() => [] as string[])
 const replace = vi.hoisted(() => vi.fn())
@@ -169,6 +170,24 @@ describe('useCatalogMembership', () => {
     await advance(300)
     expect(notify.warning).toHaveBeenCalledTimes(1)
     expect(notify.warning.mock.calls[0][0]).toBe('Cluster b is no longer available')
+  })
+
+  it('leaves the page of a removed cluster for the Clusters report', async () => {
+    await setList([direct('a'), direct('b')])
+    mountRule()
+    route.value = { name: 'cluster-page', params: { context: 'b' } }
+    await setList([direct('a')])
+    await advance(CATALOG_REMOVED_GRACE_MS)
+    expect(replace).toHaveBeenCalledWith('/clusters')
+  })
+
+  it('names the cluster of a page URL whose cluster the live catalog lacks', async () => {
+    await setList([direct('a')])
+    mountRule()
+    route.value = { name: 'cluster-page', params: { context: 'gone' } }
+    await nextTick()
+    await advance(CATALOG_REMOVED_GRACE_MS)
+    expect(replace).toHaveBeenCalledWith('/clusters')
   })
 
   it('keeps everything when the cluster comes back within the grace', async () => {

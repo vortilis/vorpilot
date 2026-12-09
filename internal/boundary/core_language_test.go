@@ -47,7 +47,7 @@ var namesMaintainerFiles = []string{".gitignore", "internal/boundary/core_tree_t
 
 var (
 	cyrillic   = regexp.MustCompile(`[\x{0400}-\x{04FF}]`)
-	issueRef   = regexp.MustCompile(`\b(?:vorp|scout|vorpf|vsb)#\d+|\b[Ii]ssues? #\d+|\b[Ii]ssue \d{3,}|\(#\d+[),]|\bpre-#\d+|#\d+-shape`)
+	issueRef   = regexp.MustCompile(`\b(?:vorp|vorpilot|vorpilot-se|scout|vorpf|vsb)#\d+|\b[Ii]ssues? #\d+|\b[Ii]ssue \d{3,}|\(#\d+[),]|\bpre-#\d+|#\d+-shape`)
 	bareNumber = regexp.MustCompile(`#\d{2,6}`)
 	planLabel  = regexp.MustCompile(`\b(?:RCT|TASK)-\d+|\bWS\d\b|\b(?:OQ|AC|RV|NFR)-\w+|\bR-\d+\b|\bGuard \d\b|\bTrap-\d` +
 		`|\b(?:re-)?audit (?:[A-Z]{1,2}-?\d|finding|doc)|\breview (?:[A-Z]{1,2}-?\d|pass)` +

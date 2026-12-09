@@ -194,7 +194,7 @@ function openClusterShell(): void {
  * Connection-loss recolor: the whole bar goes amber (--status-warning) and forces a
  * fixed dark foreground on every child — the existing content uses muted/token text
  * colors (kbd hints, FilterStatusBadges, bell) that would wash out on amber otherwise.
- * Same dark-on-amber recipe as ClusterAuthOverlay, so it stays legible across all four
+ * Same dark-on-amber recipe as ClusterStateBanner, so it stays legible across all four
  * themes. Teleported tooltip content is outside this subtree and is unaffected.
  */
 .is-connection-alert {

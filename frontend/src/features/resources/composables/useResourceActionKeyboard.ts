@@ -36,6 +36,7 @@
  * - Shift+S: Scale (deployments, replicasets, statefulsets) — same key, different resourceTypes
  * - Shift+Alt+I: Set Image (workloads)
  * - Shift+Alt+V: Set Env (workloads)
+ * - Shift+Alt+A: Affinity (workloads, cronjobs)
  * - Shift+B: Labels (all resources)
  * - Shift+T: Retrigger (jobs only — same key as Trigger, different resourceTypes)
  * - Shift+F: File browser (pods only)

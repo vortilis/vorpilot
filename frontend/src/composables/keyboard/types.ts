@@ -166,6 +166,13 @@ export interface HotkeyDefinition {
   showInToolbar?: boolean
 
   /**
+   * Toolbar group: actions with the same group show as one split button
+   * (the chosen action, a menu of the others). Keyboard shortcuts and the
+   * context menu are not affected. Only for 'resource-action' context.
+   */
+  group?: string
+
+  /**
    * Whether action requires confirmation dialog.
    * - true: always show confirmation
    * - false/undefined: no confirmation

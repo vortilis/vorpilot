@@ -1,5 +1,5 @@
 <!--
-  ClusterAuthOverlay.vue — typed sign-in-expired banner.
+  ClusterStateBanner.vue — the routed cluster's state over frozen data.
 
   Warning-amber in-flow non-blocking banner mounted in AppLayout's
   SidebarInset at the level of an extension's layout banners (ABOVE
@@ -8,10 +8,15 @@
   never overlays the fixed Sidebar/header and does not touch the ResourceView
   KeepAlive cache.
 
-  Gated on route.params.cluster present AND gate.needsAuth (typed reason ===
-  CLUSTER_STATUS_REASON_NEEDS_AUTH). UNVERIFIED never shows this (no cached data =
-  nothing to mark "frozen"). Reconnect probes in place, not probeAndSwitch — we
-  are already on this cluster.
+  Two states, gated on route.params.cluster:
+  - sign-in expired (typed reason === CLUSTER_STATUS_REASON_NEEDS_AUTH), every
+    deployment: Reconnect probes in place, not probeAndSwitch — we are already
+    on this cluster;
+  - unreachable (UNHEALTHY without that reason), Desktop only: Retry. The
+    Server keeps its StatusBar and footer signal for it.
+  On Desktop both carry Details, the cluster page. UNVERIFIED never shows a
+  banner (no cached data = nothing to mark "frozen"). Hidden while the view
+  shows the cluster page's body instead of its content (it says all this).
 
   Colour: the gray banner blended into the background, so the banner uses the EXISTING --status-warning
   token (amber) + AlertTriangle, the same prominence class as the STAGING banner. The
@@ -20,37 +25,55 @@
 -->
 <template>
   <div
-    v-if="needsAuth && clusterId"
+    v-if="state && clusterId"
     class="cluster-auth-overlay"
     role="status"
-    aria-label="Cluster needs sign-in"
+    :aria-label="state === 'needs-auth' ? 'Cluster needs sign-in' : 'Cluster unreachable'"
   >
     <AlertTriangle class="cluster-auth-overlay__icon" />
     <span class="cluster-auth-overlay__text">
-      Cluster needs sign-in — data may be stale
+      {{ state === 'needs-auth' ? 'Cluster needs sign-in — data may be stale' : 'Cluster unreachable — data is frozen' }}
     </span>
+    <button v-if="desktop" class="cluster-auth-overlay__link" data-testid="cluster-banner-details" @click="details">
+      Details
+    </button>
     <button class="cluster-auth-overlay__action" @click="reconnect">
-      Reconnect
+      {{ state === 'needs-auth' ? 'Reconnect' : 'Retry' }}
     </button>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { AlertTriangle } from 'lucide-vue-next'
 import { useClustersStore } from '@/stores/clustersStore'
 import { useClusterSubscriptionGate } from '@/composables/useClusterSubscriptionGate'
+import { isDesktopMode } from '@/composables/usePlatform'
+import { unavailableBodyShown } from '@/features/clusters/unavailableBodyPresence'
 
 const route = useRoute()
+const router = useRouter()
 const clustersStore = useClustersStore()
+const desktop = isDesktopMode()
 
 const clusterId = computed(() => route.params.cluster as string | undefined)
-const { needsAuth } = useClusterSubscriptionGate(clusterId)
+const { needsAuth, unreachable } = useClusterSubscriptionGate(clusterId)
+
+const state = computed<'needs-auth' | 'unreachable' | null>(() => {
+  if (unavailableBodyShown.value) return null
+  if (needsAuth.value) return 'needs-auth'
+  return desktop && unreachable.value ? 'unreachable' : null
+})
 
 function reconnect(): void {
   const id = clusterId.value
   if (id) void clustersStore.probeCluster(id)  // probe in place
+}
+
+function details(): void {
+  const id = clusterId.value
+  if (id) void router.push({ name: 'cluster-page', params: { context: id } })
 }
 </script>
 
@@ -75,6 +98,15 @@ function reconnect(): void {
 }
 .cluster-auth-overlay__text {
   flex: 1;
+}
+.cluster-auth-overlay__link {
+  padding: 4px 8px;
+  border: none;
+  background: transparent;
+  color: #000;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
 }
 .cluster-auth-overlay__action {
   padding: 4px 12px;

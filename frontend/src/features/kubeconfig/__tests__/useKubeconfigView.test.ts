@@ -1,11 +1,12 @@
 /**
  * useKubeconfigView.test.ts — the kubeconfig page's loading: a load on mount;
  * focus, a catalog change and a connection recovery merged into one reload
- * (focus throttled); an answer to an older request dropped; listeners and the
- * timer gone with the page.
+ * (focus throttled); an answer to an older request dropped; reloads paused
+ * while inactive and caught up once back; listeners and the timer gone with
+ * the page.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, h, nextTick, reactive } from 'vue'
+import { defineComponent, h, nextTick, reactive, ref } from 'vue'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { FOCUS_THROTTLE_MS, RELOAD_DELAY_MS, useKubeconfigView } from '../useKubeconfigView'
 
@@ -103,6 +104,24 @@ describe('useKubeconfigView', () => {
     await state.reload()
     expect(state.error.value).toContain('boom')
     expect(state.view.value?.currentContext).toBe('a')
+  })
+
+  it('pauses while inactive and reloads once back if a reason came meanwhile', async () => {
+    const active = ref(true)
+    wrapper = mount(defineComponent({ setup() { state = useKubeconfigView(active); return () => h('div') } }))
+    await flushPromises()
+    active.value = false
+    catalog.clusters = [{ context: 'y', server: 'https://y', status: 'CLUSTER_STATUS_HEALTHY' }]
+    await nextTick()
+    window.dispatchEvent(new Event('focus'))
+    vi.advanceTimersByTime(RELOAD_DELAY_MS)
+    await flushPromises()
+    expect(GetKubeconfigView).toHaveBeenCalledTimes(1)
+    active.value = true
+    await nextTick()
+    vi.advanceTimersByTime(RELOAD_DELAY_MS)
+    await flushPromises()
+    expect(GetKubeconfigView).toHaveBeenCalledTimes(2)
   })
 
   it('stops listening when the page goes', async () => {

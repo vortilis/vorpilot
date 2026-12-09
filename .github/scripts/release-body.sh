@@ -8,8 +8,8 @@
 # release job then publishes — a release's notes are never rewritten, so both
 # must write the same.
 #
-# The notes come first and are ### subsections only; the Desktop app shows its
-# own (### Desktop …) from the text above the first ## heading.
+# The notes come first and are ### subsections only. (The Desktop app does not
+# read this text: its What's new has its own notes, features/whatsnew.)
 #   release-body.sh <X.Y.Z> [--desktop]
 # Environment: REGISTRY, CHART_REGISTRY; CHART_INDEX_URL, when the chart is also
 # listed in an HTTPS chart repository; with --desktop, GITHUB_SERVER_URL and

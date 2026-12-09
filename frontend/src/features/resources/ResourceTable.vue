@@ -20,6 +20,9 @@ import { Plus, Upload } from 'lucide-vue-next'
 import VirtualTable from './components/VirtualTable.vue'
 import TablePagination from './components/TablePagination.vue'
 import MacroToolbar from './components/MacroToolbar.vue'
+import ActionSplitButton from './components/ActionSplitButton.vue'
+import { toolbarItems } from './lib/toolbarGroups'
+import { useToolbarGroupChoice } from './composables/useToolbarGroupChoice'
 import ResourceTableFooter from './components/ResourceTableFooter.vue'
 import { useTableSelection } from '@/composables/useTableSelection'
 import type { ScopeLimit } from '@/composables/useResourceAccessState'
@@ -371,6 +374,11 @@ const {
   allowedActions: props.allowedActions,
 })
 
+// The toolbar groups view / panel pairs into split buttons; the context menu
+// keeps every action in a flat list.
+const { chosen: chosenGroupActions, choose: chooseGroupAction } = useToolbarGroupChoice()
+const toolbarActionItems = computed(() => toolbarItems(availableActions.value, chosenGroupActions.value))
+
 // Resource action keyboard layer
 useResourceActionKeyboard({
   clusterId: computed(() => props.clusterId),
@@ -573,18 +581,27 @@ defineExpose({
   >
     <!-- Toolbar (action buttons + deploy) -->
     <div v-if="showToolbar" class="resource-table__toolbar">
-      <!-- Resource actions -->
-      <button
-        v-for="action in availableActions"
-        :key="action.id"
-        class="action-btn"
-        :disabled="!hasActionTarget"
-        :title="`${action.label} (${formatHotkey(action)})`"
-        @click="executeToolbarAction(action)"
-      >
-        <span class="action-label">{{ action.label }}</span>
-        <span class="action-hotkey">{{ formatHotkey(action) }}</span>
-      </button>
+      <!-- Resource actions; a group (view / panel) is one split button -->
+      <template v-for="item in toolbarActionItems" :key="item.kind === 'group' ? `group:${item.group}` : item.action.id">
+        <ActionSplitButton
+          v-if="item.kind === 'group'"
+          :actions="item.actions"
+          :active="item.active"
+          :disabled="!hasActionTarget"
+          @run="executeToolbarAction"
+          @choose="id => chooseGroupAction(item.group, id)"
+        />
+        <button
+          v-else
+          class="action-btn"
+          :disabled="!hasActionTarget"
+          :title="`${item.action.label} (${formatHotkey(item.action)})`"
+          @click="executeToolbarAction(item.action)"
+        >
+          <span class="action-label">{{ item.action.label }}</span>
+          <span class="action-hotkey">{{ formatHotkey(item.action) }}</span>
+        </button>
+      </template>
 
       <!-- Spacer -->
       <div class="toolbar-spacer" />

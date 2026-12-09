@@ -147,6 +147,8 @@ func (s *ApiService) ListResources(ctx context.Context, req *pbv1.ListResourcesR
 	if req.Limit > 0 {
 		listOpts.Limit = int64(req.Limit)
 	}
+	// The next page of a paged list: the token a previous answer returned.
+	listOpts.Continue = req.ContinueToken
 
 	// Fetch the resources
 	resources, nextToken, err := client.ListResources(ctx, resourceReq, listOpts)

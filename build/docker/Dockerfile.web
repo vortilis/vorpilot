@@ -8,7 +8,7 @@
 # (frontend/wailsjs, generated, not in git) even in the web build, which never
 # calls them. The first stage generates them with go.mod's Go and Wails CLI;
 # generating them needs no cgo, so the plain Go image does.
-ARG GO_BUILDER_IMAGE=golang:1.26.11-alpine
+ARG GO_BUILDER_IMAGE=golang:1.26.12-alpine
 FROM --platform=$BUILDPLATFORM ${GO_BUILDER_IMAGE} AS bindings
 
 ENV GOTOOLCHAIN=local

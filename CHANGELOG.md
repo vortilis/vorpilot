@@ -18,11 +18,47 @@ subsections named after what they change:
 - `### Desktop and Server CE — added` (and the same kinds): shared code, such
   as the web UI or Scout
 
-No other `###` heading is accepted in a version's section. The Desktop app
-shows its own subsections (`Desktop` and `Desktop and Server CE`) of the
-release it updates to.
+No other `###` heading is accepted in a version's section. What the Desktop
+app tells its users after an update is not this file but its own notes,
+`frontend/src/features/whatsnew/releases.ts`.
 
 ## [Unreleased]
+
+## [0.14.3] - 2026-12-09
+
+### Desktop — added
+
+- A Clusters report (Reports → Clusters): every cluster of the kubeconfig as a card with its state, provider, version and API server, and node facts read in the background; search, Problems / Reachable filters, grouping by provider or state. A cluster's page shows its connection, sign-in and live facts, and "How to fix" with copyable commands for each cloud.
+- A cluster that does not answer shows its page — the cause and the commands that fix it — instead of an empty table; a list already loaded stays, frozen, under a banner with Details.
+- What's new after an update, whatever way it came: what the releases since your last version bring, with links to the screens; the notes of every release are in Settings → About.
+
+### Desktop and Server CE — added
+
+- The Affinity action (Shift+Alt+A) for Deployments, StatefulSets, DaemonSets and CronJobs: node selector, node and pod affinity and tolerations in one dialog, with how many nodes the pods can run on, applied as one patch after a dry run.
+- Logs, Exec, YAML and Edit are one button each on the resource toolbar, for the full screen or the panel; the button keeps your choice.
+
+### Desktop — fixed
+
+- Azure kubelogin's sign-in mode is read however the flag is written (`--login X`, `-l X`), so such clusters no longer wait for a click or skip their sign-in.
+- After a page reload the previous page's data streams stop within seconds instead of five minutes.
+- GKE: a step to clear the sign-in plugin's token cache, which kept a dead token after a new `gcloud auth login`.
+
+### Desktop and Server CE — fixed
+
+- A Service's endpoints follow an EndpointSlice moved to another Service.
+
+### Server CE — added
+
+- A guide for installing with Traefik instead of Envoy Gateway, and what any other Gateway API controller must do (`deploy/docs/traefik.md`).
+
+### Server CE — changed
+
+- With Envoy Gateway, the chart needs version 1.9 or later (1.10 recommended): upgrade an older one first, CRDs included (installation guide, "Upgrades").
+- The chart needs Kubernetes 1.33 or later (was 1.29), the oldest a supported Envoy Gateway line runs on.
+- Request headers whose name has an underscore are dropped by the internal Envoy with any controller, and by the UI listener's ClientTrafficPolicy with Envoy Gateway (whose default refuses the whole request): a caller's `x_auth_request_*` can no longer be read as the sign-in's `x-auth-request-*` by a server that treats `_` and `-` alike.
+- The HTTP/2 keepalive toward browsers is set in the UI listener's ClientTrafficPolicy (30 s interval, 29 s timeout) instead of an EnvoyPatchPolicy: Envoy Gateway needs no extension APIs turned on. With plain `--reuse-values` the upgrade stops on `gateway.envoyGateway.clientKeepalive.timeout`: use the values file or `--reset-then-reuse-values`.
+- The chart now renders that ClientTrafficPolicy while either the keepalive or the HTTP/2 windows are on. If you turned `flowControl` off to use a ClientTrafficPolicy of your own on the UI listener, also set `clientKeepalive.enabled: false` and add `http2.connectionKeepalive` to your policy.
+- The proxy Service's `loadBalancerSourceRanges` are checked at install (at most 64 CIDRs), as Envoy Gateway 1.10 checks them.
 
 ## [0.14.2] - 2026-12-05
 

@@ -65,6 +65,48 @@ sectionName: {{ . }}
 {{- end -}}
 
 {{/*
+vpce.durationMs — (list key value): a Gateway API Duration ("30s", "1m30s",
+"500ms"; the format Envoy Gateway's fields take) in milliseconds. Anything
+else stops the render naming the key, before Envoy Gateway refuses the policy.
+*/}}
+{{- define "vpce.durationMs" -}}
+{{- $key := index . 0 -}}
+{{- $value := index . 1 | toString -}}
+{{- if not (regexMatch "^([0-9]{1,5}(h|m|s|ms)){1,4}$" $value) -}}
+{{- fail (printf "%s must be a duration such as 30s or 1m30s, not %q" $key $value) -}}
+{{- end -}}
+{{- $units := dict "h" 3600000 "m" 60000 "s" 1000 "ms" 1 -}}
+{{- $total := 0 -}}
+{{- /* ms before m: RE2 takes the first alternative that matches. */ -}}
+{{- range regexFindAll "[0-9]+(ms|h|m|s)" $value -1 -}}
+{{- /* atoi, not int: int reads a leading zero as octal ("030s" → 24 s). */ -}}
+{{- $total = add $total (mul (regexFind "^[0-9]+" . | atoi) (get $units (regexReplaceAll "^[0-9]+" . ""))) -}}
+{{- end -}}
+{{- $total -}}
+{{- end -}}
+
+{{/*
+vpce.clientKeepalive — the HTTP/2 PING keepalive toward browsers as YAML
+({interval, timeout}), empty when off. Envoy Gateway refuses a timeout that is
+not below the interval, so the render stops on it here. Read with dig: values
+from an older chart without the block keep it on with the defaults.
+*/}}
+{{- define "vpce.clientKeepalive" -}}
+{{- $keepalive := dig "clientKeepalive" dict .Values.gateway.envoyGateway -}}
+{{- if dig "enabled" true $keepalive -}}
+{{- $interval := dig "interval" "30s" $keepalive -}}
+{{- $timeout := dig "timeout" "29s" $keepalive -}}
+{{- $intervalMs := include "vpce.durationMs" (list "gateway.envoyGateway.clientKeepalive.interval" $interval) | int -}}
+{{- $timeoutMs := include "vpce.durationMs" (list "gateway.envoyGateway.clientKeepalive.timeout" $timeout) | int -}}
+{{- if ge $timeoutMs $intervalMs -}}
+{{- fail (printf "gateway.envoyGateway.clientKeepalive.timeout (%s) must be below its interval (%s): Envoy Gateway refuses the policy otherwise. Values of an older chart (helm upgrade --reuse-values) carry 30s/30s: set the timeout to 29s" $timeout $interval) -}}
+{{- end -}}
+interval: {{ $interval }}
+timeout: {{ $timeout }}
+{{- end -}}
+{{- end -}}
+
+{{/*
 The required values, checked once (scout.yaml includes it): a missing one stops
 the install with what to set instead of rendering a sign-in that cannot work.
 */}}

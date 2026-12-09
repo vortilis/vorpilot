@@ -27,6 +27,7 @@ import type {
   ResourceEventCallback,
   WatchApiDiscoveryRequest,
   ApiDiscoveryEventCallback,
+  ApiGroupsResponse,
   BackendMemoryStats,
   InformerStats,
   SubscriptionStats,
@@ -223,6 +224,9 @@ export interface ScoutClientAdapter {
 
   // DiscoveryService - Topology
   getTopology?(request: GetTopologyRequest): Promise<GetTopologyResponse>
+
+  // DiscoveryService - the cluster's API groups in one answer
+  getApiGroups?(clusterId: string): Promise<ApiGroupsResponse>
 
   // Permissions Report
   getAllPermissions?(clusterId: string): Promise<AllPermissionsResponse>

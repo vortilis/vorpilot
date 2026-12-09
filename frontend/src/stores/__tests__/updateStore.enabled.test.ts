@@ -9,7 +9,6 @@ import { setActivePinia, createPinia } from 'pinia'
 const binding = vi.hoisted(() => ({
   Enabled: vi.fn(),
   Check: vi.fn(),
-  CurrentVersion: vi.fn(),
   Install: vi.fn(),
   IsUpdateInProgress: vi.fn(),
 }))
@@ -28,7 +27,6 @@ describe('updateStore — updates on or off', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
-    binding.CurrentVersion.mockResolvedValue('1.2.3')
     binding.Check.mockResolvedValue({ hasUpdate: false })
   })
   afterEach(() => {
@@ -43,7 +41,6 @@ describe('updateStore — updates on or off', () => {
     expect(binding.Enabled).toHaveBeenCalledOnce()
     expect(binding.Check).not.toHaveBeenCalled()
     expect(store.status).toBe('idle')
-    expect(store.currentVersion).toBe('1.2.3')
   })
 
   it('checks at start when the build has an updater', async () => {

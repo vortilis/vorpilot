@@ -5,8 +5,8 @@
  * What we pin:
  * - register() returns a unique UUID and adds to activeSubIds.
  * - unregister() removes the id from activeSubIds.
- * - bindHeartbeat() drives the heartbeat callback on the 5-min interval and
- *   is idempotent on a second call (logs warn, leaves first binding intact).
+ * - bindHeartbeat() sends the first heartbeat at once, then drives the
+ *   callback on the 5-min interval, and is idempotent on a second call (logs warn, leaves first binding intact).
  * - onClockSkew() handlers fire when the skew-detection condition is met and
  *   the unsubscribe handle stops further deliveries.
  *
@@ -70,6 +70,15 @@ describe('useSubscriptionLifecycle.bindHeartbeat', () => {
     vi.useRealTimers()
   })
 
+  test('the first heartbeat goes out at bind, with this session id', () => {
+    const lifecycle = useSubscriptionLifecycle()
+    const emit = vi.fn()
+    lifecycle.bindHeartbeat(emit)
+
+    expect(emit).toHaveBeenCalledTimes(1)
+    expect(emit).toHaveBeenCalledWith(lifecycle.clientSessionId, [])
+  })
+
   test('heartbeat fires on the 5-minute interval with current subIds', () => {
     const lifecycle = useSubscriptionLifecycle()
     const emit = vi.fn()
@@ -81,8 +90,8 @@ describe('useSubscriptionLifecycle.bindHeartbeat', () => {
     // 5 min default interval — advance just past it.
     vi.advanceTimersByTime(5 * 60 * 1000)
 
-    expect(emit).toHaveBeenCalledTimes(1)
-    const [sessionId, subs] = emit.mock.calls[0]
+    expect(emit).toHaveBeenCalledTimes(2)
+    const [sessionId, subs] = emit.mock.calls[1]
     expect(sessionId).toBe(lifecycle.clientSessionId)
     expect(new Set(subs)).toEqual(new Set([id1, id2]))
   })
@@ -99,7 +108,7 @@ describe('useSubscriptionLifecycle.bindHeartbeat', () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('bindHeartbeat called twice'))
 
     vi.advanceTimersByTime(5 * 60 * 1000)
-    expect(emit1).toHaveBeenCalledTimes(1)
+    expect(emit1).toHaveBeenCalledTimes(2) // at bind, then on the interval
     expect(emit2).not.toHaveBeenCalled()
     warn.mockRestore()
   })

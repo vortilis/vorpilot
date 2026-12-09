@@ -659,7 +659,20 @@ func (h *endpointSlicesEventHandler) OnAdd(obj interface{}) {
 	}
 }
 
+// OnUpdate also clears the slice from its former service's row when the
+// kubernetes.io/service-name label moved or went away: the new object alone no
+// longer names that row, and neither resync nor a later event would.
 func (h *endpointSlicesEventHandler) OnUpdate(oldObj, newObj interface{}) {
+	if oldMap := extractObjectMap(oldObj); oldMap != nil {
+		oldService := endpointExtractLabelsMap(oldMap)["kubernetes.io/service-name"]
+		newService := ""
+		if newMap := extractObjectMap(newObj); newMap != nil {
+			newService = endpointExtractLabelsMap(newMap)["kubernetes.io/service-name"]
+		}
+		if oldService != "" && oldService != newService {
+			h.OnDelete(oldObj)
+		}
+	}
 	if objMap := extractObjectMap(newObj); objMap != nil {
 		if changed := h.enricher.onEndpointSliceUpdate(h.watch, h.clusterID, objMap); changed {
 			labels := endpointExtractLabelsMap(objMap)

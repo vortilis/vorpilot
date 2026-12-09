@@ -4,7 +4,7 @@
  * Actions that show a custom dialog via actionDialogsStore.showCustomDialog()
  * and delegate execution to ActionDialogs.vue.
  *
- * Contains: deleteResource, scale, setImage, setEnv, label
+ * Contains: deleteResource, scale, setImage, setEnv, affinity, label
  */
 import type { ActionContext, ActionResult, ResourceRef } from './resourceActions-types'
 
@@ -101,6 +101,23 @@ export function createDialogActions(ctx: ActionContext) {
   }
 
   /**
+   * Edit where a workload's pods run (nodeSelector, affinity, tolerations).
+   * AffinityDialog reads, patches and notifies on its own.
+   */
+  async function affinity(resource: ResourceRef): Promise<ActionResult> {
+    const result = await dialogStore.showCustomDialog<{ applied: boolean }>(
+      'action.affinity',
+      { resource: toKeyboardRef(resource) }
+    )
+
+    if (!result) {
+      return { success: false, cancelled: true }
+    }
+
+    return { success: true, async: true }
+  }
+
+  /**
    * Manage resource labels.
    * Shows LabelDialog for single or bulk label management.
    * Execution handled by ActionDialogs.vue via useBulkAction.
@@ -125,6 +142,7 @@ export function createDialogActions(ctx: ActionContext) {
     scale,
     setImage,
     setEnv,
+    affinity,
     label,
   }
 }
