@@ -1,10 +1,15 @@
 // access_log_test.go pins what the access log takes from a call: the cluster
 // a request names (directly or one message down), the extension's skip and
-// hash, and the metrics link in the chain counting a call once.
+// hash, the core's polls at DEBUG, and the metrics link in the chain counting
+// a call once.
 package server
 
 import (
 	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -53,6 +58,61 @@ func TestAccessLog_SkipAndHash(t *testing.T) {
 	}
 	if len(hashed) != 1 || hashed[0] != "dev@example.com" {
 		t.Fatalf("hashed = %v, want the rare call's user only", hashed)
+	}
+}
+
+// accessLines runs one unary call of each method through an access log at
+// level and returns the levels of the lines written, by method.
+func accessLines(t *testing.T, level logpkg.LogLevel, methods ...string) map[string][]string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "access.log")
+	log, err := logpkg.New(&logpkg.Config{Level: level, Format: "json", Output: path})
+	if err != nil {
+		t.Fatalf("logger: %v", err)
+	}
+	access := newAccessLogger(log, AccessLog{})
+	handler := func(context.Context, any) (any, error) { return nil, nil }
+	for _, method := range methods {
+		if _, err := access.unary()(context.Background(), &pbv1.ClusterRequest{}, &grpc.UnaryServerInfo{FullMethod: method}, handler); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := log.Close(); err != nil {
+		t.Fatalf("close logger: %v", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	levels := map[string][]string{}
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		if line == "" {
+			continue
+		}
+		var entry struct{ Method, Level string }
+		if err := json.Unmarshal([]byte(line), &entry); err != nil {
+			t.Fatalf("line %q: %v", line, err)
+		}
+		if entry.Method != "" {
+			levels[entry.Method] = append(levels[entry.Method], entry.Level)
+		}
+	}
+	return levels
+}
+
+// The port-forward list every open tab polls is written at DEBUG: at INFO
+// only the other calls are left.
+func TestAccessLog_PollsAtDebug(t *testing.T) {
+	const rare = "/x.S/Rare"
+	polled := pbv1.SessionService_ListPortForwardSessions_FullMethodName
+
+	info := accessLines(t, logpkg.LevelInfo, polled, rare)
+	if len(info[polled]) != 0 || len(info[rare]) != 1 || info[rare][0] != "info" {
+		t.Fatalf("at INFO: %v, want only the rare call, at info", info)
+	}
+	debug := accessLines(t, logpkg.LevelDebug, polled, rare)
+	if len(debug[polled]) != 1 || debug[polled][0] != "debug" || len(debug[rare]) != 1 {
+		t.Fatalf("at DEBUG: %v, want the poll at debug and the rare call", debug)
 	}
 }
 

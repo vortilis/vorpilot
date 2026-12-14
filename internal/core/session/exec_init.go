@@ -24,6 +24,7 @@ import (
 	"k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/remotecommand"
+	"k8s.io/klog/v2"
 	scoutv1 "vortilis.com/vorpilot/gen/go/scout/v1"
 	"vortilis.com/vorpilot/internal/kubernetes"
 	logpkg "vortilis.com/vorpilot/pkg/logger"
@@ -69,6 +70,10 @@ func NewExecSession(ctx context.Context, config *ExecConfig) (*ExecSession, erro
 	}
 
 	sessionCtx, cancel := context.WithCancel(ctx)
+	// client-go logs the errors of a stream through the logger of its context:
+	// the session's own lowers those of its close (exec_close.go).
+	closeStarted := make(chan struct{})
+	sessionCtx = klog.NewContext(sessionCtx, closingLogger(klog.Background(), closeStarted))
 
 	// Generate session ID
 	sessionID := generateExecSessionID()
@@ -111,6 +116,9 @@ func NewExecSession(ctx context.Context, config *ExecConfig) (*ExecSession, erro
 		rateLimiter:   rateLimiter,
 		ctx:           sessionCtx,
 		cancelFunc:    cancel,
+		closeGrace:    config.CloseGrace,
+		closeStarted:  closeStarted,
+		streamEnded:   make(chan struct{}),
 		createdAt:     time.Now(),
 	}
 

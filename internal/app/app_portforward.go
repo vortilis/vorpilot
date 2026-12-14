@@ -54,22 +54,19 @@ type ReadinessRegistrar interface {
 
 // PortForwardDeps is what building a PortForwardRuntime may use. Licence is nil
 // without one; Instance — the extension's per-App part — is nil where
-// Prepare returned none; Readiness is nil with neither a health nor a debug server. ClusterManagerReady is
-// true once the core itself started ClusterManager; where the extension starts
-// it (Instance.StartsClusterManager), this stays false. Metrics is the process's metrics
-// registry (served on /metrics) when the application metrics are enabled, nil
-// otherwise; the runtime registers its own collectors there, named under
-// Config.Metrics.Namespace, while it is built.
+// Prepare returned none; Readiness is nil with neither a health nor a debug
+// server. Metrics is the process's metrics registry (served on /metrics) when
+// the application metrics are enabled, nil otherwise; the runtime registers its
+// own collectors there, named under Config.Metrics.Namespace, while it is built.
 type PortForwardDeps struct {
-	Config              *config.Config
-	Sessions            *session.SessionManager
-	SessionService      *service.SessionService
-	Licence             Licence
-	Instance            Instance
-	Readiness           ReadinessRegistrar
-	Metrics             prometheus.Registerer
-	ClusterManagerReady func() bool
-	Log                 *logpkg.Logger
+	Config         *config.Config
+	Sessions       *session.SessionManager
+	SessionService *service.SessionService
+	Licence        Licence
+	Instance       Instance
+	Readiness      ReadinessRegistrar
+	Metrics        prometheus.Registerer
+	Log            *logpkg.Logger
 }
 
 // PortForwardProvider is implemented by an Extension that brings remote

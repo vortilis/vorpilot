@@ -370,7 +370,8 @@ export const ApplyManifestResponse_StatusSchema: GenEnum<ApplyManifestResponse_S
  */
 export type ResourceApplyResult = Message<"scout.v1.ResourceApplyResult"> & {
   /**
-   * Position of the document in the YAML (0-based index)
+   * Position of the object in the manifest (0-based): empty documents are
+   * skipped, and a List or a JSON array counts as its items.
    *
    * @generated from field: int32 document_index = 1;
    */

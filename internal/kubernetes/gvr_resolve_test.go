@@ -2,8 +2,9 @@
 // a remote cluster on a replica without the catalog cache resolves grouped
 // types through this replica's snapshot, one with it answers from the cache,
 // static types need no fetch, failures are typed, lookups never create a
-// cache, and Stop/InvalidateRemoteDiscovery reach the resolver. Both resource
-// type formats are checked on snapshots and caches.
+// cache, and Stop/InvalidateRemoteDiscovery reach the resolvers. Both resource
+// type formats are checked on snapshots and caches. The direct tiers are
+// gvr_resolve_direct_test.go.
 package kubernetes
 
 import (
@@ -23,11 +24,9 @@ func newRemoteTestManager(t *testing.T, fetch *fakeRemoteFetch) *ClusterManager 
 	t.Helper()
 	cm := createTestClusterManager(t, map[string]*Cluster{})
 	cm.SetRemoteRestConfigProvider(&fakeRemoteRestConfigProvider{handled: true})
-	cm.managerConfig.RemoteDiscoveryMissRefreshInterval = time.Minute
-	cm.managerConfig.RemoteDiscoveryMaxAge = time.Hour
-	cm.managerConfig.RemoteDiscoveryIdleTTL = time.Hour
-	cm.remoteDiscoveryResolver = newRemoteDiscoveryResolver(fetch.fetch, cm.managerConfig, cm.logger)
-	t.Cleanup(cm.stopRemoteDiscovery)
+	cm.remoteDiscoveryResolver = newReplicaDiscoveryResolver(remoteDiscoveryKind, fetch.fetch,
+		resolverTiming(time.Minute, time.Hour, time.Hour), cm.logger)
+	t.Cleanup(cm.stopReplicaDiscovery)
 	require.True(t, cm.IsRemoteCluster(testRemoteClusterID))
 	return cm
 }
@@ -142,20 +141,27 @@ func TestParseGVR_RemoteWaitIsBoundedByTheCallersContext(t *testing.T) {
 	close(fetch.gate)
 }
 
-func TestClusterManagerStop_StopsRemoteDiscovery(t *testing.T) {
+func TestClusterManagerStop_StopsReplicaDiscovery(t *testing.T) {
 	fetch := newFakeRemoteFetch()
 	cm := newRemoteTestManager(t, fetch)
 	_, err := cm.ParseGVR(testRemoteClusterID, "discovery.k8s.io.endpointslices")
 	require.NoError(t, err)
+	direct := cm.directDiscovery()
+	require.NotNil(t, direct)
 
 	require.NoError(t, cm.Stop())
 	_, err = cm.ParseGVR(testRemoteClusterID, "discovery.k8s.io.endpointslices")
 	require.ErrorIs(t, err, ErrDiscoveryUnavailable, "a stopped manager serves no replica snapshot")
 	assert.Same(t, cm.remoteDiscoveryResolver, cm.remoteDiscovery(), "Stop never rebuilds the resolver")
+	assert.Same(t, direct, cm.directDiscovery())
+	direct.mu.Lock()
+	assert.True(t, direct.stopped, "Stop stops the direct resolver too")
+	direct.mu.Unlock()
 
 	never := createTestClusterManager(t, map[string]*Cluster{})
 	require.NoError(t, never.Stop())
 	assert.Nil(t, never.remoteDiscovery(), "a manager stopped before first use builds none")
+	assert.Nil(t, never.directDiscovery())
 }
 
 func TestConfigureRemoteDiscovery_BeforeFirstUseOnly(t *testing.T) {
@@ -190,6 +196,7 @@ func TestParseGVR_UnknownDirectClusterLeavesNoCache(t *testing.T) {
 	assert.True(t, namespaced)
 	_, ok := cm.LookupDiscoveryCache("ghost")
 	assert.False(t, ok, "a lookup for an unknown cluster leaves no cache and notifier behind")
+	assert.False(t, cm.directDiscovery().hasEntry("ghost"), "nor a resolver entry: an absent context is never fetched")
 
 	gvr, err := cm.ParseGVR("ghost", "pods")
 	require.NoError(t, err, "the static tier needs no cluster")

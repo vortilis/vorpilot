@@ -30,6 +30,7 @@ import { SystemService } from '@/gen/scout/v1/system_pb.js'
 import { AuthService } from '@/gen/scout/v1/auth_pb.js'
 import { StatsService } from '@/gen/scout/v1/stats_pb.js'
 import { HelmService } from '@/gen/scout/v1/helm_pb.js'
+import { UpgradeService } from '@/gen/scout/v1/upgrade_pb.js'
 
 // Core mappers for methods that live in this file
 import {
@@ -85,6 +86,8 @@ import type {
   HelmChartRef, HelmChartSourceVersions, HelmChartUpdates, HelmChartUpgradePreview, HelmSources, HelmChartProject,
   HelmChartSearch, HelmChartDetails, HelmInstallPreview, HelmChartOrigin,
 } from './types-helm'
+import { checkUpgradeReadiness as _checkUpgradeReadiness } from './grpcWeb-upgrade'
+import type { UpgradeReport } from './types-upgrade'
 import {
   canPortForward as _canPortForward,
   getExposedPorts as _getExposedPorts,
@@ -201,6 +204,7 @@ export class GrpcWebAdapter implements ScoutClientAdapter {
   private authClient: Client<typeof AuthService> | null = null
   private statsClient: Client<typeof StatsService> | null = null
   private helmClient: Client<typeof HelmService> | null = null
+  private upgradeClient: Client<typeof UpgradeService> | null = null
 
   constructor(baseUrl: string, extension: GrpcWebExtensionOptions = {}) {
     // Build interceptor chain:
@@ -251,6 +255,7 @@ export class GrpcWebAdapter implements ScoutClientAdapter {
     this.authClient = null
     this.statsClient = null
     this.helmClient = null
+    this.upgradeClient = null
 
     // Clear connection listeners to prevent orphaned callbacks
     this.connectionListeners.clear()
@@ -732,6 +737,12 @@ export class GrpcWebAdapter implements ScoutClientAdapter {
     return helm.previewHelmInstall(this.getHelmClient(), clusterId, namespace, name, origin, chart, chartVersion, valuesYaml, createNamespace)
   }
 
+  // Delegated: Upgrade readiness (grpcWeb-upgrade.ts)
+
+  async checkUpgradeReadiness(clusterId: string, signal?: AbortSignal): Promise<UpgradeReport> {
+    return _checkUpgradeReadiness(this.getUpgradeClient(), clusterId, signal)
+  }
+
   // ============================================================
   // Delegated: File Browser (grpcWeb-files.ts)
   // ============================================================
@@ -836,6 +847,13 @@ export class GrpcWebAdapter implements ScoutClientAdapter {
       this.helmClient = createClient(HelmService, this.transport)
     }
     return this.helmClient
+  }
+
+  private getUpgradeClient(): Client<typeof UpgradeService> {
+    if (!this.upgradeClient) {
+      this.upgradeClient = createClient(UpgradeService, this.transport)
+    }
+    return this.upgradeClient
   }
 
   private getStatsClient(): Client<typeof StatsService> {

@@ -23,6 +23,12 @@
  * not found", or the API server's 404); on a real apply Scout waits for the CRD
  * and applies the object. Matched by the object's group and Kind against the
  * manifest's CRDs, and only for a not-found refusal.
+ *
+ * A field-ownership conflict is not an error of the manifest either: the
+ * dry-run runs without force, so a field another manager owns fails it. Such
+ * documents leave the error dialog and are listed in the confirm dialog, whose
+ * Force apply checkbox is the only way to take the fields over — skipping the
+ * dry-run errors never forces.
  */
 import { parseManifest } from '@/lib/manifestYaml'
 import type { ParsedDocument } from './yamlValidation'
@@ -105,13 +111,18 @@ export interface DryRunPartition {
   suppressedServiceAccount: ResourceApplyResult[]
   /** FAILED results that only fail because this manifest defines their CRD. */
   suppressedKind: ResourceApplyResult[]
+  /** FAILED results that only fail on fields another manager owns (they carry conflicts). */
+  conflicts: ResourceApplyResult[]
 }
 
 /**
  * Split dry-run FAILED results into genuine failures vs. false positives caused
- * by a namespace or a ServiceAccount this manifest creates.
+ * by a namespace or a ServiceAccount this manifest creates, and field-ownership
+ * conflicts.
  *
- * A result is suppressed iff: status === 'FAILED' and its errorMessage is
+ * A result with conflicts goes to `conflicts`: Scout attaches them only to an
+ * SSA conflict, which is the document's whole failure.
+ * Otherwise a result is suppressed iff: status === 'FAILED' and its errorMessage is
  * - `namespaces "X" not found` with `X` one of `providedNamespaces`, or
  * - `error looking up service account NS/NAME: ... not found` with `NS/NAME`
  *   one of `providedServiceAccounts`, or
@@ -130,9 +141,14 @@ export function partitionDryRunFailures(
   const suppressed: ResourceApplyResult[] = []
   const suppressedServiceAccount: ResourceApplyResult[] = []
   const suppressedKind: ResourceApplyResult[] = []
+  const conflicts: ResourceApplyResult[] = []
 
   for (const r of result.results ?? []) {
     if (r.status !== 'FAILED') continue
+    if ((r.conflicts?.length ?? 0) > 0) {
+      conflicts.push(r)
+      continue
+    }
     const nsMatch = r.errorMessage ? NS_NOT_FOUND_RE.exec(r.errorMessage) : null
     const saMatch = r.errorMessage ? SA_NOT_FOUND_RE.exec(r.errorMessage) : null
     const typeMissing = !!r.errorMessage && TYPE_NOT_FOUND_RE.test(r.errorMessage)
@@ -147,7 +163,7 @@ export function partitionDryRunFailures(
     }
   }
 
-  return { realFailures, suppressed, suppressedServiceAccount, suppressedKind }
+  return { realFailures, suppressed, suppressedServiceAccount, suppressedKind, conflicts }
 }
 
 /**
@@ -188,4 +204,32 @@ export function buildSuppressedInfoLines(partition: DryRunPartition): string[] {
     lines.push(`ℹ ${resources} — validated after its CustomResourceDefinition is created`)
   }
   return lines
+}
+
+/**
+ * The confirm dialog's lines for field-ownership conflicts: one per resource
+ * and owning manager ("another controller" when Scout could not name it),
+ * then what the Force apply checkbox does about them. Empty without conflicts.
+ */
+export function buildConflictLines(conflicted: ResourceApplyResult[]): string[] {
+  if (conflicted.length === 0) return []
+  const lines: string[] = []
+  for (const r of conflicted) {
+    const byManager = new Map<string, string[]>()
+    for (const c of r.conflicts ?? []) {
+      const manager = c.manager || 'another controller'
+      byManager.set(manager, [...(byManager.get(manager) ?? []), c.fieldPath])
+    }
+    for (const [manager, fields] of byManager) {
+      const verb = fields.length === 1 ? 'is' : 'are'
+      lines.push(`⚠ ${r.kind}/${r.name}: ${fields.join(', ')} ${verb} managed by ${manager}`)
+    }
+  }
+  lines.push('Check "Force apply" to take these fields over. Without it, these resources fail.')
+  return lines
+}
+
+/** Everything the confirm dialog notes about a dry-run: deferred validation, then conflicts. */
+export function buildConfirmNotes(partition: DryRunPartition): string[] {
+  return [...buildSuppressedInfoLines(partition), ...buildConflictLines(partition.conflicts)]
 }

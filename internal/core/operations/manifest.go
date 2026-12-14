@@ -89,7 +89,7 @@ func (h *OperationHandler) GetManifest(
 	}
 	defer cleanup()
 
-	// Parse resource type to GVR using unified 3-tier ClusterManager.ParseGVR
+	// Parse resource type to GVR using the unified ClusterManager.ParseGVR
 	gvr, err := h.clusterManager.ParseGVRContext(ctx, req.Resource.ClusterId, req.Resource.ResourceType)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse resource type %q: %w", req.Resource.ResourceType, err)

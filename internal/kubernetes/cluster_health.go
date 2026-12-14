@@ -5,12 +5,10 @@ package kubernetes
 import (
 	"context"
 	"errors"
-	"fmt"
 	"sync"
 	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	"k8s.io/client-go/kubernetes"
 
 	pbv1 "vortilis.com/vorpilot/gen/go/scout/v1"
 	logpkg "vortilis.com/vorpilot/pkg/logger"
@@ -47,6 +45,10 @@ var errSignInExpired = errors.New("sign-in expired")
 // - It closes healthValidatorDone when it finishes
 func (cm *ClusterManager) startHealthValidator(ctx context.Context) {
 	defer close(cm.healthValidatorDone)
+	// Registered after the close, so it runs before it: a Start waiting for this
+	// epoch's done channel marks its own UNVERIFIED only after the reset.
+	defer cm.healthValidatorStopped()
+	cm.validatorRunning.Store(true) // Start set it already; this covers a direct call
 
 	cm.logger.TypedWithFields(logpkg.LogTypeKubernetes, map[string]any{
 		"validation_interval":         cm.managerConfig.ValidationInterval.String(),
@@ -130,6 +132,38 @@ func (cm *ClusterManager) startHealthValidator(ctx context.Context) {
 			cm.clustersMutex.Unlock()
 			cm.validatingNow.Store(false)
 		}
+	}
+}
+
+// healthValidatorStopped is the validator's exit: this replica no longer
+// validates, its verdicts are reset, and the clusters it leaves held (NeedsAuth,
+// soft-held informers) go to the data-path mark re-check — the reset clears
+// their statuses, not their pause.
+func (cm *ClusterManager) healthValidatorStopped() {
+	cm.validatorRunning.Store(false)
+	cm.resetValidatedStatuses()
+	cm.scheduleHeldClusters()
+}
+
+// resetValidatedStatuses returns every cluster to UNKNOWN when the validator
+// stops (its ctx ended: a replica lost the leadership, or the manager stops).
+// The statuses are the validator's verdicts; nobody refreshes them once it is
+// gone, and a former leader would otherwise keep refusing the data of a cluster
+// that was UNHEALTHY at its last pass (requireClusterReady) while the new
+// leader sees it healthy. UNKNOWN is what a replica that never validated
+// holds. The generation moves on, so a forced pass or an abandoned worker
+// finishing later cannot write a verdict back. The auth owner (authStates) is
+// left alone — it is not the validator's. Watchers are not notified: the
+// streams that show these statuses are the leader's and end with it.
+func (cm *ClusterManager) resetValidatedStatuses() {
+	cm.validationGen.Add(1)
+	cm.clustersMutex.Lock()
+	defer cm.clustersMutex.Unlock()
+	for _, cluster := range cm.clusters {
+		cluster.Status = pbv1.ClusterStatus_CLUSTER_STATUS_UNKNOWN
+		cluster.ErrorMessage = ""
+		cluster.Reason = pbv1.ClusterStatusReason_CLUSTER_STATUS_REASON_UNSPECIFIED
+		cluster.unreachableOverlay = false
 	}
 }
 
@@ -744,6 +778,13 @@ func (cm *ClusterManager) processValidationResult(clusterID string, validationEr
 	if shouldNotify && !suppressNotification {
 		cm.notifyValidationResult(clusterID, oldStatus, newStatus, errorMessage, snapshot)
 	}
+	if newStatus == pbv1.ClusterStatus_CLUSTER_STATUS_UNHEALTHY {
+		// Every UNHEALTHY write passes here — the data path's marks and a
+		// verdict landing after the validator stopped alike. Where no validator
+		// runs nothing else would ever clear it (stamp_revalidation.go); a
+		// no-op where one runs.
+		cm.scheduleStampRevalidation(clusterID)
+	}
 }
 
 func (cm *ClusterManager) classifyValidationResult(
@@ -817,114 +858,6 @@ func (cm *ClusterManager) notifyValidationResult(
 		Action: pbv1.ClusterUpdate_MODIFIED, ChangeType: pbv1.ClusterUpdate_CHANGE_TYPE_STATUS_ONLY,
 		Cluster: mapClusterToProto(snapshot),
 	})
-}
-
-// updateDiscoveryCache updates the Discovery cache of a cluster.
-//
-// An inline Discovery update inside the health validator.
-//
-// Parameters:
-//   - ctx: parent context (may be cancelled on graceful shutdown)
-//   - clusterID: cluster ID
-//
-// Logic:
-//  1. Create a Discovery client
-//  2. Get or create the Discovery cache
-//  3. Update the cache from the Kubernetes Discovery API (with a timeout)
-//  4. Errors are logged but do NOT affect the health status (error isolation)
-//
-// NON-BLOCKING: errors are not propagated, only logged
-func (cm *ClusterManager) updateDiscoveryCache(ctx context.Context, clusterID string) {
-	cache, err := cm.refreshDiscoveryCache(ctx, clusterID)
-	if errors.Is(err, errDiscoveryClientBuild) {
-		cm.logger.TypedWithFields(logpkg.LogTypeKubernetes, map[string]any{
-			"cluster_id": clusterID,
-			"error":      err.Error(),
-		}).Warn("Failed to create Discovery client")
-		return
-	}
-	if err != nil {
-		// Error isolation: Discovery errors do NOT affect the health status.
-		// Log at DEBUG (not WARN) because this can be normal
-		// (for example, some API groups are unavailable)
-		cm.logger.TypedWithFields(logpkg.LogTypeKubernetes, map[string]any{
-			"cluster_id": clusterID,
-			"error":      err.Error(),
-		}).Debug("Discovery cache update failed (non-critical)")
-		return
-	}
-
-	cm.logger.TypedWithFields(logpkg.LogTypeKubernetes, map[string]any{
-		"cluster_id":     clusterID,
-		"resource_count": cache.ResourceCount(),
-	}).Debug("Discovery cache updated successfully")
-}
-
-// discoveryStaleAfter: a cache this old is filled again when read through
-// EnsureDiscoveryCache. The health validator refreshes the cache of a cluster
-// it fully checks on every pass; one it checks only for reachability (an
-// exec-auth cluster) is refreshed only here.
-const discoveryStaleAfter = 5 * time.Minute
-
-// EnsureDiscoveryCache returns the cluster's Discovery cache, filled first
-// when it is empty or older than discoveryStaleAfter. A refresh that fails
-// keeps a cache that has data (the last snapshot beats none). The fill uses
-// the validator's Background build: an interactive exec plugin is refused, an
-// unknown one gets at most one attempt, bounded by its cooldown. No cache is
-// created before a client is built, so a key that stopped being a context
-// meanwhile leaves nothing behind. The caller has checked that the cluster is
-// a ready kubeconfig context the caller may see.
-func (cm *ClusterManager) EnsureDiscoveryCache(ctx context.Context, clusterID string) (*DiscoveryCache, error) {
-	cache, ok := cm.LookupDiscoveryCache(clusterID)
-	if ok && !cache.IsEmpty() && time.Since(cache.LastUpdated()) < discoveryStaleAfter {
-		return cache, nil
-	}
-	refreshed, err := cm.refreshDiscoveryCache(ctx, clusterID)
-	if err != nil && ok && !cache.IsEmpty() {
-		return cache, nil
-	}
-	return refreshed, err
-}
-
-// errDiscoveryClientBuild marks a refresh that failed before the Discovery
-// request: no client could be built (exec credential, missing context).
-var errDiscoveryClientBuild = errors.New("create Discovery client")
-
-// refreshDiscoveryCache updates the cluster's Discovery cache from the
-// Kubernetes Discovery API, bounded by the discovery timeout, and returns it.
-func (cm *ClusterManager) refreshDiscoveryCache(ctx context.Context, clusterID string) (*DiscoveryCache, error) {
-	// The discovery timeout is independent of the health validation timeout
-	discoveryCtx, cancel := context.WithTimeout(ctx, cm.managerConfig.DiscoveryTimeout)
-	defer cancel()
-
-	// Build via eager BACKGROUND — NOT User. This is a background
-	// health/discovery tick; interactive=true here (the old GetClientForContextWithTimeout
-	// default) would let a LikelyInteractive cluster pop a browser on a background tick.
-	// ExecIntentBackground = acquireAllowed(backgroundAcquireAllowed) + cooldown overlay,
-	// no browser. The IsBackgroundPaused gate continues to short-circuit upstream.
-	restConfig, err := cm.GetExecRestConfig(discoveryCtx, clusterID, ExecIntentBackground)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", errDiscoveryClientBuild, err)
-	}
-
-	// Bound the Discovery GET. ServerPreferredResources()
-	// (discovery_cache.go) is context-less, so restConfig.Timeout is the ONLY
-	// effective bound — same pattern as ValidateClusterHealth (cluster_client.go)
-	// and GetClientForContextBackground (cluster_client.go). Config-sourced
-	// (lifecycle_defaults.go, default 5s) — no new env.
-	// Race-safe: GetExecRestConfig returns a per-call shallow copy (exec_resolve.go).
-	restConfig.Timeout = cm.managerConfig.DiscoveryTimeout
-
-	client, err := kubernetes.NewForConfig(restConfig)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", errDiscoveryClientBuild, err)
-	}
-
-	cache := cm.GetOrCreateDiscoveryCache(clusterID)
-	if err := cache.UpdateFromCluster(client.Discovery()); err != nil {
-		return nil, err
-	}
-	return cache, nil
 }
 
 // TryAcquireValidationGate tries to take the gate for all-clusters validation.

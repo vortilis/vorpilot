@@ -24,6 +24,28 @@ app tells its users after an update is not this file but its own notes,
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-14
+
+### Desktop and Server CE — added
+
+- An Upgrade tab in Cluster Health: what a Kubernetes upgrade would break, one minor version at a time — version support dates, kubelet skew, removed APIs and who still uses them, drain blockers, chart `kubeVersion`, node OS and runtime, kube-proxy mode, removed in-tree volume plugins.
+- The Upgrade tab checks EKS add-ons and third-party components (cert-manager, ingress-nginx, cluster-autoscaler and others) against the Kubernetes versions their projects support, and warns about webhooks, APIs and conversions whose backend is gone.
+- The Upgrade report can be viewed, copied or saved as Markdown.
+
+### Desktop and Server CE — changed
+
+- A resource's detail page shows the same action toolbar as the table instead of an Actions menu.
+- Deploy forces a change only when the confirmation's checkbox is set, and reads manifests as kubectl does (Lists, flow YAML, `---` separators).
+
+### Desktop and Server CE — fixed
+
+- A drilldown no longer shows every pod for a moment before the filtered list.
+- Deploy no longer loads forever for a type the cluster does not serve or a cluster that is not available.
+- Logs: a cluster that rejected its credentials stops the panel with Retry; a reopened stream keeps the selected time range.
+- Closing a terminal ends its shell in the container; a terminal closed by the app says why.
+- Suspend and Resume retry a conflicting write instead of failing.
+- A client certificate renewed on disk is used by clusters and port-forward without a restart.
+
 ## [0.14.3] - 2026-12-09
 
 ### Desktop — added

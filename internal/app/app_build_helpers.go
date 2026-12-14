@@ -3,7 +3,6 @@ package app
 
 import (
 	"fmt"
-	"sync/atomic"
 
 	"github.com/prometheus/client_golang/prometheus"
 
@@ -37,9 +36,6 @@ type baseRuntimeDeps struct {
 	clientPool         *kubernetes.ClientPool
 	handlers           actionHandlers
 	printerRegistry    *printers.Registry
-	// clusterManagerReady is set once ClusterManager has started (the App's,
-	// shared with the port-forward runtime's deps).
-	clusterManagerReady *atomic.Bool
 }
 
 func buildBaseRuntimeDeps(
@@ -48,7 +44,7 @@ func buildBaseRuntimeDeps(
 	instance Instance,
 	log *logpkg.Logger,
 ) (baseRuntimeDeps, error) {
-	deps := baseRuntimeDeps{clusterManagerReady: new(atomic.Bool)}
+	var deps baseRuntimeDeps
 	deps.pools = initPools(cfg, clusterManager, instance, log)
 	deps.metricsCollector = newMetricsCollector(cfg, deps.pools, log)
 	registry, err := newMetricsRegistry(cfg, deps.metricsCollector, deps.pools, clusterManager)
@@ -67,6 +63,7 @@ func buildBaseRuntimeDeps(
 
 	deps.sessionManager = session.NewSessionManager()
 	deps.sessionManager.ConfigureShutdownTimeout(cfg.Lifecycle.Sessions.ShutdownTimeout)
+	deps.sessionManager.ConfigureExecCloseGrace(cfg.Lifecycle.Sessions.ExecCloseGrace)
 	deps.debugServer = newDebugServer(
 		cfg, deps.pools, clusterManager, deps.kubeletStatsClient, deps.sessionManager,
 		deps.metricsCollector, registry, log)
@@ -182,8 +179,7 @@ func buildRPCServices(
 	}
 	portForwardRuntime, err := buildPortForwardRuntime(ext, PortForwardDeps{
 		Config: cfg, Sessions: runtimeDeps.sessionManager, SessionService: services.session, Licence: licence,
-		Instance: instance, Readiness: readiness, Metrics: metrics,
-		ClusterManagerReady: runtimeDeps.clusterManagerReady.Load, Log: log,
+		Instance: instance, Readiness: readiness, Metrics: metrics, Log: log,
 	})
 	if err != nil {
 		return rpcServiceDeps{}, fmt.Errorf("initialize port-forward runtime: %w", err)
@@ -206,6 +202,12 @@ func buildRPCServices(
 	if err := grpcServer.RegisterService(&pbv1.HelmService_ServiceDesc, helmService); err != nil {
 		releaseUnstartedRPCDeps(portForwardRuntime)
 		return rpcServiceDeps{}, fmt.Errorf("register helm service: %w", err)
+	}
+	// Upgrade readiness (Cluster Health): the same way, in every deployment.
+	upgradeService := service.NewUpgradeService(clusterManager, runtimeDeps.pools.accessRegistry, log)
+	if err := grpcServer.RegisterService(&pbv1.UpgradeService_ServiceDesc, upgradeService); err != nil {
+		releaseUnstartedRPCDeps(portForwardRuntime)
+		return rpcServiceDeps{}, fmt.Errorf("register upgrade service: %w", err)
 	}
 	if licence != nil {
 		if err := licence.RegisterServices(grpcServer); err != nil {
@@ -280,6 +282,12 @@ func assembleApp(
 	extensionStartsClusterManager bool,
 	licence Licence,
 ) *App {
+	if extensionStartsClusterManager {
+		// The extension decides when (and whether) ClusterManager starts, so the
+		// health validator may not run in this process: the data-path auth
+		// marks it would clear are re-checked here instead.
+		clusterManager.EnableAuthMarkRecheck()
+	}
 	application := &App{
 		config:                        cfg,
 		logger:                        log,
@@ -306,7 +314,6 @@ func assembleApp(
 		extensionStartsClusterManager: extensionStartsClusterManager,
 		licence:                       licence,
 		portForwardRuntime:            rpcDeps.portForwardRuntime,
-		clusterManagerReady:           runtimeDeps.clusterManagerReady,
 		metricsStore:                  rpcDeps.metricsStore,
 	}
 	if runtimeDeps.debugServer != nil {

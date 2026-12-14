@@ -27,6 +27,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/util/retry"
 
 	pbv1 "vortilis.com/vorpilot/gen/go/scout/v1"
 	logpkg "vortilis.com/vorpilot/pkg/logger"
@@ -53,11 +54,6 @@ const (
 	// neverMatchValue is the never-match key's value: no node carries it.
 	neverMatchValue = "never-match"
 )
-
-// suspendConflictAttempts is how often a target is read and written when its
-// write meets a newer version (409): once more on a fresh read is enough for
-// the usual cause, a controller's status update between the two.
-const suspendConflictAttempts = 2
 
 // Notes of a SUCCESS that did not do the obvious thing.
 const (
@@ -161,16 +157,20 @@ type workloadTarget struct {
 }
 
 // withConflictRetry runs one read-and-write of a target again on a fresh
-// read when the write met a newer version (409).
+// read when the write met a newer version (409), with growing pauses
+// (retry.DefaultBackoff: 4 attempts, about 310 ms of pauses in all). A
+// controller rolling the workload out — just created, scaled, restarted —
+// updates its status several times a second, so back-to-back attempts can
+// all meet a newer version. The pauses do not watch ctx: a cancel fails the
+// next read at once, after at most one pause. The last attempt's error is
+// returned, a conflict included.
 func withConflictRetry(run func() (workloadOutcome, error)) (workloadOutcome, error) {
 	var outcome workloadOutcome
-	var err error
-	for range suspendConflictAttempts {
+	err := retry.RetryOnConflict(retry.DefaultBackoff, func() error {
+		var err error
 		outcome, err = run()
-		if !apierrors.IsConflict(err) {
-			return outcome, err
-		}
-	}
+		return err
+	})
 	return outcome, err
 }
 

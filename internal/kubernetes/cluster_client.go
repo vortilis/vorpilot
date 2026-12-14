@@ -27,6 +27,14 @@ import (
 // transient client-construction failures. Long-lived streams must not retry it.
 var ErrClusterContextNotFound = errors.New("cluster context not found")
 
+// NewClusterNotFoundError is the error for a cluster ID that names nothing: no
+// kubeconfig context, or a key the remote provider found no cluster for. One
+// format for every source, the one a visibility refusal copies
+// (accessRefusedError), so an absent cluster and a hidden one read alike.
+func NewClusterNotFoundError(clusterID string) error {
+	return fmt.Errorf("context %q not found: %w", clusterID, ErrClusterContextNotFound)
+}
+
 // NOTE: wrapExecAuthIfBypass (the lazy fork-RT installer) was DELETED.
 // All credential resolution now flows through the eager GetExecRestConfig
 // (exec_resolve.go), which disarms ExecProvider + injects creds into native
@@ -254,7 +262,7 @@ const (
 // not via the background seam.
 func (cm *ClusterManager) rawRestConfigForContext(contextName string, profile transportProfile) (*rest.Config, error) {
 	if !cm.clusterExists(contextName) {
-		return nil, fmt.Errorf("context %q not found: %w", contextName, ErrClusterContextNotFound)
+		return nil, NewClusterNotFoundError(contextName)
 	}
 
 	// Embedded mode: return the cached buffconn-derived restConfig as-is.
@@ -495,33 +503,6 @@ func (cm *ClusterManager) probeReachability(clusterID string) (reachable bool, s
 // there are no production callers of this method.
 func (cm *ClusterManager) GetRestConfigForContext(contextName string) (*rest.Config, error) {
 	return cm.rawRestConfigForContext(contextName, profileTick)
-}
-
-// GetClientForContextBackground builds a typed clientset over the BACKGROUND
-// data-path rest config (GetRestConfigForContext: interactive=false + the behavioral
-// backgroundAcquireAllowed) with the given request timeout. Used by the
-// on-demand Discovery (Tier 3) path so a cache-plugin cluster's custom-CRD lookup
-// shares the informer's Never-keyed Authenticator and silently re-mints while the
-// session is alive — instead of the interactive=true GetClientForContextWithTimeout,
-// which gates non-Silent plugins (acquireAllowed=false) and would risk a 300s
-// browser. GetRestConfigForContext returns a FRESH *rest.Config per call, so setting
-// Timeout here does not affect the informer.
-func (cm *ClusterManager) GetClientForContextBackground(contextName string, timeout time.Duration) (*kubernetes.Clientset, error) {
-	// Eager Background build: off the lazy GetRestConfigForContext fork-RT.
-	// ctx-less builder → context.Background() (Tier-3 discovery is detached; no per-RPC
-	// OIDC identity to thread, consistent with the prior background-seam build).
-	restConfig, err := cm.GetExecRestConfig(context.Background(), contextName, ExecIntentBackground)
-	if err != nil {
-		return nil, err
-	}
-	if timeout > 0 {
-		restConfig.Timeout = timeout
-	}
-	clientset, err := kubernetes.NewForConfig(restConfig)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create background clientset for context %q: %w", contextName, err)
-	}
-	return clientset, nil
 }
 
 // ValidateClusterHealth checks the reachability of a cluster.

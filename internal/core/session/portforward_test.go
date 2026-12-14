@@ -1,11 +1,17 @@
+// portforward_test.go — port-forward session construction and validation, and
+// the access each connection dials with: a resolved current config where the
+// session has a resolver, in the remote and in the embedded mode.
 package session
 
 import (
 	"context"
 	"errors"
+	"io"
+	"net/http/httptest"
 	"net/url"
 	"testing"
 
+	"go.uber.org/goleak"
 	"k8s.io/client-go/kubernetes/fake"
 	"k8s.io/client-go/rest"
 	"k8s.io/streaming/pkg/httpstream"
@@ -40,6 +46,43 @@ func TestRemotePortForwardResolvesAccessForEachConnection(t *testing.T) {
 	pfs.resolveRestConfig = func(context.Context) (*rest.Config, error) { return nil, errors.New("access unavailable") }
 	if _, err := pfs.openRemoteTunnel(context.Background(), 3, 0); err == nil || len(dialed) != 2 {
 		t.Fatalf("unavailable access must fail before dialing: err=%v dialed=%#v", err, dialed)
+	}
+}
+
+// A Desktop session dials each local connection with its current access, as the
+// remote path does: a direct cluster's client certificate renewed on disk reaches
+// a session opened before the renewal. The held config points where nothing
+// listens, so only the resolved one can connect.
+func TestEmbeddedPortForwardDialsWithCurrentAccess(t *testing.T) {
+	baseline := goleak.IgnoreCurrent()
+	defer goleak.VerifyNone(t, baseline)
+
+	spdyProtocol := scoutv1.PortForwardProtocol_PORTFORWARD_PROTOCOL_SPDY
+	server := httptest.NewServer(productionPortForwardHandler(t, spdyProtocol, func(stream httpstream.Stream) {
+		_, _ = io.Copy(io.Discard, stream)
+	}, nil))
+	defer server.Close()
+	pfs := productionPortForwardSession(t, "http://127.0.0.1:1", spdyProtocol)
+	resolves := 0
+	pfs.resolveRestConfig = func(context.Context) (*rest.Config, error) {
+		resolves++
+		return &rest.Config{Host: server.URL}, nil
+	}
+
+	for connection := 1; connection <= 2; connection++ {
+		conn, _, err := pfs.dialEmbeddedConnection()
+		if err != nil {
+			t.Fatalf("connection %d did not dial with the resolved access: %v", connection, err)
+		}
+		_ = conn.Close()
+	}
+	if resolves != 2 {
+		t.Fatalf("resolves = %d, want one per connection", resolves)
+	}
+
+	pfs.resolveRestConfig = func(context.Context) (*rest.Config, error) { return nil, errors.New("access unavailable") }
+	if _, _, err := pfs.dialEmbeddedConnection(); err == nil {
+		t.Fatal("unavailable access must fail the connection before dialing")
 	}
 }
 

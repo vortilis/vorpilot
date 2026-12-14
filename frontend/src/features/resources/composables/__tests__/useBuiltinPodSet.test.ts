@@ -365,7 +365,39 @@ metadata:
     const lines: string[] = confirmWithCheckbox.mock.calls[0][0].resourceNames
     expect(lines.some((l) => l.startsWith('RoleBinding/'))).toBe(false)
     expect(applyManifest.mock.calls[1][0].manifest).not.toContain('kind: RoleBinding')
-    expect(applyManifest.mock.calls[1][0].force).toBe(true)
+    // Deploy Anyway skips the errors only: force is the checkbox's (unchecked)
+    expect(applyManifest.mock.calls[1][0].force).toBe(false)
+  })
+
+  it('force follows the confirm checkbox', async () => {
+    getResource.mockRejectedValue(new Error('not found'))
+    applyManifest.mockResolvedValue({ success: true, status: 'SUCCESS', message: '', results: [res('Pod', 'SUCCESS')] })
+    confirmWithCheckbox.mockResolvedValue({ result: 'confirm', checkboxValue: true })
+
+    await useBuiltinPodSet().runBuiltinDeploy(input('node', NODE))
+
+    expect(applyManifest.mock.calls[1][0]).toMatchObject({ dryRun: false, force: true })
+  })
+
+  it('a field-ownership conflict opens no error dialog and is listed in the confirm dialog', async () => {
+    getResource.mockRejectedValue(new Error('not found'))
+    applyManifest
+      .mockResolvedValueOnce({
+        success: false, status: 'FAILED', message: '',
+        results: [{
+          ...res('Pod', 'FAILED', 'Conflict'), name: 'debug-pod',
+          conflicts: [{ fieldPath: '.spec.tolerations', manager: 'kubectl-client-side-apply' }],
+        }],
+      })
+      .mockResolvedValue({ success: true, status: 'SUCCESS', message: '', results: [res('Pod', 'SUCCESS')] })
+    confirmWithCheckbox.mockResolvedValue({ result: 'confirm', checkboxValue: false })
+
+    await useBuiltinPodSet().runBuiltinDeploy(input('node', NODE))
+
+    expect(showDeployDryRunErrors).not.toHaveBeenCalled()
+    expect(confirmWithCheckbox.mock.calls[0][0].notes).toContain(
+      '⚠ Pod/debug-pod: .spec.tolerations is managed by kubectl-client-side-apply')
+    expect(applyManifest.mock.calls[1][0].force).toBe(false)
   })
 
   it('declining at the confirm applies nothing', async () => {

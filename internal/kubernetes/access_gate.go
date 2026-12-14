@@ -148,18 +148,18 @@ func (cm *ClusterManager) AccessKey(clusterID string) (clusteraccess.Key, bool) 
 	return clusteraccess.Key{}, false
 }
 
-// accessRefusedError is the refusal for an invisible cluster. Its text is
-// built with the same format as rawRestConfigForContext's missing-context
-// error (cluster_client.go) — pinned by TestAccessRefusedError_SameTextAsMissingContext —
-// and it unwraps to both ErrClusterContextNotFound (status mapping) and
-// clusteraccess.ErrNotVisible (so callers that must not cache a refusal can tell
-// it from a genuinely absent context).
+// accessRefusedError is the refusal for an invisible cluster. Its text is the
+// missing-cluster error's (NewClusterNotFoundError, cluster_client.go) —
+// pinned by TestAccessRefusedError_SameTextAsMissingContext — and it unwraps to
+// both ErrClusterContextNotFound (status mapping) and clusteraccess.ErrNotVisible
+// (so callers that must not cache a refusal can tell it from a genuinely absent
+// context).
 type accessRefusedError struct {
 	clusterID string
 }
 
 func (e *accessRefusedError) Error() string {
-	return fmt.Sprintf("context %q not found: %s", e.clusterID, ErrClusterContextNotFound.Error())
+	return NewClusterNotFoundError(e.clusterID).Error()
 }
 
 func (e *accessRefusedError) Unwrap() []error {

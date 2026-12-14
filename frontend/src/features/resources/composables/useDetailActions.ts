@@ -3,7 +3,8 @@
  *
  * Thin wrapper over hotkeyRegistry + resourceActions dispatcher.
  * Filters actions by resource kind, excludes action.describe.
- * Flat list (no grouping) -- dropdown renders items sequentially.
+ * Flat list in registry order; the page's toolbar (ResourceActionToolbar)
+ * pairs view / panel actions into split buttons, as the table's does.
  *
  * The keyboard half is useDetailActionKeyboard (layer 'detail-action'), as
  * the table splits useTableActions and useResourceActionKeyboard; both
@@ -29,7 +30,7 @@ export interface UseDetailActionsOptions {
 }
 
 export interface UseDetailActionsReturn {
-  /** Flat list of actions for dropdown */
+  /** Flat list of actions for the toolbar */
   actions: ComputedRef<HotkeyDefinition[]>
   /** Execute action by definition */
   executeAction: (action: HotkeyDefinition) => void

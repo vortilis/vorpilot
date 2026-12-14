@@ -186,8 +186,8 @@ func (s *ActionService) mapGetManifestError(err error, clusterID string) error {
 //   - Dry-run mode
 //   - Force apply option
 //   - Field manager management
-//   - Multi-document YAML support
-//   - Auto-detection of YAML vs JSON format
+//   - YAML or JSON, several documents, Lists and JSON arrays applied as their
+//     items (operations/apply_parse.go)
 //
 // Error handling:
 //   - InvalidArgument: Missing cluster_id or manifest, invalid manifest format

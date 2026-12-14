@@ -152,6 +152,12 @@ type SessionsConfig struct {
 	// 0 disables exec reaping. ENV: SCOUT_SESSION_EXEC_IDLE_TTL (default: 30m)
 	ExecIdleTTL time.Duration `json:"exec_idle_ttl"`
 
+	// ExecCloseGrace — how long closing a terminal (TTY exec session) lets its
+	// shell end on its own (^C ^C, then ^D, in rounds) before the stream is
+	// cut. 0 cuts at once, which leaves the shell running in the container.
+	// ENV: SCOUT_SESSION_EXEC_CLOSE_GRACE (default: 2s, 0–3s)
+	ExecCloseGrace time.Duration `json:"exec_close_grace"`
+
 	// PfIdleTTL — port-forward reap threshold when auto-close enabled.
 	// 0 disables PF reaping. ENV: SCOUT_SESSION_PF_IDLE_TTL (default: 8h)
 	PfIdleTTL time.Duration `json:"pf_idle_ttl"`
@@ -193,6 +199,13 @@ const (
 	MaxSessionsShutdownTimeout = 5 * time.Minute
 )
 
+// MaxSessionsExecCloseGrace bounds SessionsConfig.ExecCloseGrace below the
+// credential session close timeout (5s) that bounds a close from a request or
+// a credential change: the cut and the wait for the workers need time after
+// the grace, or every such close of a shell that does not end would report a
+// close that did not finish in time.
+const MaxSessionsExecCloseGrace = 3 * time.Second
+
 // Validate returns an error for invalid SessionsConfig values.
 //
 // Zero durations / counts mean "disabled" for their respective fields,
@@ -202,6 +215,10 @@ const (
 func (c SessionsConfig) Validate() error {
 	if c.ExecIdleTTL < 0 {
 		return fmt.Errorf("sessions.exec_idle_ttl must be >= 0, got %s", c.ExecIdleTTL)
+	}
+	if c.ExecCloseGrace < 0 || c.ExecCloseGrace > MaxSessionsExecCloseGrace {
+		return fmt.Errorf("sessions.exec_close_grace must be between 0 and %s, got %s",
+			MaxSessionsExecCloseGrace, c.ExecCloseGrace)
 	}
 	if c.PfIdleTTL < 0 {
 		return fmt.Errorf("sessions.pf_idle_ttl must be >= 0, got %s", c.PfIdleTTL)
@@ -443,7 +460,8 @@ type ClusterManagerConfig struct {
 
 	// Remote cluster discovery of the data path: every replica that
 	// serves a remote cluster's requests keeps its own snapshot
-	// (kubernetes.remoteDiscoveryResolver). The core reads no environment for
+	// (kubernetes.replicaDiscoveryResolver; the direct clusters' instance follows
+	// ValidationInterval instead and never reads these). The core reads no environment for
 	// these: a process may override them on its ClusterManager before it
 	// serves (ClusterManager.ConfigureRemoteDiscovery); the fields keep the
 	// defaults.

@@ -75,7 +75,10 @@ type SessionServiceClient interface {
 	// The stream stays open until the process ends or the session is closed
 	WatchExecOutput(ctx context.Context, in *WatchOutputRequest, opts ...grpc.CallOption) (SessionService_WatchExecOutputClient, error)
 	// Exec: Close session (unary)
-	// Closes the exec session cleanly and frees its resources
+	// Closes the exec session and frees its resources. A session with a TTY
+	// first asks its shell to end (Ctrl+C, then Ctrl+D) within a short close
+	// grace, so the call may take that long; output is no longer sent once the
+	// close has begun.
 	CloseExecSession(ctx context.Context, in *CloseExecSessionRequest, opts ...grpc.CallOption) (*CloseExecSessionResponse, error)
 }
 
@@ -274,7 +277,10 @@ type SessionServiceServer interface {
 	// The stream stays open until the process ends or the session is closed
 	WatchExecOutput(*WatchOutputRequest, SessionService_WatchExecOutputServer) error
 	// Exec: Close session (unary)
-	// Closes the exec session cleanly and frees its resources
+	// Closes the exec session and frees its resources. A session with a TTY
+	// first asks its shell to end (Ctrl+C, then Ctrl+D) within a short close
+	// grace, so the call may take that long; output is no longer sent once the
+	// close has begun.
 	CloseExecSession(context.Context, *CloseExecSessionRequest) (*CloseExecSessionResponse, error)
 	mustEmbedUnimplementedSessionServiceServer()
 }

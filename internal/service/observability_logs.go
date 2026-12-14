@@ -111,7 +111,15 @@ func (s *ObservabilityService) WatchPodLogs(
 	return s.forwardPodLogs(streamCtx, req, stream, logStream)
 }
 
+// logStreamFailure is a log stream's startup failure with its k8sstatus code.
+// A direct cluster that rejected Scout's credentials says so in the text
+// (k8sstatus.ClusterCredentialsRejected): its FailedPrecondition is final for
+// the client, while a cluster not ready yet, with the same code, is retried.
 func logStreamFailure(err error, operation, clusterID string) error {
+	if k8sstatus.CredentialsRejected(err, clusterID) {
+		return status.Errorf(codes.FailedPrecondition, "failed to %s: %s: %v",
+			operation, k8sstatus.ClusterCredentialsRejected, err)
+	}
 	return k8sstatus.Errorf(err, clusterID, "failed to %s: %v", operation, err)
 }
 

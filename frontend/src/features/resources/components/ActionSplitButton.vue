@@ -4,7 +4,7 @@
  * button: the chosen action with its label and shortcut, and a chevron opening
  * the group's actions with a check at the chosen one. Choosing in the menu only
  * makes that action the button's (kept by useToolbarGroupChoice); it runs
- * nothing. Looks like the table's other toolbar buttons.
+ * nothing. Looks like the toolbar's other buttons (ToolbarButton).
  */
 import { ChevronDown } from 'lucide-vue-next'
 import {
@@ -63,7 +63,7 @@ function onChoose(id: unknown): void {
 </template>
 
 <style scoped>
-/* The table's .action-btn, split in two halves sharing one frame. */
+/* ToolbarButton's .action-btn, split in two halves sharing one frame. */
 .split {
   display: flex;
   align-items: stretch;

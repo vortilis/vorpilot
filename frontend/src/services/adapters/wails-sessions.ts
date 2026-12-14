@@ -42,6 +42,7 @@ import {
 } from '../../../wailsjs/go/backend/ScoutBackend'
 import { useSubscriptionLifecycle } from '@/composables/useSubscriptionLifecycle'
 import { cancelListenersLater } from './wails-listeners'
+import { DESKTOP_CREDENTIALS_REJECTED_MESSAGE, rejectsClusterCredentials } from './logStreamErrors'
 import type {
   ApiGroupsResponse,
   CanPortForwardResult,
@@ -82,6 +83,21 @@ import type {
 // ObservabilityService - Log Streaming
 // ============================================================
 
+/**
+ * The ERROR a log stream's failure reports (the Desktop backend's
+ * logWatchEndPayload): its code classified like the gRPC-Web adapter's
+ * logTransportErrorCode — a FailedPrecondition that names a rejected cluster
+ * credential included (logStreamErrors.ts), with the text that says what to do.
+ */
+export function logWailsErrorEntry(error: { error: string; code?: string }): LogEntry {
+  const rejected = error.code === 'FailedPrecondition' && rejectsClusterCredentials(error.error)
+  return {
+    eventType: 'ERROR', transportError: true, message: '',
+    errorMessage: rejected ? DESKTOP_CREDENTIALS_REJECTED_MESSAGE : error.error,
+    errorCode: rejected ? 'AUTHENTICATION_FAILED' : logWailsErrorCode(error.code),
+  }
+}
+
 function logWailsErrorCode(code?: string): LogEntry['errorCode'] | undefined {
   if (code === 'Unauthenticated') return 'AUTHENTICATION_FAILED'
   if (code === 'PermissionDenied') return 'PERMISSION_DENIED'
@@ -120,10 +136,7 @@ export function watchPodLogs(request: PodLogsRequest, callback: LogEntryCallback
   const errorHandler = (error: { error: string; code?: string; closed?: boolean }) => {
     if (stopped || ended) return // listener cancel still pending
     console.error('[WailsAdapter] Pod logs error:', error.error)
-    if (!error.closed) callback({
-      eventType: 'ERROR', transportError: true, message: '', errorMessage: error.error,
-      errorCode: logWailsErrorCode(error.code),
-    })
+    if (!error.closed) callback(logWailsErrorEntry(error))
     notifyEnd(error.closed ? 'closed' : 'error')
   }
 
@@ -201,10 +214,7 @@ export function watchControllerLogs(request: ControllerLogsRequest, callback: Lo
   const errorHandler = (error: { error: string; code?: string; closed?: boolean }) => {
     if (stopped || ended) return // listener cancel still pending
     console.error('[WailsAdapter] Controller logs error:', error.error)
-    if (!error.closed) callback({
-      eventType: 'ERROR', transportError: true, message: '', errorMessage: error.error,
-      errorCode: logWailsErrorCode(error.code),
-    })
+    if (!error.closed) callback(logWailsErrorEntry(error))
     notifyEnd(error.closed ? 'closed' : 'error')
   }
 

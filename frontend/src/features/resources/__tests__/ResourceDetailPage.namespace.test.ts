@@ -1,7 +1,7 @@
 /**
  * ResourceDetailPage.namespace.test.ts — a Secret or ConfigMap
  * opened without ?ns= says the namespace is missing and opens nothing: no
- * live stream, no hotkeys, no Actions, Pin, Topology or Refresh. With the
+ * live stream, no hotkeys, no action toolbar, Pin, Topology or Refresh. With the
  * namespace, and for any other kind without it, the page works as before.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest'
@@ -61,7 +61,7 @@ describe('ResourceDetailPage without a namespace', () => {
       expect(page.find('[data-testid="detail-namespace-missing"]').exists()).toBe(true)
       expect(liveEnabled?.()).toBe(false)
       expect(toValue(keyboardEnabled as () => boolean)).toBe(false)
-      expect(page.text()).not.toContain('Actions')
+      expect(page.find('[data-testid="detail-actions"]').exists()).toBe(false)
       expect(page.find('[title="Pin"]').exists()).toBe(false)
       expect(page.find('[title="Topology"]').exists()).toBe(false)
       expect(page.find('[title="Refresh"]').exists()).toBe(false)
@@ -72,7 +72,7 @@ describe('ResourceDetailPage without a namespace', () => {
       expect(page.find('[data-testid="detail-namespace-missing"]').exists()).toBe(false)
       expect(liveEnabled?.()).toBe(true)
       expect(toValue(keyboardEnabled as () => boolean)).toBe(true)
-      expect(page.text()).toContain('Actions')
+      expect(page.find('[data-testid="detail-actions"]').exists()).toBe(true)
       expect(page.find('[title="Pin"]').exists()).toBe(true)
     })
   }
@@ -82,7 +82,7 @@ describe('ResourceDetailPage without a namespace', () => {
       const page = open(kind)
       expect(page.find('[data-testid="detail-namespace-missing"]').exists()).toBe(false)
       expect(liveEnabled?.()).toBe(true)
-      expect(page.text()).toContain('Actions')
+      expect(page.find('[data-testid="detail-actions"]').exists()).toBe(true)
     })
   }
 })

@@ -1430,7 +1430,8 @@ type ResourceApplyResult struct {
 	sizeCache     protoimpl.SizeCache
 	unknownFields protoimpl.UnknownFields
 
-	// Position of the document in the YAML (0-based index)
+	// Position of the object in the manifest (0-based): empty documents are
+	// skipped, and a List or a JSON array counts as its items.
 	DocumentIndex int32 `protobuf:"varint,1,opt,name=document_index,json=documentIndex,proto3" json:"document_index,omitempty"`
 	// Resource identification
 	ApiVersion string `protobuf:"bytes,2,opt,name=api_version,json=apiVersion,proto3" json:"api_version,omitempty"` // "apps/v1", "v1"

@@ -1,5 +1,5 @@
 /**
- * saveTextFile.ts — saves generated text (a CSV or JSON export) as a file.
+ * saveTextFile.ts — saves generated text (a CSV, JSON or Markdown export) as a file.
  *
  * - Desktop: the adapter's saveTextFile writes it to the Downloads folder
  *   under a unique name (a "(1)" suffix when the name is taken) and returns the
@@ -17,6 +17,13 @@ export interface SaveTextFileResult {
   error?: string
 }
 
+/** The download's media type by the file's extension; plain text otherwise. */
+const MEDIA_TYPES: Record<string, string> = {
+  json: 'application/json',
+  csv: 'text/csv;charset=utf-8',
+  md: 'text/markdown;charset=utf-8',
+}
+
 export async function saveTextFile(
   client: Pick<ScoutClientAdapter, 'saveTextFile'>,
   fileName: string,
@@ -26,7 +33,7 @@ export async function saveTextFile(
     const result = await client.saveTextFile(fileName, text)
     return result.error ? { ok: false, error: result.error } : { ok: true, path: result.path }
   }
-  const type = fileName.endsWith('.json') ? 'application/json' : fileName.endsWith('.csv') ? 'text/csv;charset=utf-8' : 'text/plain;charset=utf-8'
+  const type = MEDIA_TYPES[fileName.slice(fileName.lastIndexOf('.') + 1).toLowerCase()] ?? 'text/plain;charset=utf-8'
   const url = URL.createObjectURL(new Blob([new TextEncoder().encode(text)], { type }))
   try {
     const a = document.createElement('a')

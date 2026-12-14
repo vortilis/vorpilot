@@ -21,6 +21,7 @@ const successSpy = vi.fn()
 const showErrorSpy = vi.fn()
 // Undeploy flow: the macro toolbar delegates to the shared delete core.
 const deleteManifestResources = vi.fn()
+const showDeployDryRunErrors = vi.fn()
 
 vi.mock('@/services/scoutClient', () => ({
   useScoutClient: () => ({ applyManifest }),
@@ -43,11 +44,11 @@ vi.mock('@/stores/actionDialogsStore', () => ({
   }),
 }))
 
-vi.mock('@/composables/yamlEditor', () => ({
+vi.mock('@/composables/yamlEditor/useDeployValidation', () => ({
   useDeployValidation: () => ({
     checkNamespaceWarnings: () => [],
     showNamespaceWarnings: vi.fn(),
-    showDeployDryRunErrors: vi.fn(),
+    showDeployDryRunErrors,
   }),
 }))
 
@@ -212,6 +213,54 @@ describe('useMacroToolbar — deploy flow', () => {
       expect.stringContaining('Deployed'),
       expect.anything()
     )
+  })
+
+  test.each([
+    [false, false],
+    [true, true],
+  ])('Deploy Anyway, checkbox %s → apply with force %s', async (checked, force) => {
+    applyManifest
+      .mockResolvedValueOnce({
+        success: false,
+        status: 'FAILED',
+        message: '',
+        results: [{
+          documentIndex: 0, apiVersion: 'apps/v1', kind: 'Deployment', name: 'web', namespace: 'default',
+          status: 'FAILED', errorMessage: 'admission webhook denied the request',
+        }],
+      }) // dry-run
+      .mockResolvedValueOnce({ success: true, status: 'SUCCESS', successful: 1, results: [] }) // apply
+    showDeployDryRunErrors.mockResolvedValueOnce(true)
+    confirmWithCheckbox.mockResolvedValue({ result: 'confirm', checkboxValue: checked })
+
+    const { executeMacro } = useMacroToolbar({ clusterId: 'c1' })
+    await executeMacro(2)
+
+    expect(applyManifest).toHaveBeenNthCalledWith(2, expect.objectContaining({ dryRun: false, force }))
+  })
+
+  test('a field-ownership conflict opens no error dialog and is listed in the confirm dialog', async () => {
+    showDeployDryRunErrors.mockClear()
+    applyManifest
+      .mockResolvedValueOnce({
+        success: false,
+        status: 'FAILED',
+        message: '',
+        results: [{
+          documentIndex: 0, apiVersion: 'apps/v1', kind: 'Deployment', name: 'web', namespace: 'default',
+          status: 'FAILED', reason: 'Conflict', errorMessage: 'Apply failed with 1 conflict',
+          conflicts: [{ fieldPath: '.spec.replicas', manager: 'kube-controller-manager' }],
+        }],
+      }) // dry-run
+      .mockResolvedValueOnce({ success: true, status: 'SUCCESS', successful: 1, results: [] }) // apply
+    confirmWithCheckbox.mockResolvedValue({ result: 'confirm', checkboxValue: false })
+
+    const { executeMacro } = useMacroToolbar({ clusterId: 'c1' })
+    await executeMacro(2)
+
+    expect(showDeployDryRunErrors).not.toHaveBeenCalled()
+    expect(confirmWithCheckbox.mock.calls[0][0].notes).toContain(
+      '⚠ Deployment/web: .spec.replicas is managed by kube-controller-manager')
   })
 })
 

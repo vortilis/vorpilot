@@ -6,6 +6,7 @@
  * - partitionDryRunFailures: suppresses self-provided-namespace "not found"
  *   false positives, keeps genuine failures and foreign-namespace not-found
  * - buildSuppressedInfoLine: null when empty, singular/plural namespace clause
+ * - field-ownership conflicts: their own group, the confirm dialog's lines
  */
 import { describe, test, expect } from 'vitest'
 import {
@@ -15,6 +16,8 @@ import {
   partitionDryRunFailures,
   buildSuppressedInfoLine,
   buildSuppressedInfoLines,
+  buildConflictLines,
+  buildConfirmNotes,
 } from '../dryRunNamespace'
 import type { ParsedDocument } from '../yamlValidation'
 import type {
@@ -239,5 +242,58 @@ describe('partitionDryRunFailures — CRD the manifest defines', () => {
     ]), new Set(), new Set(), kinds)
     expect(partition.realFailures).toHaveLength(3)
     expect(partition.suppressedKind).toEqual([])
+  })
+})
+
+describe('partitionDryRunFailures — field-ownership conflicts', () => {
+  const conflicted: ResourceApplyResult = {
+    ...failed('Deployment', 'web', 'default', 'Apply failed with 2 conflicts'),
+    reason: 'Conflict',
+    conflicts: [
+      { fieldPath: '.spec.replicas', manager: 'kube-controller-manager' },
+      { fieldPath: '.metadata.labels.app', manager: '' },
+    ],
+  }
+
+  test('a document with conflicts leaves the failures for the confirm dialog', () => {
+    const partition = partitionDryRunFailures(response([
+      conflicted,
+      failed('Pod', 'p', 'default', 'admission webhook denied the request'),
+    ]), new Set())
+    expect(partition.conflicts).toEqual([conflicted])
+    expect(partition.realFailures.map((r) => r.name)).toEqual(['p'])
+  })
+
+  test('a Conflict without field detail stays a failure', () => {
+    const bare = { ...failed('ConfigMap', 'c', 'default', 'Apply failed with 1 conflict'), reason: 'Conflict' }
+    expect(partitionDryRunFailures(response([bare]), new Set()).realFailures).toEqual([bare])
+  })
+
+  test('one line per resource and manager, then what Force apply does', () => {
+    const two = {
+      ...conflicted,
+      name: 'api',
+      conflicts: [
+        { fieldPath: '.data.a', manager: 'kubectl-create' },
+        { fieldPath: '.data.b', manager: 'kubectl-create' },
+      ],
+    }
+    expect(buildConflictLines([conflicted, two])).toEqual([
+      '⚠ Deployment/web: .spec.replicas is managed by kube-controller-manager',
+      '⚠ Deployment/web: .metadata.labels.app is managed by another controller',
+      '⚠ Deployment/api: .data.a, .data.b are managed by kubectl-create',
+      'Check "Force apply" to take these fields over. Without it, these resources fail.',
+    ])
+    expect(buildConflictLines([])).toEqual([])
+  })
+
+  test('the confirm notes put deferred validation before conflicts', () => {
+    const partition = partitionDryRunFailures(response([
+      conflicted,
+      failed('Pod', 'debug-pod', 'vorp-debug', 'namespaces "vorp-debug" not found'),
+    ]), new Set(['vorp-debug']))
+    const notes = buildConfirmNotes(partition)
+    expect(notes[0]).toMatch(/^ℹ Pod\/debug-pod/)
+    expect(notes.slice(1)).toEqual(buildConflictLines([conflicted]))
   })
 })

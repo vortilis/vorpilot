@@ -1,0 +1,270 @@
+#!/usr/bin/env python3
+"""upgrade-data — the data the upgrade-readiness check embeds.
+
+  upgrade-data generate [--out PATH] [--from-dir DIR] [--date YYYY-MM-DD]
+      Fetch the release cycles of Kubernetes, Amazon EKS, Google Kubernetes
+      Engine and Azure Kubernetes Service from endoflife.date (MIT licensed,
+      attributed in NOTICE) and write them as the JSON the Go package
+      internal/core/upgrade embeds (default --out is that package's
+      data/support.json). --from-dir reads <product>.json files saved from the
+      same API instead of fetching (tests, offline review). --date is the date
+      the data is stamped with (default: today, UTC).
+
+  upgrade-data addons [--out PATH] [--from FILE] [--date YYYY-MM-DD]
+      Read every EKS add-on's versions and the Kubernetes minors each runs on
+      from `aws eks describe-addon-versions` — it needs AWS credentials, which
+      the AWS CLI takes from the environment (AWS_PROFILE, AWS_REGION, …) — and
+      write those of the add-ons the check knows (ADDONS) as the JSON it embeds
+      (default data/eks-addons.json). --from reads a saved answer of that call
+      instead, and then needs --date: the day it was saved.
+
+Run by hand before a release (make upgrade-data, make upgrade-data-eks); the
+app never fetches at run time. Each product's endoflife.date labels are
+checked against the phases this script expects, so a change of their meaning
+stops the run instead of shifting what the app calls "standard" or "extended"
+support; an add-on missing from AWS's answer, or a version or minor that does
+not parse, stops it too.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import re
+import subprocess
+import sys
+import urllib.request
+from pathlib import Path
+
+API = "https://endoflife.date/api/v1/products/{product}/"
+DATA_DIR = Path(__file__).resolve().parent.parent / "internal" / "core" / "upgrade" / "data"
+DEFAULT_OUT = DATA_DIR / "support.json"
+DEFAULT_ADDONS_OUT = DATA_DIR / "eks-addons.json"
+
+# The EKS add-ons the upgrade check recognises (internal/core/upgrade
+# components.go names the same; a Go test holds the two together): those whose
+# image tag is the add-on's version. eks-pod-identity-agent and
+# amazon-cloudwatch-observability are not among them — their images are
+# versioned apart from the add-on.
+ADDONS = (
+    "vpc-cni", "coredns", "kube-proxy", "aws-ebs-csi-driver", "aws-efs-csi-driver",
+    "snapshot-controller", "aws-guardduty-agent", "aws-mountpoint-s3-csi-driver",
+    "eks-node-monitoring-agent", "metrics-server",
+)
+ADDON_VERSION = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?$")
+EKS_BUILD = re.compile(r"eksbuild\.(\d+)")
+
+# product -> (title, [(endoflife field, endoflife label, our phase name)]).
+# The fields are the end dates of the phases, in order; the labels are what
+# endoflife.date calls them today, checked on every run.
+PRODUCTS: dict[str, tuple[str, list[tuple[str, str, str]]]] = {
+    "kubernetes": ("Kubernetes", [
+        ("eoas", "Active Support", "Active support"),
+        ("eol", "Maintenance Support", "Maintenance support"),
+    ]),
+    "amazon-eks": ("Amazon EKS", [
+        ("eol", "End of Support", "Standard support"),
+        ("eoes", "Extended Support", "Extended support"),
+    ]),
+    "google-kubernetes-engine": ("GKE", [
+        ("eoas", "Active Support", "Standard support"),
+        ("eol", "Maintenance Support", "Maintenance support"),
+    ]),
+    "azure-kubernetes-service": ("AKS", [
+        ("eol", "Support", "Standard support"),
+        ("eoes", "LTS Support", "Long-term support"),
+    ]),
+}
+
+MINOR = re.compile(r"^1\.(\d+)$")
+DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+# Releases older than this are dropped: no cluster the app reaches runs them.
+OLDEST_MINOR = 20
+
+
+class DataError(Exception):
+    """The source does not look the way this script expects."""
+
+
+def fetch(product: str) -> dict:
+    request = urllib.request.Request(API.format(product=product), headers={"User-Agent": "upgrade-data"})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return json.load(response)
+
+
+def load(product: str, from_dir: Path | None) -> dict:
+    if from_dir is None:
+        return fetch(product)
+    with open(from_dir / f"{product}.json", encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def check_date(value: object, where: str) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str) or not DATE.match(value):
+        raise DataError(f"{where}: not a date: {value!r}")
+    return value
+
+
+def convert(product: str, raw: dict) -> dict:
+    title, phases = PRODUCTS[product]
+    result = raw.get("result")
+    if not isinstance(result, dict):
+        raise DataError(f"{product}: no result object")
+    labels = result.get("labels") or {}
+    for field, label, _ in phases:
+        if labels.get(field) != label:
+            raise DataError(f"{product}: label of {field} is {labels.get(field)!r}, expected {label!r}")
+    releases = []
+    for release in result.get("releases") or []:
+        name = release.get("name")
+        match = MINOR.match(name or "")
+        if not match:
+            raise DataError(f"{product}: release name {name!r} is not 1.N")
+        if int(match.group(1)) < OLDEST_MINOR:
+            continue
+        where = f"{product} {name}"
+        entry = {
+            "minor": name,
+            "released": check_date(release.get("releaseDate"), where + " releaseDate"),
+            "ends": [check_date(release.get(field + "From"), f"{where} {field}From") for field, _, _ in phases],
+        }
+        releases.append(entry)
+    if not releases:
+        raise DataError(f"{product}: no releases")
+    releases.sort(key=lambda r: int(MINOR.match(r["minor"]).group(1)), reverse=True)
+    return {"title": title, "phases": [name for _, _, name in phases], "releases": releases}
+
+
+def generate(from_dir: Path | None, date: str) -> dict:
+    return {
+        "date": date,
+        "source": "https://endoflife.date",
+        "products": {product: convert(product, load(product, from_dir)) for product in PRODUCTS},
+    }
+
+
+def fetch_addons() -> dict:
+    proc = subprocess.run(["aws", "eks", "describe-addon-versions", "--output", "json"],
+                          capture_output=True, text=True, timeout=600, check=False)
+    if proc.returncode != 0:
+        raise DataError("aws eks describe-addon-versions failed: " + proc.stderr.strip()[:500])
+    return json.loads(proc.stdout)
+
+
+def version_key(version: str) -> tuple[int, ...]:
+    """Orders add-on versions: x.y.z, then the eksbuild number."""
+    match = ADDON_VERSION.match(version)
+    build = EKS_BUILD.search(version)
+    return tuple(int(part) for part in match.groups()) + (int(build.group(1)) if build else 0,)
+
+
+def convert_addon(name: str, raw: dict) -> dict:
+    """One add-on: its versions newest first with the minors each runs on, and
+    each minor's default version."""
+    versions, defaults = [], {}
+    for entry in raw.get("addonVersions") or []:
+        version = entry.get("addonVersion")
+        if not isinstance(version, str) or not ADDON_VERSION.match(version):
+            raise DataError(f"{name}: version {version!r} does not parse")
+        minors = []
+        for compat in entry.get("compatibilities") or []:
+            minor = compat.get("clusterVersion")
+            match = MINOR.match(minor or "")
+            if not match:
+                raise DataError(f"{name} {version}: cluster version {minor!r} is not 1.N")
+            if int(match.group(1)) < OLDEST_MINOR:
+                continue
+            minors.append(minor)
+            if compat.get("defaultVersion") is True:
+                if minor in defaults and defaults[minor] != version:
+                    raise DataError(f"{name}: two default versions for {minor}: {defaults[minor]}, {version}")
+                defaults[minor] = version
+        if minors:
+            minors.sort(key=lambda m: int(MINOR.match(m).group(1)))
+            versions.append({"version": version, "minors": minors})
+    if not versions:
+        raise DataError(f"{name}: no versions")
+    versions.sort(key=lambda v: version_key(v["version"]), reverse=True)
+    return {"defaults": dict(sorted(defaults.items(), key=lambda kv: int(MINOR.match(kv[0]).group(1)))), "versions": versions}
+
+
+def generate_addons(raw: dict, date: str) -> dict:
+    by_name = {addon.get("addonName"): addon for addon in raw.get("addons") or []}
+    missing = [name for name in ADDONS if name not in by_name]
+    if missing:
+        raise DataError("not in the answer: " + ", ".join(missing))
+    return {
+        "date": date,
+        "source": "aws eks describe-addon-versions",
+        "addons": {name: convert_addon(name, by_name[name]) for name in ADDONS},
+    }
+
+
+def dumps_addons(data: dict) -> str:
+    """The add-on data with one version per line: a thousand versions stay a
+    small file and a readable diff."""
+    lines = ["{", f' "date": {json.dumps(data["date"])},', f' "source": {json.dumps(data["source"])},', ' "addons": {']
+    names = list(data["addons"])
+    for i, name in enumerate(names):
+        addon = data["addons"][name]
+        lines.append(f"  {json.dumps(name)}: {{")
+        lines.append(f'   "defaults": {json.dumps(addon["defaults"])},')
+        lines.append('   "versions": [')
+        versions = addon["versions"]
+        for j, version in enumerate(versions):
+            lines.append("    " + json.dumps(version, separators=(",", ":")) + ("," if j < len(versions) - 1 else ""))
+        lines.append("   ]")
+        lines.append("  }" + ("," if i < len(names) - 1 else ""))
+    lines += [" }", "}"]
+    return "\n".join(lines) + "\n"
+
+
+def write(out: Path, text: str) -> None:
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(text, encoding="utf-8")
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog="upgrade-data")
+    sub = parser.add_subparsers(dest="command", required=True)
+    today = dt.datetime.now(dt.timezone.utc).date().isoformat()
+    gen = sub.add_parser("generate")
+    gen.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    gen.add_argument("--from-dir", type=Path)
+    gen.add_argument("--date", default=today)
+    addons = sub.add_parser("addons")
+    addons.add_argument("--out", type=Path, default=DEFAULT_ADDONS_OUT)
+    addons.add_argument("--from", dest="source", type=Path)
+    addons.add_argument("--date")
+    args = parser.parse_args(argv)
+    if args.date is None:
+        if args.source:
+            # A saved answer is as old as the day it was taken, not today.
+            print("upgrade-data: --from needs --date, the day the answer was saved", file=sys.stderr)
+            return 2
+        args.date = today
+    if not DATE.match(args.date):
+        print(f"upgrade-data: --date {args.date!r} is not YYYY-MM-DD", file=sys.stderr)
+        return 2
+    try:
+        if args.command == "addons":
+            raw = json.loads(args.source.read_text(encoding="utf-8")) if args.source else fetch_addons()
+            data = generate_addons(raw, args.date)
+            text = dumps_addons(data)
+            summary = f"{sum(len(a['versions']) for a in data['addons'].values())} add-on versions"
+        else:
+            data = generate(args.from_dir, args.date)
+            text = json.dumps(data, indent=1) + "\n"
+            summary = f"{sum(len(p['releases']) for p in data['products'].values())} releases"
+    except (DataError, OSError, ValueError, subprocess.TimeoutExpired) as err:
+        print(f"upgrade-data: {err}", file=sys.stderr)
+        return 1
+    write(args.out, text)
+    print(f"upgrade-data: wrote {args.out} ({summary})")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

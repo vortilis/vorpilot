@@ -91,11 +91,17 @@ func (s *HelmService) reader(ctx context.Context, clusterID string) (*helm.Reade
 // readableNamespaces lists where the caller may read Secrets, for a caller
 // refused cluster-wide; nil without an access registry.
 func (s *HelmService) readableNamespaces(clusterID string) helm.ReadableNamespaces {
-	if s.accessRegistry == nil {
+	return helmReadableNamespaces(s.accessRegistry, clusterID)
+}
+
+// helmReadableNamespaces lists where the caller may read release Secrets in
+// clusterID, for a caller refused cluster-wide; nil without a registry.
+func helmReadableNamespaces(registry *access.Registry, clusterID string) helm.ReadableNamespaces {
+	if registry == nil {
 		return nil
 	}
 	return func(ctx context.Context) ([]string, bool, error) {
-		scope, release := s.accessRegistry.Acquire(ctx, clusterID)
+		scope, release := registry.Acquire(ctx, clusterID)
 		defer release()
 		if scope == nil {
 			return nil, false, nil

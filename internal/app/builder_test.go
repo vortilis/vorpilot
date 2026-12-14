@@ -194,6 +194,9 @@ func TestDefaultConfig_AppBuildsWithoutExtension(t *testing.T) {
 	if application.extensionStartsClusterManager {
 		t.Fatal("embedded: the core starts ClusterManager itself")
 	}
+	if application.clusterManager.AuthMarkRecheckEnabled() {
+		t.Fatal("embedded: the validator clears the marks, no re-check")
+	}
 }
 
 // Note: NewEmbeddedWithOptions and NewEmbeddedWithConfig require Kubernetes cluster access.

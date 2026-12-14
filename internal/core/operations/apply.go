@@ -14,14 +14,9 @@
 //   - Dry-run mode for validation without actual changes
 //   - Force apply for conflict resolution
 //   - Customizable field manager name
-//   - Multi-document YAML support (separated by ---)
-//   - Auto-detection of YAML vs JSON format
+//   - YAML or JSON, several documents, Lists and JSON arrays expanded into
+//     their items — read as kubectl reads a file (apply_parse.go)
 //   - Idempotency detection (UNCHANGED status)
-//
-// Memory efficiency:
-// - Streaming YAML parsing for multi-document files
-// - No intermediate manifest copies
-// - Direct JSON unmarshaling
 package operations
 
 import (
@@ -30,7 +25,6 @@ import (
 	stderrors "errors"
 	"fmt"
 	"regexp"
-	"strings"
 
 	"google.golang.org/protobuf/types/known/structpb"
 	"k8s.io/apimachinery/pkg/api/errors"
@@ -39,7 +33,6 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/dynamic"
-	"sigs.k8s.io/yaml"
 
 	scoutv1 "vortilis.com/vorpilot/gen/go/scout/v1"
 	logpkg "vortilis.com/vorpilot/pkg/logger"
@@ -102,9 +95,9 @@ type applyResult struct {
 // Tracks which component/user owns which fields. Default is "kubectl-client-side-apply".
 // Different field managers can manage different fields of the same resource.
 //
-// Multi-document YAML:
-// Supports YAML files with multiple resources separated by "---".
-// Each resource is applied sequentially. If one fails, the operation continues
+// Several objects:
+// A manifest of several documents, a List or a JSON array (apply_parse.go)
+// applies its objects sequentially. If one fails, the operation continues
 // with remaining resources (best-effort approach).
 //
 // Example:
@@ -141,8 +134,8 @@ func (h *OperationHandler) ApplyManifest(
 	}
 	defer cleanup()
 
-	// Parse manifest(s) - could be single or multi-document YAML
-	resources, err := h.parseManifest(req.Manifest)
+	// Parse manifest(s): YAML or JSON, several documents, lists expanded (apply_parse.go)
+	resources, err := parseManifest(req.Manifest)
 	if err != nil {
 		h.logger.TypedWithFields(logpkg.LogTypeKubernetes, map[string]any{
 			"error": err.Error(),
@@ -323,70 +316,6 @@ func (h *OperationHandler) canceledApplyResult(
 		Status:        scoutv1.ApplyManifestResponse_FAILED,
 		ErrorMessage:  fmt.Sprintf("context canceled: %v", ctx.Err()),
 	}
-}
-
-// parseManifest parses YAML or JSON manifest into unstructured resources.
-// Supports multi-document YAML (separated by ---).
-func (h *OperationHandler) parseManifest(manifest string) ([]*unstructured.Unstructured, error) {
-	// Check if it's JSON (starts with '{' or '[')
-	trimmed := strings.TrimSpace(manifest)
-	if strings.HasPrefix(trimmed, "{") || strings.HasPrefix(trimmed, "[") {
-		return h.parseJSONManifest(manifest)
-	}
-
-	// Otherwise, treat as YAML (possibly multi-document)
-	return h.parseYAMLManifest(manifest)
-}
-
-// parseYAMLManifest parses YAML manifest, supporting multi-document format.
-func (h *OperationHandler) parseYAMLManifest(manifest string) ([]*unstructured.Unstructured, error) {
-	var resources []*unstructured.Unstructured
-
-	// Split by YAML document separator
-	docs := strings.Split(manifest, "\n---\n")
-
-	for i, doc := range docs {
-		doc = strings.TrimSpace(doc)
-		if doc == "" || doc == "---" {
-			continue
-		}
-
-		// Convert YAML to JSON first (k8s client works with JSON internally)
-		jsonBytes, err := yaml.YAMLToJSON([]byte(doc))
-		if err != nil {
-			return nil, fmt.Errorf("failed to convert YAML to JSON (document %d): %w", i+1, err)
-		}
-
-		// Unmarshal into unstructured
-		obj := &unstructured.Unstructured{}
-		if err := obj.UnmarshalJSON(jsonBytes); err != nil {
-			return nil, fmt.Errorf("failed to unmarshal resource (document %d): %w", i+1, err)
-		}
-
-		// Validate that it has apiVersion and kind
-		if obj.GetAPIVersion() == "" || obj.GetKind() == "" {
-			return nil, fmt.Errorf("resource missing apiVersion or kind (document %d)", i+1)
-		}
-
-		resources = append(resources, obj)
-	}
-
-	return resources, nil
-}
-
-// parseJSONManifest parses JSON manifest.
-func (h *OperationHandler) parseJSONManifest(manifest string) ([]*unstructured.Unstructured, error) {
-	obj := &unstructured.Unstructured{}
-	if err := json.Unmarshal([]byte(manifest), obj); err != nil {
-		return nil, fmt.Errorf("failed to unmarshal JSON: %w", err)
-	}
-
-	// Validate that it has apiVersion and kind
-	if obj.GetAPIVersion() == "" || obj.GetKind() == "" {
-		return nil, fmt.Errorf("resource missing apiVersion or kind")
-	}
-
-	return []*unstructured.Unstructured{obj}, nil
 }
 
 // applyResource applies a single resource using Server-Side Apply.

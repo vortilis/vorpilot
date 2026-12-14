@@ -16,6 +16,7 @@ export * from './types-actions'
 export * from './types-sessions'
 export * from './types-stats'
 export * from './types-helm'
+export * from './types-upgrade'
 
 // Import types needed by ScoutClientAdapter interface
 import type {
@@ -102,6 +103,7 @@ import type {
   HelmChartRef, HelmChartSourceVersions, HelmChartUpdates, HelmChartUpgradePreview, HelmSources, HelmChartProject,
   HelmChartSearch, HelmChartDetails, HelmInstallPreview, HelmChartOrigin,
 } from './types-helm'
+import type { UpgradeReport } from './types-upgrade'
 
 // Adapter interface - implemented by Wails and gRPC-Web adapters
 export interface ScoutClientAdapter {
@@ -386,6 +388,10 @@ export interface ScoutClientAdapter {
     clusterId: string, namespace: string, name: string, origin: HelmChartOrigin, chart: string, chartVersion: string,
     valuesYaml: string, createNamespace: boolean,
   ): Promise<HelmInstallPreview>
+
+  // UpgradeService - what upgrading the cluster's Kubernetes would break, every
+  // step up to the newest known minor in one call (the client picks the target).
+  checkUpgradeReadiness?(clusterId: string, signal?: AbortSignal): Promise<UpgradeReport>
 
   // ClusterService - Force Revalidate (Wails desktop only)
   // Triggers immediate Scout health revalidation for one or all clusters.

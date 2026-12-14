@@ -20,9 +20,8 @@ import { Plus, Upload } from 'lucide-vue-next'
 import VirtualTable from './components/VirtualTable.vue'
 import TablePagination from './components/TablePagination.vue'
 import MacroToolbar from './components/MacroToolbar.vue'
-import ActionSplitButton from './components/ActionSplitButton.vue'
-import { toolbarItems } from './lib/toolbarGroups'
-import { useToolbarGroupChoice } from './composables/useToolbarGroupChoice'
+import ResourceActionToolbar from './components/ResourceActionToolbar.vue'
+import ToolbarButton from './components/ToolbarButton.vue'
 import ResourceTableFooter from './components/ResourceTableFooter.vue'
 import { useTableSelection } from '@/composables/useTableSelection'
 import type { ScopeLimit } from '@/composables/useResourceAccessState'
@@ -374,11 +373,6 @@ const {
   allowedActions: props.allowedActions,
 })
 
-// The toolbar groups view / panel pairs into split buttons; the context menu
-// keeps every action in a flat list.
-const { chosen: chosenGroupActions, choose: chooseGroupAction } = useToolbarGroupChoice()
-const toolbarActionItems = computed(() => toolbarItems(availableActions.value, chosenGroupActions.value))
-
 // Resource action keyboard layer
 useResourceActionKeyboard({
   clusterId: computed(() => props.clusterId),
@@ -581,42 +575,26 @@ defineExpose({
   >
     <!-- Toolbar (action buttons + deploy) -->
     <div v-if="showToolbar" class="resource-table__toolbar">
-      <!-- Resource actions; a group (view / panel) is one split button -->
-      <template v-for="item in toolbarActionItems" :key="item.kind === 'group' ? `group:${item.group}` : item.action.id">
-        <ActionSplitButton
-          v-if="item.kind === 'group'"
-          :actions="item.actions"
-          :active="item.active"
-          :disabled="!hasActionTarget"
-          @run="executeToolbarAction"
-          @choose="id => chooseGroupAction(item.group, id)"
-        />
-        <button
-          v-else
-          class="action-btn"
-          :disabled="!hasActionTarget"
-          :title="`${item.action.label} (${formatHotkey(item.action)})`"
-          @click="executeToolbarAction(item.action)"
-        >
-          <span class="action-label">{{ item.action.label }}</span>
-          <span class="action-hotkey">{{ formatHotkey(item.action) }}</span>
-        </button>
-      </template>
+      <!-- Resource actions; a group (view / panel) is one split button. The
+           context menu keeps every action in a flat list. -->
+      <ResourceActionToolbar
+        :actions="availableActions"
+        :disabled="!hasActionTarget"
+        @run="executeToolbarAction"
+      />
 
       <!-- Spacer -->
       <div class="toolbar-spacer" />
 
       <!-- Create button — left of the macros; kinds discovery serves with "create"; not in embedded tables -->
-      <button
+      <ToolbarButton
         v-if="createVisible && createTarget"
-        class="action-btn"
+        :icon="Plus"
+        :label="`Create ${createTarget.kind}`"
         :disabled="createDisabledReason !== ''"
         :title="createDisabledReason || `Create ${createTarget.kind} from a form`"
         @click="openCreate"
-      >
-        <Plus class="action-icon" />
-        <span class="action-label">Create {{ createTarget.kind }}</span>
-      </button>
+      />
 
       <!-- Macro buttons — hidden for embedded tables (irrelevant resource-level macros) -->
       <MacroToolbar
@@ -627,16 +605,15 @@ defineExpose({
       />
 
       <!-- Deploy button (global action) — hidden for embedded tables -->
-      <button
+      <ToolbarButton
         v-if="!embedded"
-        class="action-btn action-btn--primary"
+        primary
+        :icon="Upload"
+        label="Deploy"
+        hotkey="Ctrl+Shift+N"
         title="Deploy YAML manifest (Ctrl+Shift+N)"
         @click="openDeploy"
-      >
-        <Upload class="action-icon" />
-        <span class="action-label">Deploy</span>
-        <span class="action-hotkey">Ctrl+Shift+N</span>
-      </button>
+      />
     </div>
 
     <!-- Table -->
@@ -843,65 +820,6 @@ defineExpose({
 .toolbar-spacer {
   flex: 1;
   min-width: 16px;
-}
-
-.action-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-width: 56px;
-  padding: 4px 8px;
-  background: var(--muted);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  color: var(--foreground);
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.action-btn:hover:not(:disabled) {
-  background: var(--accent);
-}
-
-.action-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.action-label {
-  font-size: 0.7rem;
-  font-weight: 500;
-  line-height: 1.2;
-}
-
-.action-hotkey {
-  font-size: 0.6rem;
-  color: var(--muted-foreground);
-  opacity: 0.8;
-  line-height: 1.2;
-}
-
-.action-icon {
-  width: 14px;
-  height: 14px;
-}
-
-.action-btn--primary {
-  background: var(--primary);
-  color: var(--primary-foreground);
-  border-color: var(--primary);
-}
-
-.action-btn--primary:hover {
-  background: var(--primary);
-  opacity: 0.9;
-}
-
-.action-btn--primary .action-hotkey {
-  color: var(--primary-foreground);
-  opacity: 0.7;
 }
 
 .empty-state {

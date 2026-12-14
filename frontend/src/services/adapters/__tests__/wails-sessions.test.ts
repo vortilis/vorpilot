@@ -93,6 +93,7 @@ import {
   watchResourceEvents,
   watchExecOutput,
 } from '../wails-sessions'
+import { CLUSTER_CREDENTIALS_REJECTED, DESKTOP_CREDENTIALS_REJECTED_MESSAGE } from '../logStreamErrors'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function emitEvent(eventName: string, payload: any) {
@@ -274,6 +275,31 @@ describe('watchPodLogs', () => {
       eventType: 'ERROR', errorCode: 'PERMISSION_DENIED', transportError: true,
     }))
     expect(onEnd).toHaveBeenCalledWith('error')
+  })
+
+  // A cluster that rejected its credentials stops the panel, with what to do.
+  test('classifies a rejected cluster credential', async () => {
+    const callback = vi.fn()
+    watchPodLogs(podRequest, callback)
+    await flushMicrotasks()
+    emitEvent(`${channelFor('scout:podlogs:')}:error`, {
+      error: 'rpc error: code = FailedPrecondition desc = failed to start pod log stream: '
+        + `${CLUSTER_CREDENTIALS_REJECTED}: Unauthorized`,
+      code: 'FailedPrecondition', closed: false,
+    })
+    expect(callback).toHaveBeenCalledWith(expect.objectContaining({
+      errorCode: 'AUTHENTICATION_FAILED', errorMessage: DESKTOP_CREDENTIALS_REJECTED_MESSAGE,
+    }))
+  })
+
+  // A cluster not ready yet answers the same code and stays a retried error.
+  test('leaves a cluster not ready yet unclassified', async () => {
+    const callback = vi.fn()
+    watchPodLogs(podRequest, callback)
+    await flushMicrotasks()
+    const error = 'rpc error: code = FailedPrecondition desc = cluster "prod" is not ready'
+    emitEvent(`${channelFor('scout:podlogs:')}:error`, { error, code: 'FailedPrecondition' })
+    expect(callback).toHaveBeenCalledWith(expect.objectContaining({ errorCode: undefined, errorMessage: error }))
   })
 
   test('uses empty containerName when not specified', async () => {

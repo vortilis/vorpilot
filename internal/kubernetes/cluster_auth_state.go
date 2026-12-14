@@ -113,7 +113,9 @@ type ClusterAuthState struct {
 // or a Silent class leaves the state unchanged (false-banner avoidance).
 // classSilent is ClassifyExecPlugin(exec) == Silent, passed by the caller
 // (wired from the backgroundAcquireAllowed class signal). Idempotent
-// under the arm guard: a second call while already NeedsAuth is a no-op.
+// under the arm guard: a second call while already NeedsAuth is a no-op. Where
+// no validator runs, a new episode joins the mark re-check
+// (stamp_revalidation.go): nothing else would ever end it there.
 func (cm *ClusterManager) OnAuthFailure(clusterID string, signInExpired bool, classSilent bool) {
 	if cm == nil {
 		return
@@ -122,14 +124,16 @@ func (cm *ClusterManager) OnAuthFailure(clusterID string, signInExpired bool, cl
 		return // never flip on a transient or a Silent class
 	}
 	cm.authStatesMu.Lock()
-	defer cm.authStatesMu.Unlock()
 	st := cm.authStateLocked(clusterID)
 	if st.armed { // already in this NeedsAuth episode — fire-once
+		cm.authStatesMu.Unlock()
 		return
 	}
 	st.phase = authNeedsAuth
 	st.reason = pbv1.ClusterStatusReason_CLUSTER_STATUS_REASON_NEEDS_AUTH
 	st.armed = true
+	cm.authStatesMu.Unlock()
+	cm.scheduleStampRevalidation(clusterID)
 }
 
 // OnResolveStart marks Acquiring on entry to the eager-resolve single-flight

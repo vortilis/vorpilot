@@ -1,7 +1,7 @@
 /**
  * actionIconMap -- Maps HotkeyDefinition.icon string to Lucide Vue component.
  *
- * Used by detail page Actions dropdown to render action icons dynamically.
+ * Used by What's new (features/whatsnew/itemView.ts) to show an action's icon.
  * Only includes icons used in hotkeys-actions.ts resource actions.
  */
 import {

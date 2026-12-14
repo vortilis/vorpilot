@@ -184,7 +184,7 @@ func (s *ApiService) getKubernetesClient(ctx context.Context, clusterName string
 		return nil, fmt.Errorf("failed to get client config for cluster %s: %w", clusterName, err)
 	}
 
-	// Pass clusterManager and clusterName for the unified 3-tier ParseGVR
+	// Pass clusterManager and clusterName for the unified ParseGVR
 	client, err := kubernetes.NewKubernetesClient(config, s.clusterManager, clusterName)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create kubernetes client: %w", err)

@@ -46,6 +46,20 @@ metadata:
     expect(result[1].content).toContain('name: second')
   })
 
+  test.each([
+    ['trailing spaces', '---   '],
+    ['a comment', '--- # the second one'],
+    ['a comment without a space', '---# x'],
+    ['CRLF', '---\r'],
+  ])('a separator with %s splits as kubectl does', (_label, separator) => {
+    const result = splitMultiDocYaml(`kind: ConfigMap\n${separator}\nkind: Secret`)
+    expect(result.map((d) => d.content.trimEnd())).toEqual(['kind: ConfigMap', 'kind: Secret'])
+  })
+
+  test('text after a separator is not a separator', () => {
+    expect(splitMultiDocYaml('kind: ConfigMap\n--- x\nkind: Secret')).toHaveLength(1)
+  })
+
   test('tracks line numbers correctly', () => {
     const content = `apiVersion: v1
 kind: ConfigMap

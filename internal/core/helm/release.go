@@ -230,13 +230,23 @@ func (t *Time) UnmarshalJSON(data []byte) error {
 // text), gzip-compressed or not (older Helm wrote it plain), refusing more than
 // maxBytes of decoded JSON (0: DefaultMaxDecodedBytes).
 func Decode(data []byte, maxBytes int64) (*Release, error) {
+	var release Release
+	if err := decodeInto(data, maxBytes, &release); err != nil {
+		return nil, err
+	}
+	return &release, nil
+}
+
+// decodeInto decodes a data.release value as Decode does into out, whose
+// fields pick what is kept: encoding/json skips the rest without keeping it.
+func decodeInto(data []byte, maxBytes int64, out any) error {
 	if maxBytes <= 0 {
 		maxBytes = DefaultMaxDecodedBytes
 	}
 	raw := make([]byte, base64.StdEncoding.DecodedLen(len(data)))
 	n, err := base64.StdEncoding.Decode(raw, bytes.TrimSpace(data))
 	if err != nil {
-		return nil, fmt.Errorf("%w: base64: %v", ErrRecordDamaged, err)
+		return fmt.Errorf("%w: base64: %v", ErrRecordDamaged, err)
 	}
 	raw = raw[:n]
 
@@ -244,21 +254,20 @@ func Decode(data []byte, maxBytes int64) (*Release, error) {
 	if len(raw) >= 2 && raw[0] == 0x1f && raw[1] == 0x8b {
 		gz, err := gzip.NewReader(reader)
 		if err != nil {
-			return nil, fmt.Errorf("%w: gzip: %v", ErrRecordDamaged, err)
+			return fmt.Errorf("%w: gzip: %v", ErrRecordDamaged, err)
 		}
 		defer func() { _ = gz.Close() }()
 		reader = gz
 	}
 	decoded, err := io.ReadAll(io.LimitReader(reader, maxBytes+1))
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrRecordDamaged, err)
+		return fmt.Errorf("%w: %v", ErrRecordDamaged, err)
 	}
 	if int64(len(decoded)) > maxBytes {
-		return nil, ErrRecordTooLarge
+		return ErrRecordTooLarge
 	}
-	var release Release
-	if err := json.Unmarshal(decoded, &release); err != nil {
-		return nil, fmt.Errorf("%w: json: %v", ErrRecordDamaged, err)
+	if err := json.Unmarshal(decoded, out); err != nil {
+		return fmt.Errorf("%w: json: %v", ErrRecordDamaged, err)
 	}
-	return &release, nil
+	return nil
 }

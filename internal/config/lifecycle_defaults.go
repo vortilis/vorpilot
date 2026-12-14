@@ -124,7 +124,7 @@ func defaultSessionConfig() SessionConfig {
 
 func defaultSessionsConfig() SessionsConfig {
 	return SessionsConfig{
-		ExecIdleTTL: 30 * time.Minute, PfIdleTTL: 8 * time.Hour,
+		ExecIdleTTL: 30 * time.Minute, ExecCloseGrace: 2 * time.Second, PfIdleTTL: 8 * time.Hour,
 		PfAutoCloseEnabled: true, PfHealthGraceProbes: 3,
 		ReaperInterval: time.Minute, ReapDrainDelay: 500 * time.Millisecond,
 		ShutdownTimeout: 10 * time.Second,

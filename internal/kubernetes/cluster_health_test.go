@@ -1087,20 +1087,29 @@ func TestHealthValidatorIntegration(t *testing.T) {
 		err := cm.Start(cm.ctx)
 		require.NoError(t, err)
 
-		// Wait for several validation cycles
-		time.Sleep(150 * time.Millisecond)
+		// Every status is a verdict of the running validator...
+		require.Eventually(t, func() bool {
+			cm.clustersMutex.RLock()
+			defer cm.clustersMutex.RUnlock()
+			for _, cluster := range cm.clusters {
+				if cluster.Status == pbv1.ClusterStatus_CLUSTER_STATUS_UNKNOWN {
+					return false
+				}
+			}
+			return true
+		}, 5*time.Second, 10*time.Millisecond, "statuses are updated after Start")
 
-		// Stop
+		// ...and goes with it: nobody refreshes it after Stop.
 		err = cm.Stop()
 		require.NoError(t, err)
 
-		// Check that all statuses were updated
 		cm.clustersMutex.RLock()
 		defer cm.clustersMutex.RUnlock()
 
 		for _, cluster := range cm.clusters {
-			assert.NotEqual(t, pbv1.ClusterStatus_CLUSTER_STATUS_UNKNOWN, cluster.Status,
-				"Cluster %s status should be updated after Start", cluster.Context)
+			assert.Equal(t, pbv1.ClusterStatus_CLUSTER_STATUS_UNKNOWN, cluster.Status,
+				"Cluster %s status is reset when the validator stops", cluster.Context)
+			assert.Empty(t, cluster.ErrorMessage)
 		}
 	})
 

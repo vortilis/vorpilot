@@ -253,6 +253,20 @@ something is missing or inconsistent.
 - The agents' registry lives in its own namespace, `vorp-agent-registry` unless
   you set `agents.registry.namespace`. One hub owns it: give a second hub on the
   same cluster another name. It is kept on uninstall (see Removal).
+- Port forwards have three limits under `scout.portForward.limits`:
+
+  | Key | Default | What it limits |
+  |---|---|---|
+  | `maxRemoteSessions` | 256 | Port forwards open through the hub, all users together. |
+  | `maxSessionsPerOwner` | 16 | Port forwards one user keeps open; at most `maxRemoteSessions`. |
+  | `maxConnectionsPerSession` | 32 | TCP connections one port forward carries at once, 1–1024. |
+
+  Each connection costs the port-forward service up to 1 MiB of buffered data
+  and its own stream to the cluster's API server (or the agent's tunnel), so
+  raise `maxConnectionsPerSession` for clients that keep many connections open,
+  such as a database connection pool, not for short bursts: `vorpf` holds a
+  connection over the limit until one closes. Changing any of the three restarts
+  Scout and `scout-pf` and ends the port forwards that are open.
 
 The agents reach the hub on their two hostnames, both on port 443, with TLS
 passed through to the hub untouched. `mode: gateway` needs a controller with
@@ -397,8 +411,13 @@ impersonatedGroups:
       name: vorpilot-pod-exec
       rules:
         - {apiGroups: [""], resources: [pods], verbs: [get, list]}
-        - {apiGroups: [""], resources: [pods/exec], verbs: [create]}
+        - {apiGroups: [""], resources: [pods/exec], verbs: [get, create]}
 ```
+
+A terminal and port-forward need `get` and `create` on their subresource
+(`pods/exec`, `pods/portforward`): the API server authorizes the WebSocket
+upgrade they open first with `get`. With `create` alone it refuses that upgrade,
+and each terminal or port-forward falls back to SPDY after a refused round.
 
 ```bash
 helm upgrade --install vorpilot-rbac-bootstrap vorpilot/vorpilot-rbac-bootstrap --version "$VERSION" \
@@ -490,6 +509,14 @@ refuses a cluster that runs an agent.
 
   `SHA256SUMS` beside them lists their hashes. A port forward opened in the
   browser then shows up as a local port on the user's computer.
+
+  One port forward carries at most 32 connections at once
+  (`maxConnectionsPerSession`, step 4). A connection over the limit waits in
+  `vorpf` until another one closes, for at most 10 seconds after the port
+  forward filled up, and is closed if none does. A finished connection keeps
+  its place for about a second, so a client that opens many short connections
+  in a burst may wait briefly. `vorpf` 0.4.2 and older close such a connection
+  at once.
 
   `vorpf` trusts the hub's certificate only if the operating system does: a
   certificate the browser was told to accept anyway is not enough, and the

@@ -36,7 +36,7 @@ type WatchService struct {
 	subscriptionManager *subscription.SubscriptionManager
 	printerRegistry     *printers.Registry // Table cells extractor registry
 	clusterManager      *kubernetes.ClusterManager
-	clientPool          *kubernetes.ClientPool
+	crdColumns          bool          // Look up CRD printer columns (see NewWatchService)
 	heartbeatInterval   time.Duration // Interval for heartbeat messages
 	logger              *logpkg.Logger
 
@@ -48,6 +48,11 @@ type WatchService struct {
 const crdCacheCallbackID = "watch-service-crd-cache"
 
 // NewWatchService creates a new WatchService.
+//
+// clientPool only switches the CRD printer-column lookup: nil turns it off
+// (tests and fixtures pass nil for that). The lookup never takes a pooled
+// client — the pool is for user-intent configs and this read is a background
+// one (fetchCRDPrinterColumns).
 func NewWatchService(
 	subscriptionManager *subscription.SubscriptionManager,
 	printerRegistry *printers.Registry,
@@ -60,7 +65,7 @@ func NewWatchService(
 		subscriptionManager: subscriptionManager,
 		printerRegistry:     printerRegistry,
 		clusterManager:      clusterManager,
-		clientPool:          clientPool,
+		crdColumns:          clientPool != nil,
 		heartbeatInterval:   heartbeatInterval,
 		logger:              logger,
 	}
@@ -298,9 +303,10 @@ func (s *WatchService) validateWatchResourcesRequest(req *pbv1.WatchResourcesReq
 // getExtractor returns the CellExtractor for the given resource type.
 //
 // It uses ClusterManager.ParseGVRContext() — the single type resolution
-// (internal/kubernetes/gvr_resolve.go: discovery cache → replica snapshot for
-// a remote cluster → static fallback → live discovery), shared by all
-// paths: printer lookup, informer creation, unary API.
+// (internal/kubernetes/gvr_resolve.go: the discovery cache, the static
+// fallback and a discovery fetch, in tiers that depend on whether the health
+// validator runs on this replica), shared by all paths: printer lookup,
+// informer creation, unary API.
 //
 // This replaces the earlier hardcoded resourceTypeToGVR() switch, which
 // duplicated knowledge from the Discovery API, did not support the extended
@@ -340,7 +346,7 @@ func (s *WatchService) getExtractor(ctx context.Context, clusterID, resourceType
 // Returns nil if this is not a CRD or additionalPrinterColumns are not defined.
 func (s *WatchService) getCRDExtractorWithGVR(ctx context.Context, clusterID, resourceType string, gvr schema.GroupVersionResource) printers.CellExtractor {
 	// If the dependencies are not set (for example in tests), skip the CRD lookup
-	if s.clusterManager == nil || s.clientPool == nil {
+	if s.clusterManager == nil || !s.crdColumns {
 		return nil
 	}
 
@@ -416,8 +422,12 @@ func (s *WatchService) fetchCRDPrinterColumns(ctx context.Context, clusterID, cr
 		return nil, fmt.Errorf("failed to get cluster config: %w", err)
 	}
 
-	// Get the dynamic client
-	client, cleanup, err := s.clientPool.GetDynamicClient(clusterID, config)
+	// A client of its own, not a pooled one: a pooled client keeps the exec
+	// intent of the config it was built from, and the pool serves user
+	// operations (ClientPool.GetDynamicClient). The result is cached per CRD, so
+	// the build is rare; on the cached path it reuses the transport client-go
+	// keeps for this TLS config, and release closes a private one.
+	client, cleanup, err := kubernetes.NewRequestDynamicClient(config)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get dynamic client: %w", err)
 	}

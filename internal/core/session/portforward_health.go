@@ -165,10 +165,11 @@ func (pfs *PortForwardSession) passiveHealthCheck() (HealthStatus, bool) {
 //
 // The same for embedded and remote modes - it checks the shared part (SPDY).
 //
-// Direct-cluster probes reuse the eager config (and its background auth gate).
-// A remote session on a remote cluster resolves a current exact-version config
-// for each probe, so an idle listener does not accrue failures from an old
-// access token.
+// The probe dials with the session's current access (currentRestConfig): the
+// eager config it was opened with, or — where the credential may change while
+// the session lives (a remote cluster's, a direct cluster's client certificate
+// in files) — the one resolved for this probe, so an idle listener does not
+// accrue failures from an old credential.
 func (pfs *PortForwardSession) probeSPDYConnection(ctx context.Context) error {
 	restConfig, err := pfs.currentRestConfig(ctx)
 	if err != nil {

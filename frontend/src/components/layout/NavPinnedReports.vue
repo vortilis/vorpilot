@@ -24,6 +24,7 @@ import { useIdentity } from '@/composables/useIdentity'
 import { buildReportPath, useContextStore } from '@/stores/contextStore'
 import { useAppEdition } from '@/composables/useAppEdition'
 import { isDesktopMode } from '@/composables/usePlatform'
+import { CLUSTER_HEALTH_ROUTE_NAMES } from '@/features/reports/clusterHealthTabs'
 import {
   SidebarMenu,
   SidebarMenuItem,
@@ -47,7 +48,7 @@ const REPORT_ITEMS: ReportItem[] = [
   { id: 'permissions',    label: 'Permissions',    icon: Shield   },
   { id: 'port-forwards',  label: 'Port Forwards',  icon: Cable    },
   { id: 'helm-releases',  label: 'Helm Releases',  icon: Package, activeOn: ['helm-release'] },
-  { id: 'cluster-health', label: 'Cluster Health', icon: Activity },
+  { id: 'cluster-health', label: 'Cluster Health', icon: Activity, activeOn: [...CLUSTER_HEALTH_ROUTE_NAMES] },
   { id: 'clusters',       label: 'Clusters',       icon: LayoutGrid, path: '/clusters', desktop: true, activeOn: ['cluster-page'] },
   { id: 'kubeconfig',     label: 'Kubeconfig',     icon: FileCog, path: '/kubeconfig', desktop: true },
 ]

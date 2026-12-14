@@ -384,6 +384,8 @@ func mapExitReason(reason scoutv1.ExitReason) string {
 		return "POD_DELETED"
 	case scoutv1.ExitReason_EXIT_REASON_CONNECTION_LOST:
 		return "CONNECTION_LOST"
+	case scoutv1.ExitReason_EXIT_REASON_SESSION_CLOSED:
+		return "SESSION_CLOSED"
 	default:
 		return "NORMAL"
 	}

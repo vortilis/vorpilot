@@ -23,6 +23,7 @@ import {
   mapNamespaceScope,
 } from './grpcWeb-mappers-sessions'
 import { useSubscriptionLifecycle } from '@/composables/useSubscriptionLifecycle'
+import { SERVER_CREDENTIALS_REJECTED_MESSAGE, rejectsClusterCredentials } from './logStreamErrors'
 import type {
   PodLogsRequest,
   ControllerLogsRequest,
@@ -63,22 +64,33 @@ function isClusterGone(error: unknown): boolean {
     && error.rawMessage.includes(CLUSTER_CONTEXT_NOT_FOUND)
 }
 
+/** A direct cluster that rejected Scout's credentials (logStreamErrors.ts). */
+function isCredentialRejected(error: unknown): boolean {
+  return error instanceof ConnectError && error.code === Code.FailedPrecondition
+    && rejectsClusterCredentials(error.rawMessage)
+}
+
 // Classifies by code: Connect-ES maps a plain HTTP 401 to Unauthenticated,
-// and "401" in the text can be a port, a duration or a name. The
-// one text check is the cluster refusal above, never a status code guess.
+// and "401" in the text can be a port, a duration or a name. The text checks
+// are Scout's own phrases — the cluster refusal above and a rejected
+// credential — never a status code guess.
 export function logTransportErrorCode(
   error: unknown,
 ): 'AUTHENTICATION_FAILED' | 'PERMISSION_DENIED' | 'POD_NOT_FOUND' | 'CLUSTER_UNAVAILABLE' | undefined {
   if (!(error instanceof ConnectError)) return undefined
-  if (error.code === Code.Unauthenticated) return 'AUTHENTICATION_FAILED'
+  if (error.code === Code.Unauthenticated || isCredentialRejected(error)) return 'AUTHENTICATION_FAILED'
   if (error.code === Code.PermissionDenied) return 'PERMISSION_DENIED'
   if (error.code === Code.NotFound) return isClusterGone(error) ? 'CLUSTER_UNAVAILABLE' : 'POD_NOT_FOUND'
   return undefined
 }
 
-/** The shown text: the cluster refusal reads as such, not as "pod not found". */
+/**
+ * The shown text: the cluster refusal reads as such, not as "pod not found",
+ * and a rejected credential says what to do.
+ */
 export function logTransportErrorMessage(error: unknown): string {
   if (isClusterGone(error)) return CLUSTER_GONE_LOG_MESSAGE
+  if (isCredentialRejected(error)) return SERVER_CREDENTIALS_REJECTED_MESSAGE
   return error instanceof Error ? error.message : String(error)
 }
 

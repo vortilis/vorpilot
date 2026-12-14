@@ -5,7 +5,8 @@
  * while the catalog is not live, the cleanup order (route left before table
  * state is dropped), the cluster page left for the Clusters report, a page
  * without a cluster in its URL left alone, the deep link, one notification per
- * burst and per cluster, and port-forward state untouched.
+ * burst and per cluster, and port-forward state untouched. The upgrade reports
+ * kept per cluster go with their cluster, and all of them on a new identity.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { defineComponent, h, nextTick } from 'vue'
@@ -39,6 +40,13 @@ vi.mock('@/composables/useUserScopedKey', async () => {
 })
 
 // A real ref: the rule watches the route's cluster param (Back into history).
+// The Upgrade tab's kept reports: dropped with their cluster and on a new identity.
+const upgradeReports = vi.hoisted(() => ({ forget: vi.fn(), forgetAll: vi.fn() }))
+vi.mock('@/features/reports/upgrade/useUpgradeReadiness', () => ({
+  forgetUpgradeReadiness: upgradeReports.forget,
+  forgetAllUpgradeReadiness: upgradeReports.forgetAll,
+}))
+
 const route = await vi.hoisted(async () => {
   const { shallowRef } = await import('vue')
   return shallowRef<{ params: Record<string, string>; name?: string }>({ params: {} })
@@ -167,6 +175,8 @@ describe('useCatalogMembership', () => {
     expect(table.has('b/pods/all')).toBe(false)
     expect(JSON.parse(localStorage.getItem('vorp:namespace-scope')!)).toEqual({ a: ['team-a'] })
     expect(removeCluster).toHaveBeenCalledWith('b')
+    expect(upgradeReports.forget).toHaveBeenCalledWith('b')
+    expect(upgradeReports.forget).not.toHaveBeenCalledWith('a')
     await advance(300)
     expect(notify.warning).toHaveBeenCalledTimes(1)
     expect(notify.warning.mock.calls[0][0]).toBe('Cluster b is no longer available')
@@ -338,6 +348,7 @@ describe('useCatalogMembership', () => {
 
       identity()
       expect(reset).toHaveBeenCalledWith('a', [NAMESPACES_SLOT_KEY])
+      expect(upgradeReports.forgetAll).toHaveBeenCalledTimes(1)
       await setList([direct('a'), direct('b')], 'loading')
       expect(dataViewEpoch.value).toBe(epoch)
       await setList([direct('a')]) // b hidden by the new groups, a still visible

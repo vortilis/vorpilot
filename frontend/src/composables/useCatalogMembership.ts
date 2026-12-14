@@ -23,8 +23,8 @@
  * table state in onBeforeRouteLeave, which must not run after the cleanup);
  * stop if the cluster came back meanwhile; clear the active context (stops
  * namespaces and discovery), close the bottom-panel tabs (ending exec / shell
- * sessions), drop recent views, table state, the namespace hints
- * and the cluster cache, then one notification per burst. Discovery and pinned views get the catalog check
+ * sessions), drop recent views, table state, the namespace hints, the
+ * upgrade-readiness report and the cluster cache, then one notification per burst. Discovery and pinned views get the catalog check
  * injected (they cannot import clustersStore without creating its listeners).
  * The route is left only when the URL names the cluster (the `/c/:cluster`
  * param, the cluster page's `context` — which leaves for the Clusters report —
@@ -37,7 +37,7 @@
  * in this page lifetime is not announced twice.
  *
  * A changed identity (groups) clears what was read under the old groups:
- * the cache of every other cluster goes, the routed cluster's slots are
+ * the cache of every other cluster and every upgrade report go, the routed cluster's slots are
  * emptied (except namespaces, which contextStore reopens itself), and once the
  * catalog is live again with every routed cluster still in it, `dataViewEpoch`
  * remounts the routed data view so it reopens its streams (the compare page
@@ -65,6 +65,7 @@ import { clusterLabel, isRemoteCluster } from '@/lib/clusterDisplay'
 import { remoteClusterMayJoinLate } from '@/lib/remoteClusterStatus'
 import type { ClusterInfo } from '@/services/adapters/types'
 import { parseCompareQuery } from '@/lib/resourceCompare'
+import { forgetAllUpgradeReadiness, forgetUpgradeReadiness } from '@/features/reports/upgrade/useUpgradeReadiness'
 
 export const CATALOG_REMOVED_GRACE_MS = 2_000
 export const CATALOG_SNAPSHOT_GRACE_MS = 30_000
@@ -125,6 +126,7 @@ export function useCatalogMembership(): void {
 
   onIdentityChange(() => {
     cache.resetForIdentity(contextStore.cluster, [NAMESPACES_SLOT_KEY])
+    forgetAllUpgradeReadiness()
     identityPending = true
   })
 
@@ -184,6 +186,7 @@ export function useCatalogMembership(): void {
     recentViews.removeViewsForCluster(clusterId)
     tableState.clearCluster(clusterId)
     namespaceScope.forgetCluster(clusterId)
+    forgetUpgradeReadiness(clusterId)
     cache.removeCluster(clusterId)
     if (!announced.has(clusterId)) {
       announced.add(clusterId)

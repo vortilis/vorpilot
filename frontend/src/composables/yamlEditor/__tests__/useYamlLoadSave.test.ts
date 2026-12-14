@@ -136,9 +136,43 @@ describe('useYamlLoadSave — edit flow', () => {
     applyManifest
       .mockResolvedValueOnce({ success: false, failed: 1, status: 'FAILED' }) // dry-run fails
       .mockResolvedValueOnce({ success: true, status: 'SUCCESS' }) // real apply
-    showDeployDryRunErrors.mockResolvedValue(true) // user clicks "Apply Anyway" → forceApplyFlag=true
+    showDeployDryRunErrors.mockResolvedValue(true) // user clicks "Apply Anyway"
     await ops.saveManifest()
-    // The only genuinely new force branch: UPDATE never forces, even when forceApplyFlag is set.
+    const real = applyManifest.mock.calls.find((c) => c[0].dryRun === false)![0]
+    expect(real.force).toBe(false)
+  })
+
+  it.each([
+    [false, false],
+    [true, true],
+  ])('SSA edit: Apply Anyway, checkbox %s → apply with force %s', async (checked, force) => {
+    const { ops } = makeSave(MULTI_DOC)
+    applyManifest
+      .mockResolvedValueOnce({ success: false, failed: 1, status: 'FAILED' }) // dry-run fails
+      .mockResolvedValueOnce({ success: true, status: 'SUCCESS' }) // real apply
+    showDeployDryRunErrors.mockResolvedValue(true) // user clicks "Apply Anyway"
+    confirmWithCheckbox.mockResolvedValue({ result: 'confirm', checkboxValue: checked })
+    await ops.saveManifest()
+    const real = applyManifest.mock.calls.find((c) => c[0].dryRun === false)![0]
+    expect(real.force).toBe(force)
+  })
+
+  it('SSA edit: a dry-run conflict opens no error dialog and is listed in the confirm dialog', async () => {
+    const { ops } = makeSave(MULTI_DOC)
+    applyManifest.mockResolvedValueOnce({
+      success: false,
+      status: 'PARTIAL_SUCCESS',
+      failed: 1,
+      results: [{
+        documentIndex: 1, apiVersion: 'apps/v1', kind: 'Deployment', name: 'api', namespace: 'default',
+        status: 'FAILED', reason: 'Conflict', errorMessage: 'Apply failed with 1 conflict',
+        conflicts: [{ fieldPath: '.spec.replicas', manager: 'kube-controller-manager' }],
+      }],
+    }) // dry-run
+    await ops.saveManifest()
+    expect(showDeployDryRunErrors).not.toHaveBeenCalled()
+    expect(confirmWithCheckbox.mock.calls[0][0].notes).toContain(
+      '⚠ Deployment/api: .spec.replicas is managed by kube-controller-manager')
     const real = applyManifest.mock.calls.find((c) => c[0].dryRun === false)![0]
     expect(real.force).toBe(false)
   })

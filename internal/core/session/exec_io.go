@@ -7,21 +7,23 @@
 //   - runExecutor: calls executor.StreamWithContext; on return marks the
 //     session inactive and fails stdin writes, closes stdout/stderr pipes to
 //     unblock readers, waits until they delivered the last output, then emits
-//     EXIT (+ ERROR on failure)
+//     the one terminal message: EXIT for the command's end, ERROR for a failed
+//     session
 //   - the final worker closes outputChan after all senders have exited
 //   - readStdout / readStderr: 32KB read loops feeding outputChan via
 //     sendOutput until EOF or error
 //   - sendOutput: blocking send to outputChan with ctx.Done() escape hatch;
-//     touches execActivity on successful send (TTL reaper liveness signal)
+//     drops stdout/stderr once the close has begun; touches execActivity on
+//     successful send (TTL reaper liveness signal)
 //   - SendInput: writes to stdin pipe; rate-limited (ErrInputRateLimited, the
 //     input is not written), touches activity
 //   - CloseStdin: non-TTY only; closes the stdin pipe so the command reads
 //     EOF while the session keeps running
 //   - Resize: TTY-only, forwards to termSizeQueue
 //   - Stop: triggers cleanup then waits for goroutines
-//   - cleanup: sync.Once — cancels ctx, marks inactive, closes stdin and
-//     termSizeQueue; deliberately does NOT close stdout/stderr pipes or
-//     outputChan (that's runExecutor's job on StreamWithContext return)
+//   - cleanup: sync.Once — beginClose, letShellEnd (TTY), cut
+//     (exec_close.go); deliberately does NOT close the stdout/stderr write
+//     ends or outputChan (that's runExecutor's job on StreamWithContext return)
 package session
 
 import (
@@ -117,6 +119,7 @@ func (es *ExecSession) runExecutor() {
 
 	// Execute command (blocks until completion or error)
 	err := es.executor.StreamWithContext(es.ctx, streamOpts)
+	close(es.streamEnded)
 
 	// The command has ended: refuse input from now on. Closing the
 	// write end of stdin fails a SendInput blocked in the pipe at once — an
@@ -144,31 +147,32 @@ func (es *ExecSession) runExecutor() {
 	// (an upload's size line is the command's last output).
 	es.readers.Wait()
 
-	// Determine exit code. A nil result is a reported success: the executor
-	// returns kubernetes.ErrExecStatusMissing when the stream ended without
-	// the status the protocol guarantees.
-	var exitCode int32
-	if err != nil {
-		// Send error to output channel
-		es.sendOutput(&ExecOutputMessage{
-			Type:  ExecOutputError,
-			Error: err,
-		})
-		exitCode = 1
-		// Keep the command's own code when the runtime reported one.
-		var exitErr utilexec.ExitError
-		if errors.As(err, &exitErr) && exitErr.Exited() {
-			exitCode = int32(exitErr.ExitStatus())
-		}
-	} else {
-		exitCode = 0
-	}
+	// The cause as the stream ended, not as the message is read: a command
+	// that ended by itself before a close began keeps its own end.
+	msg := terminalMessage(err)
+	msg.CloseCause, msg.Closing = es.CloseCause()
+	es.sendOutput(msg)
+}
 
-	// Send EXIT event
-	es.sendOutput(&ExecOutputMessage{
-		Type:     ExecOutputExit,
-		ExitCode: exitCode,
-	})
+// terminalMessage is the one message that ends a session's output, for the
+// result of StreamWithContext. The command's own end is EXIT with its code — a
+// non-zero code is the command's result, not a failed session — and any other
+// error is ERROR.
+//
+// nil is a reported success. Over SPDY the executor turns a stream that ended
+// without the status the protocol guarantees into
+// kubernetes.ErrExecStatusMissing (an ERROR); over WebSocket client-go
+// reports such an end as success itself, and nothing above it can tell.
+func terminalMessage(err error) *ExecOutputMessage {
+	var exitErr utilexec.ExitError
+	switch {
+	case err == nil:
+		return &ExecOutputMessage{Type: ExecOutputExit, ExitCode: 0}
+	case errors.As(err, &exitErr) && exitErr.Exited():
+		return &ExecOutputMessage{Type: ExecOutputExit, ExitCode: int32(exitErr.ExitStatus())}
+	default:
+		return &ExecOutputMessage{Type: ExecOutputError, Error: err}
+	}
 }
 
 // readStdout reads stdout and sends it to the output channel.
@@ -191,8 +195,8 @@ func (es *ExecSession) readStdout() {
 		}
 
 		if err != nil {
-			if err != io.EOF {
-				// Unexpected error
+			// A read end closed by the close (cut) is not a failure.
+			if err != io.EOF && !es.Closing() {
 				es.sendOutput(&ExecOutputMessage{
 					Type:  ExecOutputError,
 					Error: fmt.Errorf("stdout read error: %w", err),
@@ -223,8 +227,8 @@ func (es *ExecSession) readStderr() {
 		}
 
 		if err != nil {
-			if err != io.EOF {
-				// Unexpected error
+			// A read end closed by the close (cut) is not a failure.
+			if err != io.EOF && !es.Closing() {
 				es.sendOutput(&ExecOutputMessage{
 					Type:  ExecOutputError,
 					Error: fmt.Errorf("stderr read error: %w", err),
@@ -241,11 +245,34 @@ func (es *ExecSession) readStderr() {
 //
 // Touches execActivity on successful channel send (not on ctx.Done) so the
 // TTL reaper treats active stdout flow as liveness.
+//
+// Once the close has begun, stdout and stderr are dropped: no client shows
+// them any more, and output nobody reads would stall the stream, so a shell
+// asked to end (letShellEnd) could not print its prompt and read ^D. The
+// terminal message is still sent — after the cut too, when the channel has
+// room, without blocking: a client still watching a session Scout closed is
+// told why even when its shell ignored the close keys (exec_close.go).
 func (es *ExecSession) sendOutput(msg *ExecOutputMessage) {
+	if msg.Type == ExecOutputStdout || msg.Type == ExecOutputStderr {
+		if es.Closing() {
+			return
+		}
+		select {
+		case es.outputChan <- msg:
+			es.touchActivity()
+		case <-es.closeStarted:
+		case <-es.ctx.Done():
+		}
+		return
+	}
 	select {
 	case es.outputChan <- msg:
 		es.touchActivity()
 	case <-es.ctx.Done():
+		select {
+		case es.outputChan <- msg:
+		default:
+		}
 	}
 }
 
@@ -331,15 +358,16 @@ func (es *ExecSession) Resize(rows, cols uint16) error {
 // Stop stops the session and releases its resources.
 //
 // Order:
-// 1. cleanup() cancels the context and closes stdin
-// 2. StreamWithContext returns and closes the stdout/stderr pipes
-// 3. The readers (readStdout/readStderr) unblock and finish
-// 4. wg.Wait() waits for all goroutines to finish
+//  1. cleanup() begins the close, lets a TTY session's shell end within the
+//     close grace, then cancels the context and closes stdin
+//  2. StreamWithContext returns and closes the stdout/stderr pipes
+//  3. The readers (readStdout/readStderr) unblock and finish
+//  4. wg.Wait() waits for all goroutines to finish
 //
+// Blocks up to the close grace for a TTY session whose shell does not end.
 // Idempotent: calling it again is safe.
 func (es *ExecSession) Stop() error {
-	// Trigger cleanup (cancel context, close stdin)
-	es.cleanup()
+	es.cleanup(context.Background())
 
 	// Wait for all goroutines to finish
 	// This is safe here because Stop() is called from outside,
@@ -349,11 +377,14 @@ func (es *ExecSession) Stop() error {
 	return nil
 }
 
-// StopWithContext performs the same cleanup but bounds the wait for a remote
+// StopWithContext performs the same cleanup but bounds it by ctx: the wait for
+// the shell to end (it is cut when ctx ends first) and the wait for a remote
 // executor that does not honor cancellation. The session is inactive even if
-// the transport takes longer to finish; no additional waiter is spawned.
+// the transport takes longer to finish; no additional waiter is spawned. When
+// another caller's close is already running, this call first waits for that
+// close, which its own grace bounds, whatever ctx says.
 func (es *ExecSession) StopWithContext(ctx context.Context) error {
-	es.cleanup()
+	es.cleanup(ctx)
 	es.mu.Lock()
 	done := es.done
 	es.mu.Unlock()
@@ -375,40 +406,16 @@ func (es *ExecSession) workerDone() {
 	}
 }
 
-// cleanup performs graceful resource cleanup (runs once).
-//
-// Cancels the context and closes the stdin pipe to start shutting the session down.
-// Does NOT wait for the goroutines to finish — Stop() does that.
-func (es *ExecSession) cleanup() {
+// cleanup closes the session (runs once; a concurrent caller waits for it):
+// beginClose refuses input and drops output (a close the manager began for a
+// cause of its own keeps that cause), letShellEnd gives a TTY session's shell
+// the close grace (bounded by ctx) to end by itself, and cut ends the stream
+// (exec_close.go). Does NOT wait for the goroutines to finish — Stop() does
+// that. The final worker closes outputChan after every sender has stopped.
+func (es *ExecSession) cleanup(ctx context.Context) {
 	es.cleanupOnce.Do(func() {
-		// 1. Cancel context (stops StreamWithContext)
-		es.cancelFunc()
-
-		// 2. Mark as inactive immediately (blocks new SendInput calls)
-		es.active.Store(false)
-
-		// 3. Close stdin pipe to signal EOF to the remote command
-		// This allows the remote process to exit gracefully. The write end
-		// only: the executor's stdin copy then ends on EOF, where a closed read
-		// end made client-go log "Copying stdin failed" on every close.
-		if es.stdinPipe != nil {
-			_ = es.stdinPipe.Close()
-		}
-
-		// 4. Close terminal size queue
-		if es.termSizeQueue != nil {
-			es.termSizeQueue.close()
-		}
-
-		// Closing the read ends also unblocks output readers if a transport
-		// ignores cancellation. runExecutor may close the write ends later.
-		if es.stdoutReader != nil {
-			_ = es.stdoutReader.Close()
-		}
-		if es.stderrReader != nil {
-			_ = es.stderrReader.Close()
-		}
-		//
-		// The final worker closes outputChan after every sender has stopped.
+		es.beginClose(ExecCloseRequested)
+		es.letShellEnd(ctx)
+		es.cut()
 	})
 }

@@ -68,7 +68,11 @@ export function toJsonFile(rows: string[][]): string {
  */
 export function exportFileName(resourceType: string, now: Date, extension: 'csv' | 'json'): string {
   const resource = (resourceType.split('.').pop() || 'resources').replace(/[^A-Za-z0-9_-]+/g, '-')
+  return `${resource}-${fileStamp(now)}.${extension}`
+}
+
+/** The local time in an export's file name: `20261124-213005`. */
+export function fileStamp(now: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0')
-  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`
-  return `${resource}-${stamp}.${extension}`
+  return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`
 }

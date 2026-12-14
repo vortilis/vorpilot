@@ -13,13 +13,15 @@
 //   - reapLoop NEVER takes stopMu (only sm.mu); this invariant is what makes
 //     Stop's stopMu-held reaperWG.Wait() deadlock-free.
 //
-// Scope: abrupt close only. Clients see a session disappear — there is
-// no typed ERROR event.
+// Scope: no typed ERROR event — clients see a session disappear.
 //
 // Legacy embedded PF notification remains
 // hook+drain based. External (remote) PF bypasses that path: the reaper hands
 // it to its owner's finalizer, whose attachment writer owns the
-// bounded terminal notification. Exec sessions remain abrupt-close.
+// bounded terminal notification. Exec sessions close as any close does — a
+// TTY shell gets the close grace to end (exec_close.go) — and a sweep closes
+// all of them at once, so the graces do not add up while Stop waits for the
+// sweep.
 package session
 
 import (
@@ -97,13 +99,27 @@ func (sm *SessionManager) reapOnce(ctx context.Context) {
 
 	reapedByReason := make(map[reapReason]int, 2)
 
+	var execs []reapCandidate
 	for _, c := range candidates {
+		if _, isExec := c.session.(*ExecSession); isExec && !c.external {
+			execs = append(execs, c)
+			continue
+		}
 		reaped, keepGoing := sm.reapCandidate(ctx, c, hook, drainDelay)
 		if !keepGoing {
 			return
 		}
 		if reaped {
 			reapedByReason[c.reason]++
+		}
+	}
+	// At once: each TTY session may wait its close grace for the shell.
+	unregistered := stopConcurrently(execs, func(c reapCandidate) error {
+		return sm.unregisterWithContext(context.Background(), c.id, false, ExecCloseIdle)
+	})
+	for i, err := range unregistered {
+		if sm.reaped(execs[i], err) {
+			reapedByReason[execs[i].reason]++
 		}
 	}
 
@@ -136,16 +152,21 @@ func (sm *SessionManager) reapCandidate(
 			}
 		}
 	}
-	if err := sm.Unregister(c.id); err != nil {
-		if strings.Contains(err.Error(), "not found") {
-			return false, true
-		}
+	return sm.reaped(c, sm.Unregister(c.id)), true
+}
+
+// reaped reports whether the sweep's Unregister of c closed it. A session
+// closed meanwhile (not found) is a benign race; any other error is logged.
+func (sm *SessionManager) reaped(c reapCandidate, err error) bool {
+	if err == nil {
+		return true
+	}
+	if !strings.Contains(err.Error(), "not found") {
 		sm.logger.TypedErrorf(logpkg.LogTypeSession,
 			"session-reaper: failed to unregister %s (type=%s, reason=%s): %v",
 			c.id, c.session.Type(), c.reason, err)
-		return false, true
 	}
-	return true, true
+	return false
 }
 
 // collectReapCandidates snapshots the session map under RLock and returns

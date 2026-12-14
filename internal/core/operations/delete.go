@@ -87,7 +87,7 @@ func (h *OperationHandler) ExecuteBulkDelete(
 		"resource_type": req.ResourceType,
 	}).Info("Starting bulk delete operation")
 
-	// Parse GVR using unified 3-tier ClusterManager.ParseGVR
+	// Parse GVR using the unified ClusterManager.ParseGVR
 	gvr, err := h.clusterManager.ParseGVRContext(ctx, req.ClusterId, req.ResourceType)
 	if err != nil {
 		return fmt.Errorf("failed to parse resource type %q: %w", req.ResourceType, err)

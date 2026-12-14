@@ -1,12 +1,15 @@
 // observability_logs_terminal_test.go pins how log streams end: a child
 // timeout ends the aggregate controller stream while a normal child completion
-// does not, startup errors get their k8sstatus code, and terminal pod-log
-// events are drained once the stream is done.
+// does not, startup errors get their k8sstatus code (a direct cluster's 401
+// naming the rejected credential), and terminal pod-log events are drained
+// once the stream is done.
 package service
 
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,6 +21,7 @@ import (
 
 	pbv1 "vortilis.com/vorpilot/gen/go/scout/v1"
 	"vortilis.com/vorpilot/internal/core/logs"
+	"vortilis.com/vorpilot/internal/k8sstatus"
 	"vortilis.com/vorpilot/internal/kubernetes"
 )
 
@@ -101,6 +105,30 @@ func TestLogStreamFailureClassifiesStartupErrors(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := status.Code(logStreamFailure(tt.err, "start pod log stream", tt.cluster)); got != tt.want {
 				t.Fatalf("got %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// A direct cluster's 401 says it rejected its credentials, so the client stops
+// there; the same FailedPrecondition code without the 401 (a cluster not ready
+// yet) and a remote cluster's 401 do not.
+func TestLogStreamFailureNamesARejectedCredential(t *testing.T) {
+	const remote, direct = "remote-449c19fd-50ce-488f-beb0-1176135ac909", "prod"
+	for _, tt := range []struct {
+		name    string
+		err     error
+		cluster string
+		want    bool
+	}{
+		{"direct unauthorized", fmt.Errorf("failed to get containers: %w", apierrors.NewUnauthorized("expired")), direct, true},
+		{"remote unauthorized", apierrors.NewUnauthorized("stale"), remote, false},
+		{"not ready", status.Error(codes.FailedPrecondition, "cluster is not ready"), direct, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got := status.Convert(logStreamFailure(tt.err, "start pod log stream", tt.cluster)).Message()
+			if strings.Contains(got, k8sstatus.ClusterCredentialsRejected) != tt.want {
+				t.Fatalf("message %q: names a rejected credential = %v, want %v", got, !tt.want, tt.want)
 			}
 		})
 	}

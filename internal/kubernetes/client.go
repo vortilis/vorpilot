@@ -20,7 +20,7 @@ import (
 // KubernetesClient provides an interface to the Kubernetes API.
 //
 // It is stateful and knows its clusterID, which it uses with
-// ClusterManager.ParseGVR (3-tier architecture).
+// ClusterManager.ParseGVR (gvr_resolve.go).
 type KubernetesClient struct {
 	clientset      *kubernetes.Clientset
 	dynamicClient  dynamic.Interface
@@ -53,7 +53,7 @@ type ListOptions struct {
 //
 // Parameters:
 //   - restConfig: rest.Config used to connect to the Kubernetes API
-//   - clusterManager: ClusterManager for access to the unified 3-tier ParseGVR
+//   - clusterManager: ClusterManager for access to the unified ParseGVR
 //   - clusterID: cluster ID (used in ParseGVR)
 //
 // Returns:
@@ -92,7 +92,7 @@ func (c *KubernetesClient) GetResource(ctx context.Context, req *ResourceRequest
 		return nil, fmt.Errorf("resource name is required")
 	}
 
-	// Use the unified 3-tier ClusterManager.ParseGVR
+	// Use the unified ClusterManager.ParseGVR
 	gvr, err := c.clusterManager.ParseGVRContext(ctx, c.clusterID, req.ResourceType)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse resource type %q: %w", req.ResourceType, err)
@@ -123,7 +123,7 @@ func (c *KubernetesClient) GetResource(ctx context.Context, req *ResourceRequest
 
 // ListResources lists Kubernetes resources with filtering.
 func (c *KubernetesClient) ListResources(ctx context.Context, req *ResourceRequest, opts *ListOptions) ([]*structpb.Struct, string, error) {
-	// Use the unified 3-tier ClusterManager.ParseGVR
+	// Use the unified ClusterManager.ParseGVR
 	gvr, err := c.clusterManager.ParseGVRContext(ctx, c.clusterID, req.ResourceType)
 	if err != nil {
 		return nil, "", fmt.Errorf("failed to parse resource type %q: %w", req.ResourceType, err)
@@ -183,7 +183,7 @@ func (c *KubernetesClient) ListResources(ctx context.Context, req *ResourceReque
 }
 
 // parseResourceType was removed: the logic is centralized in
-// ClusterManager.ParseGVR (3-tier architecture), see cluster.go:ParseGVR.
+// ClusterManager.ParseGVR, see gvr_resolve.go.
 
 // convertToProtobufStruct converts a Kubernetes object to a protobuf Struct.
 func convertToProtobufStruct(obj *unstructured.Unstructured) (*structpb.Struct, error) {

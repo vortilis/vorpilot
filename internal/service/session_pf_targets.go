@@ -1,7 +1,8 @@
 // session_pf_targets.go — PortForwardTargets, the steps of port-forward
 // creation and listing the core shares with an extension's remote port-forward
 // service: the admission fence before credentials, building the session
-// from the request (with the per-connection credential of a remote cluster),
+// from the request (with the per-connection credential of a remote cluster,
+// or of a direct cluster whose client certificate is kept in files),
 // the visibility check and its answers, the creator's identity, and the
 // session's list entry. Both paths answer a caller the same way through them.
 package service
@@ -153,6 +154,11 @@ func (s *SessionService) newPortForwardConfig(
 			identityCtx := identity.ContextWithIdentity(connectionCtx, user, groups)
 			return s.clusterManager.GetExecRestConfig(identityCtx, clusterName, kubernetes.ExecIntentUser)
 		}
+	} else {
+		// A direct cluster whose client certificate lives in files: every dial
+		// presents the certificate on disk then, so a renewal reaches a session
+		// opened before it. nil for any other credential.
+		cfg.ResolveRestConfig = s.clusterManager.ClientCertificateRefresher(req.ClusterName, restConfig)
 	}
 	switch target := req.Target.(type) {
 	case *pbv1.PortForwardRequest_PodName:

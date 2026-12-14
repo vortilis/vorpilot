@@ -1,11 +1,12 @@
 // access_gate_test.go covers the cluster visibility gate of
 // ClusterManager (access_gate.go) and the gated points of this package:
-// execRestConfig (every per-user rest.Config), ParseGVRContext and
-// IsNamespacedContext. Each point refuses a hidden cluster with exactly the
-// answer of an absent kubeconfig context, passes a visible / admin / system
-// (identity-less) caller, keeps the shared discovery caches and the live
-// discovery tier out of a refused caller's reach, and reports a policy that is
-// not loaded with clusteraccess.ErrVisibilityNotLoaded.
+// execRestConfig (every per-user rest.Config), ParseGVRContext,
+// IsNamespacedContext and ResolveKindContext. Each point refuses a hidden
+// cluster with exactly the answer of an absent kubeconfig context, passes a
+// visible / admin / system (identity-less) caller, keeps the shared discovery
+// caches, the replica snapshots and their fills out of a refused caller's
+// reach, and reports a policy that is not loaded with
+// clusteraccess.ErrVisibilityNotLoaded.
 package kubernetes
 
 import (
@@ -13,6 +14,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -332,12 +334,13 @@ func TestExecRestConfig_HiddenRemoteClusterNeverReachesTheProvider(t *testing.T)
 	assert.Equal(t, int64(1), provider.calls.Load())
 }
 
-func TestParseGVRContext_HiddenDirectSkipsCacheAndLiveTier(t *testing.T) {
+func TestParseGVRContext_HiddenDirectSkipsCacheAndFill(t *testing.T) {
 	server, hits := countingDiscoveryServer(t)
 	cm := newGateTestManager(t, server.URL, "prod")
 	absent := newGateTestManager(t, server.URL, "other")
 	require.NoError(t, cm.GetOrCreateDiscoveryCache("prod").UpdateFromCluster(
 		createMockDiscoveryClientWithResources([]string{"widgets"})))
+	cm.GetOrCreateDiscoveryCache("prod").markValidated(time.Now())
 	gate := newFakeAccessGate(map[string]clusteraccess.Outcome{"prod": clusteraccess.OutcomeInvisible})
 	cm.SetAccessGate(gate)
 
@@ -347,10 +350,10 @@ func TestParseGVRContext_HiddenDirectSkipsCacheAndLiveTier(t *testing.T) {
 
 	_, err := cm.ParseGVRContext(userCtx(), "prod", "widgets")
 	require.Error(t, err, "the cached type of a hidden cluster is not served")
-	assert.Equal(t, wantErr.Error(), err.Error(), "same wrapped text as the live tier of an absent context")
+	assert.Equal(t, wantErr.Error(), err.Error(), "same wrapped text as an absent context")
 	assert.ErrorIs(t, err, ErrDiscoveryUnavailable)
 	assert.ErrorIs(t, err, ErrClusterContextNotFound)
-	assert.Equal(t, before, hits.Load(), "a refused caller never reaches live discovery")
+	assert.Equal(t, before, hits.Load(), "a refused caller never reaches discovery")
 
 	gvr, err := cm.ParseGVRContext(userCtx(), "prod", "pods")
 	require.NoError(t, err, "the static tier still answers, as for an absent context")
@@ -400,11 +403,84 @@ func TestParseGVRContext_HiddenRemoteSkipsInstalledCache(t *testing.T) {
 	assert.Equal(t, "widgets", gvr.Resource)
 }
 
-func TestIsNamespacedContext_HiddenAnswersAsAbsent(t *testing.T) {
+// registryProvider owns every remote-* key but serves only the registered ones:
+// an unregistered key gets the absent-cluster error, as an extension's provider
+// answers when its registry has no such cluster.
+type registryProvider struct {
+	registered map[string]bool
+}
+
+func (p registryProvider) OwnsRemoteCluster(clusterID string) bool { return testRemoteKey(clusterID) }
+
+func (p registryProvider) ResolveRemoteRestConfig(_ context.Context, clusterID string, _ RemoteRestConfigProfile) (*rest.Config, bool, error) {
+	if !testRemoteKey(clusterID) {
+		return nil, false, nil
+	}
+	if !p.registered[clusterID] {
+		return nil, true, NewClusterNotFoundError(clusterID)
+	}
+	return &rest.Config{Host: "https://remote.invalid"}, true, nil
+}
+
+// A hidden remote cluster and a remote key the provider has no cluster for read
+// alike: type resolution of all three kinds and the rest config, text and
+// sentinel.
+func TestRemoteKey_HiddenAndUnregisteredReadAlike(t *testing.T) {
+	cm := newGateTestManager(t, "https://127.0.0.1:1", "prod")
+	cm.SetRemoteRestConfigProvider(registryProvider{registered: map[string]bool{"remote-hidden": true}})
+	cm.SetAccessGate(newFakeAccessGate(map[string]clusteraccess.Outcome{
+		"remote-hidden": clusteraccess.OutcomeInvisible,
+		"remote-ghost":  clusteraccess.OutcomeVisible,
+	}))
+	sameAnswer := func(t *testing.T, lookup func(id string) error) {
+		t.Helper()
+		hidden, ghost := lookup("remote-hidden"), lookup("remote-ghost")
+		require.Error(t, hidden)
+		require.Error(t, ghost)
+		hiddenText := strings.ReplaceAll(hidden.Error(), "remote-hidden", "ID")
+		ghostText := strings.ReplaceAll(ghost.Error(), "remote-ghost", "ID")
+		assert.Equal(t, hiddenText, ghostText)
+		assert.ErrorIs(t, ghost, ErrClusterContextNotFound)
+	}
+
+	t.Run("ParseGVR", func(t *testing.T) {
+		sameAnswer(t, func(id string) error {
+			_, err := cm.ParseGVRContext(userCtx(), id, "example.com.widgets")
+			return err
+		})
+	})
+	t.Run("ResolveKind", func(t *testing.T) {
+		sameAnswer(t, func(id string) error {
+			_, err := cm.ResolveKindContext(userCtx(), id, "example.com", "Widget")
+			return err
+		})
+	})
+	t.Run("IsNamespaced", func(t *testing.T) {
+		sameAnswer(t, func(id string) error {
+			_, err := cm.IsNamespacedContext(userCtx(), id, "example.com.widgets")
+			return err
+		})
+	})
+	t.Run("rest config", func(t *testing.T) {
+		sameAnswer(t, func(id string) error {
+			_, err := cm.GetExecRestConfig(userCtx(), id, ExecIntentUser)
+			return err
+		})
+	})
+	t.Run("own credential rest config", func(t *testing.T) {
+		sameAnswer(t, func(id string) error {
+			_, err := cm.RestConfigOwnCredential(userCtx(), id)
+			return err
+		})
+	})
+}
+
+func TestIsNamespacedAndResolveKind_HiddenAnswersAsAbsent(t *testing.T) {
 	cm := newGateTestManager(t, "https://127.0.0.1:1", "prod")
 	absent := newGateTestManager(t, "https://127.0.0.1:1", "other")
 	require.NoError(t, cm.GetOrCreateDiscoveryCache("prod").UpdateFromCluster(
 		createMockDiscoveryClientWithResources([]string{"widgets"})))
+	cm.GetOrCreateDiscoveryCache("prod").markValidated(time.Now())
 	gate := newFakeAccessGate(map[string]clusteraccess.Outcome{"prod": clusteraccess.OutcomeInvisible})
 	cm.SetAccessGate(gate)
 
@@ -413,6 +489,13 @@ func TestIsNamespacedContext_HiddenAnswersAsAbsent(t *testing.T) {
 	_, err := cm.IsNamespacedContext(userCtx(), "prod", "widgets")
 	require.Error(t, err)
 	assert.Equal(t, wantErr.Error(), err.Error())
+	assert.ErrorIs(t, err, ErrClusterContextNotFound)
+
+	_, wantErr = absent.ResolveKindContext(userCtx(), "prod", "example.com", "Widget")
+	require.Error(t, wantErr)
+	_, err = cm.ResolveKindContext(userCtx(), "prod", "example.com", "Widget")
+	require.Error(t, err)
+	assert.Equal(t, wantErr.Error(), err.Error(), "a Kind lookup reads the same for hidden and absent")
 
 	namespaced, err := cm.IsNamespacedContext(userCtx(), "prod", "pods")
 	require.NoError(t, err, "static scope still answers")

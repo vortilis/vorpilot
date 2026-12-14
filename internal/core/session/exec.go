@@ -22,11 +22,13 @@
 //
 // Graceful Shutdown:
 //   - Stop() guarantees all goroutines finish cleanly via sync.WaitGroup
-//   - Order: cancel context → close stdin → wait StreamWithContext →
-//     close stdout/stderr → unblock readers → wait all goroutines
+//   - Order: begin the close (input refused, output dropped) → a TTY session
+//     lets its shell end within the close grace (exec_close.go) → cancel
+//     context → close stdin → wait StreamWithContext → close stdout/stderr →
+//     unblock readers → wait all goroutines
 //   - stdin is closed on the write side: the stdin copy in client-go gets EOF and
-//     does not log ERROR. If output is in flight at close time, client-go may still
-//     log "Copying stdout failed: io: read/write on closed pipe".
+//     does not log ERROR. The errors client-go logs for a stream cut by the
+//     close go to the Debug level (the session's own logger, exec_close.go).
 //
 // Files:
 //   - exec.go        (this file): types (ExecConfig, ExecOutputType,
@@ -36,6 +38,8 @@
 //     WithFallback}Executor + buildExecRequest
 //   - exec_io.go:     Start + runExecutor + readStdout/Stderr + sendOutput +
 //     SendInput + CloseStdin + Resize + Stop + cleanup
+//   - exec_close.go:  beginClose + letShellEnd (the close keys) + cut + the
+//     executor's logger
 //
 // Usage:
 //
@@ -97,6 +101,9 @@ type ExecConfig struct {
 	// InitialSize is the TTY's size before the first resize (nil: the
 	// container's default).
 	InitialSize *remotecommand.TerminalSize
+	// CloseGrace is how long closing a TTY session lets its shell end on its
+	// own before the stream is cut (exec_close.go); 0 cuts at once.
+	CloseGrace time.Duration
 
 	// Protocol mode (KEP-4006 WebSocket support)
 	// AUTO (default): v5 WebSocket → v4 SPDY fallback
@@ -144,11 +151,20 @@ const (
 )
 
 // ExecOutputMessage is a message from an exec session.
+//
+// A session ends its output with exactly one terminal message: EXIT when the
+// command ended (its own exit code, non-zero included), ERROR when the
+// session failed (the stream broke, the status was lost, the exec could not
+// start). Closing and CloseCause on a terminal message: the session's close
+// had begun when it was made, and why — its end is the close's, not the
+// command's own.
 type ExecOutputMessage struct {
-	Type     ExecOutputType
-	Data     []byte
-	ExitCode int32
-	Error    error
+	Type       ExecOutputType
+	Data       []byte
+	ExitCode   int32
+	Error      error
+	Closing    bool
+	CloseCause ExecCloseCause
 }
 
 // ExecSession is an exec session.
@@ -207,13 +223,27 @@ type ExecSession struct {
 	active     atomic.Bool
 	started    atomic.Bool
 	mu         sync.Mutex
-	wg         sync.WaitGroup // Tracks running goroutines (executor, readers)
+	wg         sync.WaitGroup // Tracks running goroutines (executor, readers, the close's key writer)
 	running    atomic.Int32
-	done       chan struct{} // closed by the last worker; no waiter goroutine
+	// done is closed by the last worker (executor, readers); no waiter
+	// goroutine. The close's key writer is not a worker: it ends once cut
+	// closes stdin.
+	done chan struct{}
 
 	// readers tracks readStdout/readStderr only: runExecutor waits for them
-	// before EXIT, so the command's last output precedes it.
+	// before the terminal message, so the command's last output precedes it.
 	readers sync.WaitGroup
+
+	// Close (exec_close.go). closeGrace is how long a TTY session's close lets
+	// its shell end on its own. closeStarted is closed when the close begins:
+	// input is refused, output is dropped, and the executor's errors come from
+	// the close itself. closeCause is why, written once before closeStarted
+	// is closed. streamEnded is closed when StreamWithContext returns.
+	closeGrace   time.Duration
+	closeStarted chan struct{}
+	closeOnce    sync.Once
+	closeCause   ExecCloseCause
+	streamEnded  chan struct{}
 
 	// Cleanup tracking
 	cleanupOnce sync.Once

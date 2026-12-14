@@ -43,6 +43,28 @@ export interface ReleaseEntry {
 
 export const RELEASES: readonly ReleaseEntry[] = [
   {
+    version: '0.15.0',
+    items: [
+      {
+        title: 'Check a Kubernetes upgrade before you start it',
+        text: 'Cluster Health → Upgrade shows what each minor version step would break: removed APIs and who still uses them, node and add-on versions, drain blockers and third-party components. Export the report as Markdown.',
+        icon: 'CircleArrowUp',
+      },
+      {
+        title: 'Actions on the detail page',
+        text: 'A resource\'s page shows the same action toolbar as its table instead of an Actions menu.',
+        icon: 'SquareSplitHorizontal',
+      },
+    ],
+    also: [
+      'Deploy reads manifests as kubectl does: Lists, flow YAML and --- separators',
+      'A drilldown no longer shows every pod for a moment',
+      'Logs: a cluster that rejected its credentials stops with Retry; a reopened stream keeps its time range',
+      'Closing a terminal ends its shell in the container',
+      'A client certificate renewed on disk is picked up without a restart',
+    ],
+  },
+  {
     version: '0.14.3',
     items: [
       {

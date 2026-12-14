@@ -1,8 +1,9 @@
 // kind_resolve_test.go covers ResolveKindContext: a manifest's Kind
 // resolves to its plural within its group — a CRD reusing a built-in Kind stays
 // in its own group, an irregular plural comes from discovery, never a guess —
-// through the same tiers as ParseGVRContext (direct cache, static, live; remote
-// cache, snapshot, static, fill), with the visibility gate keeping a refused
+// through the same tiers as ParseGVRContext (direct: validated cache, static,
+// the absent answer; remote: cache, snapshot, static, fill; the direct snapshot
+// is gvr_resolve_direct_test.go), with the visibility gate keeping a refused
 // caller on the static tier and misses classified by the Kind's group.
 package kubernetes
 
@@ -80,10 +81,12 @@ func TestFallbackResourceForKind_KeyedByGroup(t *testing.T) {
 	assert.False(t, ok, "nor in core")
 }
 
-func TestResolveKind_DirectCacheStaticAndLive(t *testing.T) {
+func TestResolveKind_DirectCacheStaticAndAbsent(t *testing.T) {
 	cm := createTestClusterManager(t, map[string]*Cluster{})
 	cm.managerConfig.DiscoveryTimeout = time.Second
-	cm.GetOrCreateDiscoveryCache("prod").ApplySnapshot(kindTestSnapshot(t))
+	cache := cm.GetOrCreateDiscoveryCache("prod")
+	cache.ApplySnapshot(kindTestSnapshot(t))
+	cache.markValidated(time.Now())
 	ctx := context.Background()
 
 	got, err := cm.ResolveKindContext(ctx, "prod", "zoo.example.com", "Mouse")
@@ -99,7 +102,8 @@ func TestResolveKind_DirectCacheStaticAndLive(t *testing.T) {
 	assert.Equal(t, "deployments", got)
 
 	_, err = cm.ResolveKindContext(ctx, "ghost", "zoo.example.com", "Mouse")
-	require.ErrorIs(t, err, ErrDiscoveryUnavailable, "no tier holds it and the live tier has no cluster")
+	require.ErrorIs(t, err, ErrDiscoveryUnavailable, "no tier holds it and there is no cluster to fetch")
+	require.ErrorIs(t, err, ErrClusterContextNotFound)
 	_, ok := cm.LookupDiscoveryCache("ghost")
 	assert.False(t, ok, "a miss for an unknown cluster leaves no cache behind")
 }
@@ -151,7 +155,7 @@ func TestResolveKind_HiddenClusterGetsTheStaticTierOnly(t *testing.T) {
 
 	_, err := cm.ResolveKindContext(userCtx(), "prod", "zoo.example.com", "Mouse")
 	require.ErrorIs(t, err, ErrDiscoveryUnavailable, "the cached Kind of a hidden cluster is not served")
-	assert.Equal(t, before, hits.Load(), "a refused caller never reaches live discovery")
+	assert.Equal(t, before, hits.Load(), "a refused caller never reaches discovery")
 
 	got, err := cm.ResolveKindContext(userCtx(), "prod", "", "Pod")
 	require.NoError(t, err, "the static tier still answers")

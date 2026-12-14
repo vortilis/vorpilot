@@ -6,7 +6,7 @@
  * user's exec plugin); a problem selecting its row; search; the banner of a
  * file that does not load and the state with no file.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { reactive, ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
@@ -67,11 +67,22 @@ vi.mock('@/stores/clustersStore', () => ({
   useClustersStore: () => catalog,
 }))
 
+// Every page is unmounted after its test: a page left mounted keeps its
+// reload timer and catalog watcher, and a reload firing during a later test
+// re-renders it over the DOM that test's beforeEach cleared.
+const mounted: VueWrapper[] = []
+
 async function mountPage(model: backend.KubeconfigView = kubeconfigFixture()): Promise<VueWrapper> {
   GetKubeconfigView.mockResolvedValue(model)
   const wrapper = mount(KubeconfigView, { attachTo: document.body })
+  mounted.push(wrapper)
   await flushPromises()
   return wrapper
+}
+
+function unmountPage(wrapper: VueWrapper): void {
+  mounted.splice(mounted.indexOf(wrapper), 1)
+  wrapper.unmount()
 }
 
 function row(wrapper: VueWrapper, id: string) {
@@ -84,6 +95,10 @@ function contextRowIds(wrapper: VueWrapper): string[] {
 }
 
 describe('KubeconfigView', () => {
+  afterEach(() => {
+    for (const wrapper of mounted.splice(0)) wrapper.unmount()
+  })
+
   beforeEach(() => {
     setActivePinia(createPinia())
     document.body.innerHTML = ''
@@ -125,7 +140,7 @@ describe('KubeconfigView', () => {
     const header = wrapper.find('[data-testid="kubeconfig-group-group:user:1:oidc"]').text()
     expect(header).toContain('oidc')
     expect(header).toContain('· 2 contexts')
-    wrapper.unmount()
+    unmountPage(wrapper)
 
     localStorage.setItem('vorp:kubeconfig-group-by', 'none')
     const ungrouped = await mountPage()

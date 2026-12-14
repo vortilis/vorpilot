@@ -639,7 +639,10 @@ export const useDiscoveryStore = defineStore('discovery', () => {
    * Accepts both full key ('apps.deployments') and simple name ('deployments')
    */
   function getGVR(resourceType: string): ResourceIdentifier | null {
-    // Check cache first
+    // Read the map before the memo: a computed over getGVR must depend on it
+    // even on a cache hit, or it misses the snapshot that removes the type
+    // (a list page re-entered through KeepAlive kept a removed CRD's slot)
+    const current = resources.value
     const cached = gvrCache.get(resourceType)
     if (cached) return cached
 
@@ -647,7 +650,7 @@ export const useDiscoveryStore = defineStore('discovery', () => {
     const key = resolveResourceKey(resourceType)
     if (!key) return null
 
-    const resource = resources.value.get(key)
+    const resource = current.get(key)
     if (!resource) return null
 
     // Create and cache GVR (cache by input, not resolved key)

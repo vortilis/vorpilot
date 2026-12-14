@@ -69,8 +69,20 @@ type DiscoveryClient interface {
 func (cm *ClusterManager) NewDiscoveryClient(ctx context.Context, clusterID string) (DiscoveryClient, error) {
 	buildCtx, cancel := context.WithTimeout(ctx, cm.managerConfig.DiscoveryTimeout)
 	defer cancel()
+	client, err := cm.buildDiscoveryClient(buildCtx, clusterID)
+	if err != nil {
+		return nil, err // not the typed nil pointer: callers compare the interface with nil
+	}
+	return client, nil
+}
 
-	restConfig, err := cm.GetExecRestConfig(buildCtx, clusterID, ExecIntentBackground)
+// buildDiscoveryClient is NewDiscoveryClient with the build bounded by ctx
+// alone. The direct clusters' fill uses it (fetchDirectDiscovery): their
+// credential path never had the SCOUT_DISCOVERY_TIMEOUT bound, so an exec
+// plugin slower than it still yields its token there; every Discovery GET of
+// the client is bounded by the timeout either way.
+func (cm *ClusterManager) buildDiscoveryClient(ctx context.Context, clusterID string) (*reusableDiscoveryClient, error) {
+	restConfig, err := cm.GetExecRestConfig(ctx, clusterID, ExecIntentBackground)
 	if err != nil {
 		return nil, fmt.Errorf("build discovery client for %s: %w", clusterID, err)
 	}
@@ -91,7 +103,7 @@ func (cm *ClusterManager) NewDiscoveryClient(ctx context.Context, clusterID stri
 		return nil, fmt.Errorf("create discovery client for %s: %w", clusterID, err)
 	}
 	built := &reusableDiscoveryClient{clusterID: clusterID, discovery: client, base: base, logger: cm.logger}
-	if err := buildCtx.Err(); err != nil {
+	if err := ctx.Err(); err != nil {
 		built.Close()
 		return nil, err
 	}

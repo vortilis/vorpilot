@@ -420,7 +420,7 @@ func (cm *ClusterManager) processModifiedCluster(ctx context.Context, change Clu
 		cm.logger.TypedWithFields(logpkg.LogTypeKubernetes, map[string]any{
 			"cluster_id": change.ClusterID, "change_type": change.ChangeType.String(),
 		}).Warn("Critical cluster change detected, invalidating caches")
-		cm.invalidateClusterCaches(change.ClusterID, change.ChangeType, "kubeconfig change")
+		cm.invalidateClusterCaches(change.ClusterID, change.ChangeType, "kubeconfig change", false)
 	}
 	cm.clustersMutex.RLock()
 	currentStatus := pbv1.ClusterStatus_CLUSTER_STATUS_UNKNOWN
@@ -441,10 +441,15 @@ func (cm *ClusterManager) notifyChangedCluster(
 	action pbv1.ClusterUpdate_Action,
 	changeType pbv1.ClusterUpdate_ChangeType,
 ) {
+	// Clone under the lock: the status fields are written under it (a validation
+	// result, the reset when the validator stops), and the mapping reads them.
 	cm.clustersMutex.RLock()
-	cluster, exists := cm.clusters[clusterID]
+	var cluster *Cluster
+	if registered, exists := cm.clusters[clusterID]; exists {
+		cluster = registered.Clone()
+	}
 	cm.clustersMutex.RUnlock()
-	if exists {
+	if cluster != nil {
 		cm.NotifyWatchers(&pbv1.ClusterUpdate{
 			Action: action, Cluster: mapClusterToProto(cluster), ChangeType: changeType,
 		})
@@ -452,7 +457,7 @@ func (cm *ClusterManager) notifyChangedCluster(
 }
 
 func (cm *ClusterManager) processRemovedCluster(change ClusterChange) {
-	cm.invalidateClusterCaches(change.ClusterID, pbv1.ClusterUpdate_CHANGE_TYPE_CONFIGURATION, "cluster removed")
+	cm.invalidateClusterCaches(change.ClusterID, pbv1.ClusterUpdate_CHANGE_TYPE_CONFIGURATION, "cluster removed", true)
 	if cm.execAuthEngine != nil {
 		cm.execAuthEngine.ForgetCluster(change.ClusterID)
 	}
@@ -532,6 +537,7 @@ func (cm *ClusterManager) processClusterChangesParallel(ctx context.Context, cha
 //   - clusterID: cluster ID
 //   - changeType: type of change (CONFIGURATION or METADATA)
 //   - reason: invalidation reason (for logging and callbacks)
+//   - removed: the cluster is gone, not changed (which session close)
 //
 // Behaviour:
 //  1. Calls notifyInvalidation() to notify the registered callbacks
@@ -540,7 +546,8 @@ func (cm *ClusterManager) processClusterChangesParallel(ctx context.Context, cha
 //  4. Removes the Discovery cache
 //
 // Callbacks are notified BEFORE the actual invalidation, for graceful recovery.
-func (cm *ClusterManager) invalidateClusterCaches(clusterID string, changeType pbv1.ClusterUpdate_ChangeType, reason string) {
+func (cm *ClusterManager) invalidateClusterCaches(clusterID string, changeType pbv1.ClusterUpdate_ChangeType,
+	reason string, removed bool) {
 	cm.logger.TypedWithFields(logpkg.LogTypeKubernetes, map[string]any{
 		"cluster_id":  clusterID,
 		"change_type": changeType.String(),
@@ -644,9 +651,14 @@ func (cm *ClusterManager) invalidateClusterCaches(clusterID string, changeType p
 	// PRIORITY: MEDIUM (improvement, not critical - passive detection works)
 	// EFFORT: ~1-2 hours
 
-	// Close sessions
+	// Close sessions; a terminal's user is told whether the cluster is gone or
+	// only its connection changed.
 	if cm.sessionManager != nil {
-		if err := cm.sessionManager.CloseSessionsForCluster(clusterID); err != nil {
+		closeSessions := cm.sessionManager.CloseSessionsForChangedCluster
+		if removed {
+			closeSessions = cm.sessionManager.CloseSessionsForCluster
+		}
+		if err := closeSessions(clusterID); err != nil {
 			cm.logger.TypedWithFields(logpkg.LogTypeKubernetes, map[string]any{
 				"cluster_id": clusterID,
 				"error":      err.Error(),
@@ -654,6 +666,8 @@ func (cm *ClusterManager) invalidateClusterCaches(clusterID string, changeType p
 		}
 	}
 
-	// Remove Discovery cache
+	// Remove Discovery cache and this replica's snapshot: a changed endpoint
+	// may serve other types, a removed context none.
 	cm.RemoveDiscoveryCache(clusterID)
+	cm.invalidateDirectDiscovery(clusterID)
 }
