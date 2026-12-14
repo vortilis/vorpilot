@@ -2,7 +2,8 @@
  * formatLog.test.ts — Unit tests for the xterm log line formatter.
  *
  * Covers the 8-ish combinations of {timestamp?, pod?, container?, stream}
- * plus upstream-ANSI passthrough, line terminator, and empty-message safety.
+ * plus upstream-ANSI passthrough, the dimmed gap line, line terminator, and
+ * empty-message safety.
  */
 import { describe, test, expect } from 'vitest'
 import { formatLog, type FormatLogOpts } from '../formatLog'
@@ -63,6 +64,11 @@ describe('formatLog', () => {
     const entry: LogEntry = { ...baseEntry, message: 'oh no', stream: 'stderr' }
     const out = formatLog(entry, OPTS_NONE)
     expect(out).toContain('\x1b[31moh no\x1b[0m')
+  })
+
+  test('dims a gap line, not the pod output', () => {
+    const entry: LogEntry = { message: '··· skipped ···', timestamp: TS, gap: true }
+    expect(formatLog(entry, OPTS_NONE)).toContain('\x1b[90m··· skipped ···\x1b[0m')
   })
 
   test('does NOT wrap message when stream=stdout', () => {

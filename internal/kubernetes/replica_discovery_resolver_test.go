@@ -1,9 +1,11 @@
-// remote_discovery_resolver_test.go covers the data-path discovery of remote
-// clusters: single-flight fills, waiters that give up without
-// cancelling the shared fill, typed failures, miss and age refresh, invalidation
-// of an in-flight fill, the failure hold-back, idle eviction and stop. Stop's
-// wait is proved by the fill's own finish flag; the package goleak gate
-// (main_test.go) additionally catches fills still running at the end.
+// replica_discovery_resolver_test.go covers the data-path discovery a replica
+// keeps for itself (one resolver, used for remote and direct clusters alike):
+// single-flight fills, waiters that give up without cancelling the shared fill,
+// typed failures, miss and age refresh, invalidation of an in-flight fill, the
+// failure hold-back and its early end, the installed hook, fetchNow (keeps
+// nothing, reports a joined fill), idle eviction and stop. Stop's wait is
+// proved by the fill's own finish flag; the package goleak
+// gate (main_test.go) additionally catches fills still running at the end.
 package kubernetes
 
 import (
@@ -19,13 +21,12 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/discovery"
 
-	"vortilis.com/vorpilot/internal/config"
 	logpkg "vortilis.com/vorpilot/pkg/logger"
 )
 
 const testRemoteClusterID = "remote-449c19fd-50ce-488f-beb0-1176135ac909"
 
-// fakeRemoteFetch is a scriptable remoteDiscoveryFetch. A non-nil gate holds
+// fakeRemoteFetch is a scriptable replicaDiscoveryFetch. A non-nil gate holds
 // every fetch until it is closed or the resolver's ctx ends.
 type fakeRemoteFetch struct {
 	mu       sync.Mutex
@@ -172,36 +173,34 @@ func (c *fakeClock) advance(d time.Duration) {
 	c.mu.Unlock()
 }
 
-func remoteResolverConfig(missRefresh, maxAge, idleTTL time.Duration) *config.ClusterManagerConfig {
-	return &config.ClusterManagerConfig{
-		RemoteDiscoveryMissRefreshInterval: missRefresh,
-		RemoteDiscoveryMaxAge:              maxAge,
-		RemoteDiscoveryIdleTTL:             idleTTL,
-	}
+// resolverTiming is a timing without a failure hold-back; a test that needs
+// one sets retryHold.
+func resolverTiming(missRefresh, maxAge, idleTTL time.Duration) replicaDiscoveryTiming {
+	return replicaDiscoveryTiming{missRefresh: missRefresh, maxAge: maxAge, idleTTL: idleTTL}
 }
 
-// newTestRemoteResolver builds a resolver on a fake clock and stops it at the
-// end of the test.
-func newTestRemoteResolver(t *testing.T, fetch *fakeRemoteFetch, cfg *config.ClusterManagerConfig) (*remoteDiscoveryResolver, *fakeClock) {
+// newTestResolver builds a resolver on a fake clock and stops it at the end of
+// the test.
+func newTestResolver(t *testing.T, fetch *fakeRemoteFetch, timing replicaDiscoveryTiming) (*replicaDiscoveryResolver, *fakeClock) {
 	t.Helper()
-	r := newRemoteDiscoveryResolver(fetch.fetch, cfg, testDiscoveryLogger)
+	r := newReplicaDiscoveryResolver(remoteDiscoveryKind, fetch.fetch, timing, testDiscoveryLogger)
 	clock := &fakeClock{now: time.Unix(1_800_000_000, 0)}
 	r.now = clock.Now
 	t.Cleanup(r.stop)
 	return r, clock
 }
 
-func (r *remoteDiscoveryResolver) hasEntry(clusterID string) bool {
+func (r *replicaDiscoveryResolver) hasEntry(clusterID string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	_, ok := r.entries[clusterID]
 	return ok
 }
 
-func TestRemoteDiscoveryResolver_ConcurrentMissesShareOneFill(t *testing.T) {
+func TestReplicaDiscoveryResolver_ConcurrentMissesShareOneFill(t *testing.T) {
 	fetch := newFakeRemoteFetch()
 	fetch.gate = make(chan struct{})
-	r, _ := newTestRemoteResolver(t, fetch, remoteResolverConfig(time.Minute, time.Hour, 0))
+	r, _ := newTestResolver(t, fetch, resolverTiming(time.Minute, time.Hour, 0))
 
 	const waiters = 8
 	results := make(chan error, waiters)
@@ -228,7 +227,7 @@ func TestRemoteDiscoveryResolver_ConcurrentMissesShareOneFill(t *testing.T) {
 	assert.NotNil(t, r.current(testRemoteClusterID))
 }
 
-func (r *remoteDiscoveryResolver) fillWaiters(clusterID string) int {
+func (r *replicaDiscoveryResolver) fillWaiters(clusterID string) int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if entry := r.entries[clusterID]; entry != nil && entry.fill != nil {
@@ -237,19 +236,19 @@ func (r *remoteDiscoveryResolver) fillWaiters(clusterID string) int {
 	return -1
 }
 
-func (r *remoteDiscoveryResolver) entry(clusterID string) *remoteDiscoveryEntry {
+func (r *replicaDiscoveryResolver) entry(clusterID string) *replicaDiscoveryEntry {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.entries[clusterID]
 }
 
-func TestRemoteDiscoveryResolver_FailureHoldsBackForegroundFetches(t *testing.T) {
+func TestReplicaDiscoveryResolver_FailureHoldsBackForegroundFetches(t *testing.T) {
 	cause := errors.New("tunnel dial timeout")
 	fetch := newFakeRemoteFetch()
 	fetch.err = cause
-	cfg := remoteResolverConfig(30*time.Second, time.Hour, time.Hour)
-	cfg.DiscoveryTimeout = 5 * time.Second
-	r, clock := newTestRemoteResolver(t, fetch, cfg)
+	timing := resolverTiming(30*time.Second, time.Hour, time.Hour)
+	timing.retryHold = 5 * time.Second
+	r, clock := newTestResolver(t, fetch, timing)
 
 	_, err := r.refresh(context.Background(), testRemoteClusterID)
 	require.ErrorIs(t, err, cause)
@@ -268,12 +267,12 @@ func TestRemoteDiscoveryResolver_FailureHoldsBackForegroundFetches(t *testing.T)
 	assert.Equal(t, 2, fetch.callCount())
 }
 
-func TestRemoteDiscoveryResolver_FailedEntryLivesOnlyThroughItsHoldBack(t *testing.T) {
+func TestReplicaDiscoveryResolver_FailedEntryLivesOnlyThroughItsHoldBack(t *testing.T) {
 	fetch := newFakeRemoteFetch()
 	fetch.err = errors.New("no such registration")
-	cfg := remoteResolverConfig(time.Minute, time.Hour, time.Hour)
-	cfg.DiscoveryTimeout = 50 * time.Millisecond
-	r := newRemoteDiscoveryResolver(fetch.fetch, cfg, testDiscoveryLogger)
+	timing := resolverTiming(time.Minute, time.Hour, time.Hour)
+	timing.retryHold = 50 * time.Millisecond
+	r := newReplicaDiscoveryResolver(remoteDiscoveryKind, fetch.fetch, timing, testDiscoveryLogger)
 	t.Cleanup(r.stop)
 
 	_, err := r.refresh(context.Background(), "remote-unknown")
@@ -283,10 +282,10 @@ func TestRemoteDiscoveryResolver_FailedEntryLivesOnlyThroughItsHoldBack(t *testi
 		"an unknown cluster leaves nothing behind once its hold-back passed, despite the hour-long IdleTTL")
 }
 
-func TestRemoteDiscoveryResolver_EntryIsNotEvictedWhileItsFillRuns(t *testing.T) {
+func TestReplicaDiscoveryResolver_EntryIsNotEvictedWhileItsFillRuns(t *testing.T) {
 	fetch := newFakeRemoteFetch()
 	fetch.gate = make(chan struct{})
-	r, clock := newTestRemoteResolver(t, fetch, remoteResolverConfig(time.Minute, time.Hour, time.Second))
+	r, clock := newTestResolver(t, fetch, resolverTiming(time.Minute, time.Hour, time.Second))
 
 	result := make(chan error, 1)
 	go func() {
@@ -305,9 +304,9 @@ func TestRemoteDiscoveryResolver_EntryIsNotEvictedWhileItsFillRuns(t *testing.T)
 	assert.NotNil(t, r.current(testRemoteClusterID), "the fill's result is installed")
 }
 
-func TestRemoteDiscoveryResolver_StaleTimerSparesARecreatedEntry(t *testing.T) {
+func TestReplicaDiscoveryResolver_StaleTimerSparesARecreatedEntry(t *testing.T) {
 	fetch := newFakeRemoteFetch()
-	r, clock := newTestRemoteResolver(t, fetch, remoteResolverConfig(time.Minute, time.Hour, time.Second))
+	r, clock := newTestResolver(t, fetch, resolverTiming(time.Minute, time.Hour, time.Second))
 	_, err := r.refresh(context.Background(), testRemoteClusterID)
 	require.NoError(t, err)
 	old := r.entry(testRemoteClusterID)
@@ -323,10 +322,10 @@ func TestRemoteDiscoveryResolver_StaleTimerSparesARecreatedEntry(t *testing.T) {
 	assert.Same(t, recreated, r.entry(testRemoteClusterID), "a timer of a dropped entry never touches its successor")
 }
 
-func TestRemoteDiscoveryResolver_EmptyAnswerIsAFailure(t *testing.T) {
+func TestReplicaDiscoveryResolver_EmptyAnswerIsAFailure(t *testing.T) {
 	fetch := newFakeRemoteFetch()
 	fetch.empty = true
-	r, _ := newTestRemoteResolver(t, fetch, remoteResolverConfig(time.Minute, time.Hour, 0))
+	r, _ := newTestResolver(t, fetch, resolverTiming(time.Minute, time.Hour, 0))
 
 	_, err := r.refresh(context.Background(), testRemoteClusterID)
 	require.ErrorIs(t, err, ErrDiscoveryUnavailable)
@@ -334,9 +333,9 @@ func TestRemoteDiscoveryResolver_EmptyAnswerIsAFailure(t *testing.T) {
 	assert.Nil(t, r.current(testRemoteClusterID), "an empty answer installs nothing")
 }
 
-func TestRemoteDiscoveryResolver_CancelledCallerStartsNothing(t *testing.T) {
+func TestReplicaDiscoveryResolver_CancelledCallerStartsNothing(t *testing.T) {
 	fetch := newFakeRemoteFetch()
-	r, _ := newTestRemoteResolver(t, fetch, remoteResolverConfig(time.Minute, time.Hour, time.Hour))
+	r, _ := newTestResolver(t, fetch, resolverTiming(time.Minute, time.Hour, time.Hour))
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
@@ -346,10 +345,10 @@ func TestRemoteDiscoveryResolver_CancelledCallerStartsNothing(t *testing.T) {
 	assert.False(t, r.hasEntry(testRemoteClusterID))
 }
 
-func TestRemoteDiscoveryResolver_WaiterGivingUpLeavesTheFillRunning(t *testing.T) {
+func TestReplicaDiscoveryResolver_WaiterGivingUpLeavesTheFillRunning(t *testing.T) {
 	fetch := newFakeRemoteFetch()
 	fetch.gate = make(chan struct{})
-	r, _ := newTestRemoteResolver(t, fetch, remoteResolverConfig(time.Minute, time.Hour, 0))
+	r, _ := newTestResolver(t, fetch, resolverTiming(time.Minute, time.Hour, 0))
 
 	ctx, cancel := context.WithCancel(context.Background())
 	first := make(chan error, 1)
@@ -374,11 +373,11 @@ func TestRemoteDiscoveryResolver_WaiterGivingUpLeavesTheFillRunning(t *testing.T
 	assert.NotNil(t, r.current(testRemoteClusterID))
 }
 
-func TestRemoteDiscoveryResolver_FailedFillIsUnavailableWithItsCause(t *testing.T) {
+func TestReplicaDiscoveryResolver_FailedFillIsUnavailableWithItsCause(t *testing.T) {
 	cause := errors.New("tunnel dial timeout")
 	fetch := newFakeRemoteFetch()
 	fetch.err = cause
-	r, _ := newTestRemoteResolver(t, fetch, remoteResolverConfig(time.Minute, time.Hour, 0))
+	r, _ := newTestResolver(t, fetch, resolverTiming(time.Minute, time.Hour, 0))
 
 	_, err := r.refresh(context.Background(), testRemoteClusterID)
 	require.ErrorIs(t, err, ErrDiscoveryUnavailable)
@@ -387,13 +386,13 @@ func TestRemoteDiscoveryResolver_FailedFillIsUnavailableWithItsCause(t *testing.
 
 	fetch.set(func(f *fakeRemoteFetch) { f.err = nil })
 	_, err = r.refresh(context.Background(), testRemoteClusterID)
-	require.NoError(t, err, "without a failure hold-back (DiscoveryTimeout 0) the next miss retries")
+	require.NoError(t, err, "without a failure hold-back (retryHold 0) the next miss retries")
 	assert.Equal(t, 2, fetch.callCount())
 }
 
-func TestRemoteDiscoveryResolver_MissRefetchesOnlyAfterTheInterval(t *testing.T) {
+func TestReplicaDiscoveryResolver_MissRefetchesOnlyAfterTheInterval(t *testing.T) {
 	fetch := newFakeRemoteFetch()
-	r, clock := newTestRemoteResolver(t, fetch, remoteResolverConfig(30*time.Second, time.Hour, 0))
+	r, clock := newTestResolver(t, fetch, resolverTiming(30*time.Second, time.Hour, 0))
 
 	first, err := r.refresh(context.Background(), testRemoteClusterID)
 	require.NoError(t, err)
@@ -416,9 +415,9 @@ func TestRemoteDiscoveryResolver_MissRefetchesOnlyAfterTheInterval(t *testing.T)
 	assert.Same(t, fresh, r.current(testRemoteClusterID))
 }
 
-func TestRemoteDiscoveryResolver_OldSnapshotRefreshesInTheBackground(t *testing.T) {
+func TestReplicaDiscoveryResolver_OldSnapshotRefreshesInTheBackground(t *testing.T) {
 	fetch := newFakeRemoteFetch()
-	r, clock := newTestRemoteResolver(t, fetch, remoteResolverConfig(30*time.Second, 10*time.Minute, 0))
+	r, clock := newTestResolver(t, fetch, resolverTiming(30*time.Second, 10*time.Minute, 0))
 	old, err := r.refresh(context.Background(), testRemoteClusterID)
 	require.NoError(t, err)
 	fetch.waitStarted(t)
@@ -438,9 +437,9 @@ func TestRemoteDiscoveryResolver_OldSnapshotRefreshesInTheBackground(t *testing.
 	require.Eventually(t, func() bool { return r.current(testRemoteClusterID) != old }, 5*time.Second, 5*time.Millisecond)
 }
 
-func TestRemoteDiscoveryResolver_FailedBackgroundRefreshBacksOff(t *testing.T) {
+func TestReplicaDiscoveryResolver_FailedBackgroundRefreshBacksOff(t *testing.T) {
 	fetch := newFakeRemoteFetch()
-	r, clock := newTestRemoteResolver(t, fetch, remoteResolverConfig(30*time.Second, 10*time.Minute, 0))
+	r, clock := newTestResolver(t, fetch, resolverTiming(30*time.Second, 10*time.Minute, 0))
 	old, err := r.refresh(context.Background(), testRemoteClusterID)
 	require.NoError(t, err)
 	fetch.waitStarted(t)
@@ -465,10 +464,10 @@ func TestRemoteDiscoveryResolver_FailedBackgroundRefreshBacksOff(t *testing.T) {
 	assert.Equal(t, 3, fetch.callCount())
 }
 
-func TestRemoteDiscoveryResolver_InvalidateDiscardsTheFillInFlight(t *testing.T) {
+func TestReplicaDiscoveryResolver_InvalidateDiscardsTheFillInFlight(t *testing.T) {
 	fetch := newFakeRemoteFetch()
 	fetch.gate = make(chan struct{})
-	r, _ := newTestRemoteResolver(t, fetch, remoteResolverConfig(time.Minute, time.Hour, 0))
+	r, _ := newTestResolver(t, fetch, resolverTiming(time.Minute, time.Hour, 0))
 
 	result := make(chan error, 1)
 	go func() {
@@ -488,10 +487,10 @@ func TestRemoteDiscoveryResolver_InvalidateDiscardsTheFillInFlight(t *testing.T)
 	r.invalidate(testRemoteClusterID) // idempotent on an absent entry
 }
 
-func TestRemoteDiscoveryResolver_IdleEntryIsDroppedAndUseKeepsIt(t *testing.T) {
+func TestReplicaDiscoveryResolver_IdleEntryIsDroppedAndUseKeepsIt(t *testing.T) {
 	fetch := newFakeRemoteFetch()
 	const idle = 300 * time.Millisecond
-	r := newRemoteDiscoveryResolver(fetch.fetch, remoteResolverConfig(time.Minute, time.Hour, idle), testDiscoveryLogger)
+	r := newReplicaDiscoveryResolver(remoteDiscoveryKind, fetch.fetch, resolverTiming(time.Minute, time.Hour, idle), testDiscoveryLogger)
 	t.Cleanup(r.stop)
 
 	_, err := r.refresh(context.Background(), testRemoteClusterID)
@@ -502,10 +501,10 @@ func TestRemoteDiscoveryResolver_IdleEntryIsDroppedAndUseKeepsIt(t *testing.T) {
 	require.Eventually(t, func() bool { return !r.hasEntry(testRemoteClusterID) }, 5*time.Second, 10*time.Millisecond)
 }
 
-func TestRemoteDiscoveryResolver_StopCancelsFillsAndRefusesNewOnes(t *testing.T) {
+func TestReplicaDiscoveryResolver_StopCancelsFillsAndRefusesNewOnes(t *testing.T) {
 	fetch := newFakeRemoteFetch()
 	fetch.gate = make(chan struct{}) // never closed: only stop's cancel ends the fetch
-	r := newRemoteDiscoveryResolver(fetch.fetch, remoteResolverConfig(time.Minute, time.Hour, time.Hour), testDiscoveryLogger)
+	r := newReplicaDiscoveryResolver(remoteDiscoveryKind, fetch.fetch, resolverTiming(time.Minute, time.Hour, time.Hour), testDiscoveryLogger)
 
 	result := make(chan error, 1)
 	go func() {
@@ -527,11 +526,156 @@ func TestRemoteDiscoveryResolver_StopCancelsFillsAndRefusesNewOnes(t *testing.T)
 	r.stop() // idempotent
 }
 
-func TestRemoteDiscoveryResolver_NilIsSafe(t *testing.T) {
-	var r *remoteDiscoveryResolver
+func TestReplicaDiscoveryResolver_NilIsSafe(t *testing.T) {
+	var r *replicaDiscoveryResolver
 	assert.Nil(t, r.current(testRemoteClusterID))
 	_, err := r.refresh(context.Background(), testRemoteClusterID)
 	require.ErrorIs(t, err, ErrDiscoveryUnavailable)
 	r.invalidate(testRemoteClusterID)
+	r.clearFailure(testRemoteClusterID)
 	r.stop()
+}
+
+func TestReplicaDiscoveryResolver_ClearFailureEndsTheHoldBack(t *testing.T) {
+	cause := errors.New("exec plugin needs sign-in")
+	fetch := newFakeRemoteFetch()
+	fetch.err = cause
+	timing := resolverTiming(30*time.Second, time.Hour, time.Hour)
+	timing.retryHold = 5 * time.Second
+	r, clock := newTestResolver(t, fetch, timing)
+
+	_, err := r.refresh(context.Background(), testRemoteClusterID)
+	require.ErrorIs(t, err, cause)
+	r.clearFailure(testRemoteClusterID)
+	assert.False(t, r.hasEntry(testRemoteClusterID), "an entry kept only for its hold-back goes")
+
+	fetch.set(func(f *fakeRemoteFetch) { f.err = nil })
+	_, err = r.refresh(context.Background(), testRemoteClusterID)
+	require.NoError(t, err, "the next lookup fetches at once")
+	assert.Equal(t, 2, fetch.callCount())
+	kept := r.current(testRemoteClusterID)
+	require.NotNil(t, kept)
+
+	// A failed refresh of a held snapshot: clearing keeps the snapshot.
+	fetch.set(func(f *fakeRemoteFetch) { f.err = cause })
+	clock.advance(31 * time.Second)
+	_, err = r.refresh(context.Background(), testRemoteClusterID)
+	require.ErrorIs(t, err, cause)
+	r.clearFailure(testRemoteClusterID)
+	assert.Same(t, kept, r.current(testRemoteClusterID), "the snapshot does not depend on the failed credential")
+	fetch.set(func(f *fakeRemoteFetch) { f.err = nil })
+	_, err = r.refresh(context.Background(), testRemoteClusterID)
+	require.NoError(t, err, "no held-back failure after the clear")
+	assert.Equal(t, 4, fetch.callCount())
+
+	r.clearFailure("remote-absent") // no entry: a no-op
+}
+
+// fetchNow keeps nothing: no snapshot, no failure, no hook, no entry left
+// behind — and a snapshot a kept fill holds is left alone.
+func TestReplicaDiscoveryResolver_FetchNowKeepsNothing(t *testing.T) {
+	fetch := newFakeRemoteFetch()
+	timing := resolverTiming(time.Minute, time.Hour, time.Hour)
+	timing.retryHold = time.Hour
+	r, _ := newTestResolver(t, fetch, timing)
+	hooked := make(chan struct{}, 4)
+	r.installed = func(string, *DiscoverySnapshot, time.Time) { hooked <- struct{}{} }
+
+	snapshot, joined, err := r.fetchNow(context.Background(), testRemoteClusterID)
+	require.NoError(t, err)
+	require.NotNil(t, snapshot)
+	assert.False(t, joined)
+	assert.False(t, r.hasEntry(testRemoteClusterID), "no snapshot kept, no entry left")
+
+	fetch.set(func(f *fakeRemoteFetch) { f.err = errors.New("down") })
+	_, _, err = r.fetchNow(context.Background(), testRemoteClusterID)
+	require.ErrorIs(t, err, ErrDiscoveryUnavailable)
+	assert.False(t, r.hasEntry(testRemoteClusterID), "nor a failure")
+	fetch.set(func(f *fakeRemoteFetch) { f.err = nil })
+	_, _, err = r.fetchNow(context.Background(), testRemoteClusterID)
+	require.NoError(t, err, "nothing is held back")
+	assert.Equal(t, 3, fetch.callCount())
+
+	kept, err := r.refresh(context.Background(), testRemoteClusterID)
+	require.NoError(t, err)
+	<-hooked
+	_, _, err = r.fetchNow(context.Background(), testRemoteClusterID)
+	require.NoError(t, err)
+	r.wg.Wait() // the hook would run after the waiters are released
+	assert.Same(t, kept, r.current(testRemoteClusterID), "the kept snapshot is left alone")
+	select {
+	case <-hooked:
+		t.Fatal("fetchNow's fill is not handed to the hook")
+	default:
+	}
+}
+
+// fetchNow reports whether its answer is a fill that was already running.
+func TestReplicaDiscoveryResolver_FetchNowReportsAJoinedFill(t *testing.T) {
+	fetch := newFakeRemoteFetch()
+	fetch.gate = make(chan struct{})
+	r, _ := newTestResolver(t, fetch, resolverTiming(time.Minute, time.Hour, time.Hour))
+	joined := make(chan bool, 2)
+	call := func() {
+		_, wasJoined, err := r.fetchNow(context.Background(), testRemoteClusterID)
+		assert.NoError(t, err)
+		joined <- wasJoined
+	}
+	go call()
+	fetch.waitStarted(t)
+	go call()
+	require.Eventually(t, func() bool { return r.fillWaiters(testRemoteClusterID) == 2 }, 5*time.Second, time.Millisecond)
+	close(fetch.gate)
+	assert.ElementsMatch(t, []bool{false, true}, []bool{<-joined, <-joined})
+	assert.Equal(t, 1, fetch.callCount())
+}
+
+func TestReplicaDiscoveryResolver_InstalledHookSeesOnlyInstalledSnapshots(t *testing.T) {
+	fetch := newFakeRemoteFetch()
+	r, clock := newTestResolver(t, fetch, resolverTiming(time.Minute, time.Hour, time.Hour))
+	type seen struct {
+		snapshot *DiscoverySnapshot
+		started  time.Time
+	}
+	hooks := make(chan seen, 4)
+	r.installed = func(clusterID string, snapshot *DiscoverySnapshot, fetchStarted time.Time) {
+		assert.Equal(t, testRemoteClusterID, clusterID)
+		hooks <- seen{snapshot, fetchStarted}
+	}
+
+	started := clock.Now()
+	snapshot, err := r.refresh(context.Background(), testRemoteClusterID)
+	require.NoError(t, err)
+	fetch.waitStarted(t)
+	got := <-hooks
+	assert.Same(t, snapshot, got.snapshot)
+	assert.Equal(t, started, got.started, "the hook gets when the fetch began")
+
+	fetch.set(func(f *fakeRemoteFetch) { f.gate = make(chan struct{}) })
+	clock.advance(2 * time.Minute)
+	result := make(chan error, 1)
+	go func() {
+		_, err := r.refresh(context.Background(), testRemoteClusterID)
+		result <- err
+	}()
+	fetch.waitStarted(t)
+	r.invalidate(testRemoteClusterID)
+	fetch.set(func(f *fakeRemoteFetch) { close(f.gate) })
+	require.NoError(t, <-result)
+	r.wg.Wait() // the hook runs after the waiters are released: let the fill end
+	select {
+	case <-hooks:
+		t.Fatal("a fill that outlived its entry is not handed to the hook")
+	default:
+	}
+
+	fetch.set(func(f *fakeRemoteFetch) { f.gate, f.err = nil, errors.New("down") })
+	_, err = r.refresh(context.Background(), testRemoteClusterID)
+	require.Error(t, err)
+	r.wg.Wait()
+	select {
+	case <-hooks:
+		t.Fatal("a failed fill is not handed to the hook")
+	default:
+	}
 }

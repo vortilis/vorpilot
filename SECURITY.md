@@ -32,5 +32,23 @@ needing a machine or cluster you do not control.
 
 Server CE images and the `vpce` chart in the OCI registry are signed with
 keyless cosign by this repository's release workflow, and the images also
-carry a GitHub build attestation. Each Desktop release ships a signed
-`checksums.txt`. An artefact that does not verify is itself worth reporting.
+carry a GitHub build attestation.
+
+Each Desktop release ships a `checksums.txt` and its Ed25519 signature,
+`checksums.txt.385ce08b.sig` — `385ce08b` is the key's id, the first 8 hex
+digits of SHA-256 over the raw 32-byte key, a different hash from the
+fingerprint below. The public key is
+[`desktop/backend/updater/keys/release.pub.pem`](desktop/backend/updater/keys/release.pub.pem):
+the app is built with it and checks every update against it, and the download
+page on vortilis.com hands out the same key. Its SHA-256 fingerprint:
+
+    adefa289426214645cd421332488cb0027125f513d20671421977c2b52344031
+
+To check a key you downloaded, then a release with it (OpenSSL 3):
+
+    openssl pkey -pubin -in release.pub.pem -outform DER | openssl dgst -sha256
+    openssl pkeyutl -verify -pubin -inkey release.pub.pem \
+      -rawin -in checksums.txt -sigfile checksums.txt.385ce08b.sig
+    shasum -a 256 -c checksums.txt --ignore-missing
+
+An artefact that does not verify is itself worth reporting.

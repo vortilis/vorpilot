@@ -69,7 +69,10 @@ service SessionService {
   rpc WatchExecOutput(WatchOutputRequest) returns (stream ExecOutput);
 
   // Exec: Close session (unary)
-  // Closes the exec session cleanly and frees its resources
+  // Closes the exec session and frees its resources. A session with a TTY
+  // first asks its shell to end (Ctrl+C, then Ctrl+D) within a short close
+  // grace, so the call may take that long; output is no longer sent once the
+  // close has begun.
   rpc CloseExecSession(CloseExecSessionRequest) returns (CloseExecSessionResponse);
 }
 
@@ -495,7 +498,8 @@ message SendInputRequest {
 // CloseStdin ends the command's input: the command reads EOF once the data
 // already sent has been delivered. The session keeps running — stdout and
 // stderr arrive on WatchExecOutput as usual, and the stream ends with the
-// ExitEvent (exit 0) or an ErrorEvent (a failed command). Send it after the
+// ExitEvent carrying the command's exit code, or an ErrorEvent if the session
+// failed. Send it after the
 // last data request has returned; data sent afterwards is refused. A repeated
 // close succeeds while the command runs; after it ended the session is not
 // active. Sessions with a TTY refuse it: there the end of stdin detaches the
@@ -528,12 +532,16 @@ message WatchOutputRequest {
 
 // Output message from an exec session (server-streaming)
 // Resilience support: Enhanced exit events, error events, session state
+// The stream ends with exactly one of exit or error: exit when the command
+// ended, its own exit code included when it is not zero; error when the
+// session failed (the stream broke, the status was lost, the exec could not
+// start).
 message ExecOutput {
   oneof output {
     bytes stdout = 1;               // Standard output
     bytes stderr = 2;               // Error output
-    ExitEvent exit = 3;             // The process ended (enhanced)
-    ErrorEvent error = 4;           // Session error (non-terminal)
+    ExitEvent exit = 3;             // The process ended (terminal)
+    ErrorEvent error = 4;           // The session failed (terminal)
     SessionState state = 5;         // Session status change
   }
 
@@ -545,8 +553,8 @@ message ExecOutput {
 message ExitEvent {
   int32 exit_code = 1;              // Process exit code
   string signal = 2;                // Signal (if killed by a signal)
-  ExitReason reason = 3;            // Classified exit reason (OOM/SIGNAL/NORMAL/etc)
-  string message = 4;               // Human-readable message
+  ExitReason reason = 3;            // Classified exit reason (OOM/SIGNAL/NORMAL/SESSION_CLOSED/etc)
+  string message = 4;               // Human-readable message; for SESSION_CLOSED, why Scout closed it
 }
 
 // ErrorEvent - exec session error. Always the last message of the output
@@ -610,6 +618,12 @@ enum ExitReason {
   EXIT_REASON_CONTAINER_CRASHED = 4;  // Container crashed
   EXIT_REASON_POD_DELETED = 5;        // Pod was deleted
   EXIT_REASON_CONNECTION_LOST = 6;    // Network error to the K8s API
+  // Scout closed a TTY session (idle, shutdown, cluster removed or changed,
+  // credentials changed); the message says why. The exit code is the shell's
+  // answer to the keys that close it (-1 when its stream was cut first), not
+  // the command's. A session without a TTY ends as before (an ERROR when cut).
+  // A client older than this value reads it as NORMAL.
+  EXIT_REASON_SESSION_CLOSED = 7;
 }
 
 // SessionStatus - exec session status

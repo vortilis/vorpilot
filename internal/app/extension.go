@@ -85,9 +85,9 @@ type PrepareDeps struct {
 // it built) — and never once Wire returned a Runtime, which then owns
 // everything.
 type Instance interface {
-	// StartsClusterManager reports whether the instance starts ClusterManager
-	// in this process itself, when it decides to (it gets ClusterManager in
-	// Wire); the core then never starts it directly.
+	// StartsClusterManager reports whether the instance owns ClusterManager's
+	// lifecycle in this process (it gets ClusterManager in Wire): it starts it
+	// when, and if, it decides to; the core then never starts it directly.
 	StartsClusterManager() bool
 	// Interceptors returns the instance's links of the public chain — its own
 	// before the deployment policy; the OIDC guard, session enforcement and

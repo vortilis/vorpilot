@@ -134,7 +134,6 @@ func (a *App) startClusterManager(ctx context.Context) error {
 			Error("Failed to start cluster manager")
 		return fmt.Errorf("failed to start cluster manager: %w", err)
 	}
-	a.clusterManagerReady.Store(true)
 	a.logger.TypedInfo(logpkg.LogTypeKubernetes, "ClusterManager started (direct lifecycle)")
 	return nil
 }

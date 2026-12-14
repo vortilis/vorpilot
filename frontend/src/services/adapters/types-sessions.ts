@@ -99,6 +99,7 @@ export interface LogEntry {
   fromPrevious?: boolean        // this line is from a crashed/previous instance (proto field 16)
   linesMissed?: number          // approx lines missed (optional)
   podLifecycle?: PodLifecycleInfo // for POD_ADDED/POD_REMOVED events
+  gap?: boolean                 // client-made line: a reopened stream skipped what is before it (useResourceLogs)
 }
 
 export type LogEntryCallback = (entry: LogEntry) => void
@@ -158,7 +159,7 @@ export type EventStreamEndCallback = (reason: 'error' | 'closed') => void
 /** Protocol for exec connection (KEP-4006 websocket/spdy) */
 export type SessionProtocol = 'AUTO' | 'WEBSOCKET' | 'SPDY'
 
-/** Reason for exec session exit */
+/** Reason for exec session exit; SESSION_CLOSED: Scout closed it, the message says why */
 export type ExitReason =
   | 'NORMAL'
   | 'SIGNAL'
@@ -166,6 +167,7 @@ export type ExitReason =
   | 'CONTAINER_CRASHED'
   | 'POD_DELETED'
   | 'CONNECTION_LOST'
+  | 'SESSION_CLOSED'
 
 /** Exec session connection status */
 export type SessionStatus =

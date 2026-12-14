@@ -60,6 +60,7 @@ import { ref, computed, watch, onUnmounted, type Ref } from 'vue'
 import { useClusterSubscriptionGate } from './useClusterSubscriptionGate'
 import { useScoutClient } from '@/services/scoutClient'
 import { buildOwnerRefFieldSelector } from '@/composables/useDrilldown'
+import { getReplicas, isActiveReplicaSet } from '@/lib/replicaSets'
 
 // =============================================================================
 // Types
@@ -113,20 +114,6 @@ function getObjectUid(obj: Record<string, unknown>): string | undefined {
 function getObjectName(obj: Record<string, unknown>): string | undefined {
   const metadata = obj.metadata as Record<string, unknown> | undefined
   return metadata?.name as string | undefined
-}
-
-/**
- * Extract spec.replicas and status.replicas from a raw ReplicaSet object.
- * Missing or non-numeric values coerce to 0 so the active-predicate treats
- * them as "no pods" (excluded from activeRsNames). A ReplicaSet is active
- * iff either count is strictly positive.
- */
-function getReplicas(obj: Record<string, unknown>): { spec: number; status: number } {
-  const spec = obj.spec as Record<string, unknown> | undefined
-  const status = obj.status as Record<string, unknown> | undefined
-  const specReplicas = typeof spec?.replicas === 'number' ? spec.replicas : 0
-  const statusReplicas = typeof status?.replicas === 'number' ? status.replicas : 0
-  return { spec: specReplicas, status: statusReplicas }
 }
 
 interface RsReplicaInfo {
@@ -284,7 +271,7 @@ export function useOwnedByDeployment(
           // propagates the change through the computed.
           const replicas = getReplicas(obj)
           const prev = rsReplicasByUid.value.get(uid)
-          const isActiveNow = replicas.spec > 0 || replicas.status > 0
+          const isActiveNow = isActiveReplicaSet(obj)
           const nextReplicas = new Map(rsReplicasByUid.value)
           nextReplicas.set(uid, {
             name,

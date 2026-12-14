@@ -108,6 +108,23 @@ func (cm *ClusterManager) overlayTransitionNeeded(clusterID string, unreachable 
 	return cluster.unreachableOverlay != unreachable
 }
 
+// silentValidate is the browserless health check of a held cluster: the exact
+// Background-client + ServerVersion primitive (validateClusterFn test seam like
+// the worker) on ExecIntentSilentReval — NOT Background. Background uses
+// interactive=false ⇒ a DIFFERENT fork cache key (Never) than the click's
+// (IfAvailable) ⇒ never sees the click's cached token ⇒ ErrAcquireDisallowed
+// every time (compounded by the click-armed cooldown gating Background's
+// acquireAllowed). SilentReval borrows the click's cache key (hits the token)
+// with acquireAllowed=false (storm-safe: a real miss never launches a browser).
+// Shared by silentRevalidateNeedsAuth and the data-path mark re-check
+// (stamp_revalidation.go).
+func (cm *ClusterManager) silentValidate(ctx context.Context, clusterID string) error {
+	if cm.validateClusterFn != nil {
+		return cm.validateClusterFn(ctx, clusterID)
+	}
+	return cm.validateClusterHealthWithIntent(ctx, clusterID, ExecIntentSilentReval)
+}
+
 // silentRevalidateNeedsAuth performs a NON-INTERACTIVE (browserless) health
 // re-check for a NeedsAuth cluster on the reachability down→up edge and,
 // on a confirmed valid token, OVERRIDES the just-stamped NEEDS_AUTH to green
@@ -135,23 +152,10 @@ func (cm *ClusterManager) silentRevalidateNeedsAuth(clusterID string) {
 	ctx, cancel := context.WithTimeout(cm.ctx, cm.managerConfig.ValidationTimeout)
 	defer cancel()
 
-	// Reuse the exact Background-client + ServerVersion primitive (test seam
-	// like the worker). A non-nil err already covers ErrAcquireDisallowed / 401
+	// A non-nil err already covers ErrAcquireDisallowed / 401
 	// (MapAuthFailure → errSignInExpired) and dial/timeout failures, so a non-nil
 	// err is the no-op branch — do NOT separately inspect the sentinel to green.
-	validateFn := cm.validateClusterFn
-	if validateFn == nil {
-		// ExecIntentSilentReval — NOT Background. Background uses
-		// interactive=false ⇒ a DIFFERENT fork cache key (Never) than the click's
-		// (IfAvailable) ⇒ never sees the click's cached token ⇒ ErrAcquireDisallowed
-		// every time (compounded by the click-armed cooldown gating Background's
-		// acquireAllowed). SilentReval borrows the click's cache key (hits the token)
-		// with acquireAllowed=false (storm-safe: a real miss never launches a browser).
-		validateFn = func(ctx context.Context, clusterID string) error {
-			return cm.validateClusterHealthWithIntent(ctx, clusterID, ExecIntentSilentReval)
-		}
-	}
-	if err := validateFn(ctx, clusterID); err != nil {
+	if err := cm.silentValidate(ctx, clusterID); err != nil {
 		cm.logger.TypedWithFields(logpkg.LogTypeKubernetes, map[string]any{
 			"cluster": clusterID,
 			"event":   "silent_reval_no_green",

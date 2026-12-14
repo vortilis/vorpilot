@@ -52,7 +52,7 @@ func podPortForwardURL(restConfig *rest.Config, namespace, pod string) (*url.URL
 // Protocol Negotiation Helpers (KEP-4006)
 // ===================================================================
 
-// createAutoDialer creates the embedded path's dialer: WebSocket v2 first, SPDY
+// createAutoDialerWithConfig creates the embedded path's dialer: WebSocket v2 first, SPDY
 // v1 when the server refuses the WebSocket upgrade — the rule kubectl and the
 // exec fallback (kubernetes.ShouldFallbackToSPDY) apply. Clusters up to 1.30
 // serve port-forward over SPDY only and answer the upgrade with 400; before
@@ -62,8 +62,8 @@ func podPortForwardURL(restConfig *rest.Config, namespace, pod string) (*url.URL
 // (websocketRefused) and dials SPDY directly. The remote path has its own
 // context-bound dialers (createContextAutoDialer).
 //
-// pfs.restConfig is the eager non-baked config
-// (TLS intact + Scout injector+401-RT); both
+// restConfig is the session's current eager non-baked config
+// (currentRestConfig: TLS intact + Scout injector+401-RT); both
 // NewSPDYOverWebsocketDialerForStreaming and DialAwareSPDYRoundTripperFor run
 // TransportConfig()→TLSConfigFor and pick up the injector via
 // HTTPWrappersForConfig WITHOUT rebuilding from cleared TLS.
@@ -72,10 +72,6 @@ func podPortForwardURL(restConfig *rest.Config, namespace, pod string) (*url.URL
 // The dialers are client-go's ...ForStreaming variants: they speak the
 // k8s.io/streaming types, the plain ones the deprecated
 // apimachinery httpstream types.
-func (pfs *PortForwardSession) createAutoDialer(serverURL *url.URL) (httpstream.Dialer, error) {
-	return pfs.createAutoDialerWithConfig(serverURL, pfs.restConfig)
-}
-
 func (pfs *PortForwardSession) createAutoDialerWithConfig(serverURL *url.URL, restConfig *rest.Config) (httpstream.Dialer, error) {
 	if pfs.websocketRefused.Load() {
 		return pfs.createSPDYDialerWithConfig(serverURL, restConfig)
@@ -649,7 +645,17 @@ func createContextWebSocketDialer(ctx context.Context, serverURL *url.URL, restC
 	return &contextWebSocketDialer{ctx: ctx, transport: transport, holder: holder, url: serverURL}, nil
 }
 
+// createContextAutoDialer is the remote path's AUTO dialer: WebSocket first,
+// SPDY after a failed WebSocket dial. As on the embedded path, a refused
+// upgrade — a server that serves port-forward over SPDY only, or a user whose
+// role grants create but not get on pods/portforward, the verb the WebSocket
+// upgrade is authorized with — is logged once with its reason and remembered:
+// the session's next connections dial SPDY directly instead of paying a
+// refused WebSocket round each.
 func (pfs *PortForwardSession) createContextAutoDialer(ctx context.Context, serverURL *url.URL, restConfig *rest.Config) (httpstream.Dialer, error) {
+	if pfs.websocketRefused.Load() {
+		return createContextSPDYDialer(ctx, serverURL, restConfig)
+	}
 	websocketDialer, err := createContextWebSocketDialer(ctx, serverURL, restConfig)
 	if err == nil {
 		spdyDialer, spdyErr := createContextSPDYDialer(ctx, serverURL, restConfig)
@@ -659,9 +665,16 @@ func (pfs *PortForwardSession) createContextAutoDialer(ctx context.Context, serv
 		// AUTO must fall back after a failed WebSocket Dial, not just after
 		// dialer construction: a connection that cannot set the deadlines the
 		// WebSocket client requests (a proxy, an older server) may still
-		// carry SPDY.
+		// carry SPDY. Only a refused upgrade is remembered.
 		return portforward.NewFallbackDialerForStreaming(websocketDialer, spdyDialer, func(dialErr error) bool {
-			return ctx.Err() == nil && !errors.Is(dialErr, context.Canceled) && !errors.Is(dialErr, context.DeadlineExceeded)
+			if ctx.Err() != nil || errors.Is(dialErr, context.Canceled) || errors.Is(dialErr, context.DeadlineExceeded) {
+				return false
+			}
+			if kubernetes.ShouldFallbackToSPDY(dialErr) && pfs.websocketRefused.CompareAndSwap(false, true) {
+				pfs.logger.TypedInfof(logpkg.LogTypeSession,
+					"Cluster refused port-forward over WebSocket (%v); using SPDY for this session", dialErr)
+			}
+			return true
 		}), nil
 	}
 	pfs.logger.TypedWarnf(logpkg.LogTypeSession,
@@ -694,11 +707,7 @@ func createContextSPDYDialer(ctx context.Context, serverURL *url.URL, restConfig
 	}, nil
 }
 
-// createSPDYDialer creates legacy SPDY v1 dialer
-func (pfs *PortForwardSession) createSPDYDialer(serverURL *url.URL) (httpstream.Dialer, error) {
-	return pfs.createSPDYDialerWithConfig(serverURL, pfs.restConfig)
-}
-
+// createSPDYDialerWithConfig creates the embedded path's legacy SPDY v1 dialer.
 func (pfs *PortForwardSession) createSPDYDialerWithConfig(serverURL *url.URL, restConfig *rest.Config) (httpstream.Dialer, error) {
 	transport, upgrader, err := kubernetes.DialAwareSPDYRoundTripperFor(restConfig)
 	if err != nil {

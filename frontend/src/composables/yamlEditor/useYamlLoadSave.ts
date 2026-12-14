@@ -20,6 +20,7 @@ import {
   classifyDocuments,
   type ClassificationResult,
 } from '@/features/resources/utils/yamlValidation'
+import { partitionDryRunFailures, buildConflictLines } from '@/features/resources/utils/dryRunNamespace'
 import type { ApplyManifestResponse, ApplyMode } from '@/services/adapters/types-actions'
 import type { YamlEditorProps, YamlEditorStateReturn, YamlValidationReturn, MonacoEditorReturn, ConflictGroup } from './types'
 import { useDeployValidation } from './useDeployValidation'
@@ -234,12 +235,15 @@ export function useYamlLoadSave(options: YamlLoadSaveOptions) {
         force: false, // surface conflicts honestly
       })
 
-      let forceApplyFlag = false
-      const hasDryRunFailures = !dryRunResult.success || (dryRunResult.failed ?? 0) > 0
-      if (hasDryRunFailures) {
-        const applyAnyway = await deployValidation.showDeployDryRunErrors(dryRunResult, 'Apply Anyway')
+      // Field-ownership conflicts (SSA only) are not errors: the confirm dialog
+      // lists them under its Force apply checkbox. Apply Anyway skips the rest
+      // and never forces.
+      const { realFailures, conflicts } = partitionDryRunFailures(dryRunResult, new Set())
+      const allFailedCount = (dryRunResult.results ?? []).filter((r) => r.status === 'FAILED').length
+      const genericFailure = !dryRunResult.success && allFailedCount === 0
+      if (realFailures.length > 0 || genericFailure) {
+        const applyAnyway = await deployValidation.showDeployDryRunErrors(dryRunResult, 'Apply Anyway', realFailures)
         if (!applyAnyway) return
-        forceApplyFlag = true
       }
 
       // [6] User confirmation. The "Force apply" checkbox only makes sense for the SSA
@@ -253,6 +257,7 @@ export function useYamlLoadSave(options: YamlLoadSaveOptions) {
         resourceNames: classification.documents.map((d) =>
           d.identity ? `${d.identity.kind}/${d.identity.name}` : `Document ${d.index + 1}`
         ),
+        notes: buildConflictLines(conflicts),
         confirmLabel: 'Apply',
         danger: false,
       }
@@ -276,14 +281,14 @@ export function useYamlLoadSave(options: YamlLoadSaveOptions) {
 
       if (confirmResult !== 'confirm') return
 
-      // [7] Apply — force only applies to the SSA path; UPDATE (PUT) ignores it
-      // server-side, so we never force on the UPDATE branch.
+      // [7] Apply — force only when the person checked it, which only the SSA
+      // branch offers; UPDATE (PUT) ignores it server-side anyway.
       const result = await client.applyManifest({
         clusterId: propsValue.resource.clusterId,
         manifest: manifestForApply,
         dryRun: false,
         mode: applyMode, // identical mode to the dry-run
-        force: applyMode === 'UPDATE' ? false : forceApplyFlag || forceChecked,
+        force: applyMode === 'UPDATE' ? false : forceChecked,
       })
 
       await handleApplyResult(result)

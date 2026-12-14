@@ -193,7 +193,6 @@ func (a *App) stopKubernetesSubsystems() {
 	}
 
 	// Stop the ClusterManager
-	a.clusterManagerReady.Store(false)
 	if err := a.clusterManager.Stop(); err != nil {
 		a.logger.TypedWithFields(logpkg.LogTypeKubernetes, map[string]any{
 			"error": err.Error(),

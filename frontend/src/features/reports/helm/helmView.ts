@@ -10,6 +10,7 @@
  * client: unit-tested directly.
  */
 import { parse as parseYaml } from 'yaml'
+import { LARGE_DIALOG } from '@/lib/dialogSizes'
 import type { HelmSourceRef } from '@/lib/helmEquivalent'
 import type {
   HelmChartSearchResult, HelmChartSourceVersions, HelmHook, HelmPermissionGap, HelmReleaseSummary, HelmResource, HelmSubchart,
@@ -35,12 +36,8 @@ export function isPending(status: string): boolean {
   return status.startsWith('pending-')
 }
 
-/**
- * The size of an upgrade dialog on its preview step: most of the window, as a
- * column whose diff takes the height left (the dialog is a grid otherwise);
- * a short window scrolls it rather than crushing the diff.
- */
-export const PREVIEW_SIZE = 'flex flex-col w-[80vw] max-w-[80vw] h-[80vh] overflow-y-auto'
+/** The size of an upgrade dialog on its preview step: the large one, its diff taking the height left. */
+export const PREVIEW_SIZE = LARGE_DIALOG
 
 /** A missing permission as a line: "patch deployments.apps in apps". */
 export function permissionGapText(gap: HelmPermissionGap): string {

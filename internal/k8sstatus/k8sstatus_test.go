@@ -3,14 +3,18 @@
 // wherever it sits in the chain, where plugged-in classifiers run
 // (after the core's sentinels, before status, API and transport rules), that
 // SetClassifiers replaces rather than adds, the fallback, that a cluster 401 is
-// neither a sign-out nor missing RBAC, and that a hidden cluster maps like an
-// absent context. The full table with the real classifiers lives in an
+// neither a sign-out nor missing RBAC, which 401 is a rejected credential (and
+// that the client matches the same text for it), and that a hidden cluster maps
+// like an absent context. The full table with the real classifiers lives in an
 // extension, which plugs them in.
 package k8sstatus
 
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"google.golang.org/grpc/codes"
@@ -199,9 +203,54 @@ func TestUnauthorizedCode_RemoteOnlyThroughAClassifier(t *testing.T) {
 	}
 }
 
+// Only a 401 that Code makes FailedPrecondition is a rejected credential: a
+// remote cluster's 401 (Unavailable, retried), a cluster not ready yet
+// (FailedPrecondition of its own) and a refusal of RBAC are not.
+func TestCredentialsRejected(t *testing.T) {
+	withClassifiers(t, func(err error, clusterID string) (codes.Code, bool) {
+		if apierrors.IsUnauthorized(err) && clusterID == remoteCluster {
+			return codes.Unavailable, true
+		}
+		return codes.OK, false
+	})
+	notReady := status.Error(codes.FailedPrecondition, "cluster is not ready for resource access")
+	forbidden := apierrors.NewForbidden(schema.GroupResource{Resource: "pods"}, "web", errors.New("denied"))
+	for _, tc := range []struct {
+		name    string
+		err     error
+		cluster string
+		want    bool
+	}{
+		{"direct 401", apierrors.NewUnauthorized("expired"), directCluster, true},
+		{"wrapped direct 401", fmt.Errorf("failed to get containers: %w", apierrors.NewUnauthorized("expired")), directCluster, true},
+		{"Unauthenticated in the chain", fmt.Errorf("credential: %w", status.Error(codes.Unauthenticated, "token")), directCluster, true},
+		{"remote 401", apierrors.NewUnauthorized("stale"), remoteCluster, false},
+		{"not ready", notReady, directCluster, false},
+		{"forbidden", forbidden, directCluster, false},
+		{"nil", nil, directCluster, false},
+	} {
+		if got := CredentialsRejected(tc.err, tc.cluster); got != tc.want {
+			t.Errorf("%s: CredentialsRejected = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// The VorP client tells a rejected credential from a cluster not ready yet by
+// this text; its copy must be the same.
+func TestClusterCredentialsRejected_MatchesTheFrontend(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "frontend", "src", "services", "adapters", "logStreamErrors.ts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "export const CLUSTER_CREDENTIALS_REJECTED = '" + ClusterCredentialsRejected + "'"
+	if !strings.Contains(string(data), want) {
+		t.Fatalf("logStreamErrors.ts does not hold %q", want)
+	}
+}
+
 func TestCode_HiddenClusterMapsAsAbsentContext(t *testing.T) {
 	withClassifiers(t)
-	absent := fmt.Errorf("context %q not found: %w", "prod", kubernetes.ErrClusterContextNotFound)
+	absent := kubernetes.NewClusterNotFoundError("prod")
 	hidden := kubernetes.NewAccessRefusedError("prod")
 	for _, clusterID := range []string{"prod", "remote-a"} {
 		if got, want := Code(hidden, clusterID, codes.Internal), Code(absent, clusterID, codes.Internal); got != want || got != codes.NotFound {
@@ -210,6 +259,14 @@ func TestCode_HiddenClusterMapsAsAbsentContext(t *testing.T) {
 	}
 	if Errorf(hidden, "prod", "x: %v", hidden).Error() != Errorf(absent, "prod", "x: %v", absent).Error() {
 		t.Fatal("hidden and absent produce different statuses")
+	}
+	// The type resolution wraps either in the same chain (absentClusterError).
+	resolve := func(cause error) error {
+		return fmt.Errorf("resolve resource type %q for cluster %s: %w: %w", "widgets", "remote-a", kubernetes.ErrDiscoveryUnavailable, cause)
+	}
+	typeHidden, typeAbsent := resolve(kubernetes.NewAccessRefusedError("remote-a")), resolve(kubernetes.NewClusterNotFoundError("remote-a"))
+	if got, want := Code(typeHidden, "remote-a", codes.Internal), Code(typeAbsent, "remote-a", codes.Internal); got != want {
+		t.Fatalf("type resolution: hidden %s, absent %s, want the same code", got, want)
 	}
 }
 

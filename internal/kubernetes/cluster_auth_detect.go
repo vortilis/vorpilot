@@ -216,7 +216,9 @@ func (cm *ClusterManager) markUnverifiedClusters() {
 // gRPC handler. Wraps the unexported processValidationResult so
 // the service layer does not need access to internal status-transition logic.
 // nil err → HEALTHY; non-nil err → UNHEALTHY (error message preserved on
-// Cluster.ErrorMessage). NotifyWatchers fires on status change.
+// Cluster.ErrorMessage). NotifyWatchers fires on status change. The data path
+// marks its clusters through it too; where no validator runs, an UNHEALTHY
+// verdict joins the mark re-check (processValidationResult).
 func (cm *ClusterManager) RecordProbeResult(clusterID string, err error) {
 	cm.processValidationResult(clusterID, err, false)
 }
@@ -414,9 +416,10 @@ func (cm *ClusterManager) ResumeSuspendedInformers(clusterID string) error {
 // API-evidenced would be a follow-up.
 //
 // Idempotent + nil-safe. ProbeCluster's own resume (service/cluster.go) is unaffected; a
-// double-resume is a safe no-op. The silentRevalidateNeedsAuth caller still passes
-// the gate: ClearAuthCooldown delegates only to the engine cooldown and never touches
-// authStates, so the owner is still NeedsAuth when that resume lands.
+// double-resume is a safe no-op. The silent re-check callers (silentRevalidateNeedsAuth,
+// and the data-path mark re-check, stamp_revalidation.go) still pass
+// the gate: ClearAuthCooldown clears only the engine cooldown and the direct discovery's
+// failure hold-back, never authStates, so the owner is still NeedsAuth when that resume lands.
 func (cm *ClusterManager) ResumeOnSilentSuccess(clusterID string) {
 	if cm == nil {
 		return
@@ -434,6 +437,9 @@ func (cm *ClusterManager) ResumeOnSilentSuccess(clusterID string) {
 	// PROJECTION below is guarded by pool availability. Deliberately UNCONDITIONAL:
 	// gating this would strand a genuinely recovered cluster paused.
 	cm.OnSuccess(clusterID)
+	// A discovery fill refused while paused is not served back to the next
+	// request for the rest of its hold-back.
+	cm.clearDirectDiscoveryFailure(clusterID)
 
 	// No hold of either kind was in place, so there is nothing to RESTORE and a
 	// status write here would ESTABLISH an unproven HEALTHY. Skip the whole projection.
@@ -482,9 +488,15 @@ func (cm *ClusterManager) CancelAllSignIn(clusterID string) {
 // timeout-kill to stop a dead-session storm, and a successful sign-in is the ONLY
 // signal that the session is live again. Thin nil-safe delegate to
 // execAuthEngine.ClearCooldown — embedded mode / non-exec CMs have no engine.
+// The direct discovery's last failed fill is forgotten either way — after the
+// cooldown, so a lookup in between is not paused again — and the first request
+// after the sign-in fetches at once.
 func (cm *ClusterManager) ClearAuthCooldown(clusterID string) {
-	if cm == nil || cm.execAuthEngine == nil {
+	if cm == nil {
 		return
 	}
-	cm.execAuthEngine.ClearCooldown(clusterID)
+	if cm.execAuthEngine != nil {
+		cm.execAuthEngine.ClearCooldown(clusterID)
+	}
+	cm.clearDirectDiscoveryFailure(clusterID)
 }

@@ -16,7 +16,8 @@
 // remote cluster, whose credential rotates, answers its own 401 through a
 // classifier (Unavailable). The same holds for an Unauthenticated gRPC status
 // found in the error chain: it describes one of Scout's own credentials, never
-// the caller's session.
+// the caller's session. A client that must tell that FailedPrecondition from a
+// cluster not ready yet reads ClusterCredentialsRejected in the text.
 //
 // The package knows no access provider: it reads the clusteraccess
 // categories — among them a visibility policy not loaded yet, Unavailable
@@ -219,6 +220,30 @@ func pluggedCode(err error, clusterID string) (codes.Code, bool) {
 // canonicalUnauthorized is the 401 UnauthorizedCode asks the classifiers
 // about.
 var canonicalUnauthorized = apierrors.NewUnauthorized("the cluster rejected Scout's credentials")
+
+// ClusterCredentialsRejected is the text a status carries when the cluster
+// rejected Scout's credentials and Code made that FailedPrecondition
+// (CredentialsRejected): the code alone is also a cluster not ready yet, which
+// a client retries, while a rejected credential needs a new sign-in first. The
+// VorP client matches this text (CLUSTER_CREDENTIALS_REJECTED in
+// frontend/src/services/adapters/logStreamErrors.ts); keep the two the same.
+const ClusterCredentialsRejected = "the cluster rejected its credentials"
+
+// CredentialsRejected reports whether err is the cluster's refusal of Scout's
+// own credentials (HTTP 401, or an Unauthenticated status in the chain) that
+// Code answers with FailedPrecondition: a direct cluster's kubeconfig
+// credential that needs a new sign-in. A remote cluster's 401, which a
+// classifier makes Unavailable (its credential rotates), is not.
+func CredentialsRejected(err error, clusterID string) bool {
+	if Code(err, clusterID, codes.Internal) != codes.FailedPrecondition {
+		return false
+	}
+	if apierrors.IsUnauthorized(err) {
+		return true
+	}
+	var grpcErr interface{ GRPCStatus() *status.Status }
+	return errors.As(err, &grpcErr) && grpcErr.GRPCStatus().Code() == codes.Unauthenticated
+}
 
 // UnauthorizedCode is the code for a cluster that rejected Scout's own
 // credentials (HTTP 401): FailedPrecondition — the kubeconfig credential needs

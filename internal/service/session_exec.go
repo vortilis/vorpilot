@@ -30,6 +30,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/client-go/tools/remotecommand"
 	pbv1 "vortilis.com/vorpilot/gen/go/scout/v1"
 	"vortilis.com/vorpilot/internal/clusteraccess"
@@ -136,6 +137,7 @@ func (s *SessionService) CreateExecSession(ctx context.Context, req *pbv1.ExecSe
 		Owner:       s.callerOwner(ctx), // the visibility closure decides by it
 		Context:     sessionCtx,
 		InitialSize: initialTerminalSize(req.InitialSize),
+		CloseGrace:  s.sessionManager.ExecCloseGrace(),
 	}
 
 	// Log protocol mode
@@ -318,12 +320,16 @@ func closeExecStdin(execSession *session.ExecSession) error {
 // The stream sends:
 //   - STDOUT events (command output)
 //   - STDERR events (errors, non-TTY mode only)
-//   - EXIT event (the process ended with an exit code)
-//   - ERROR events (session errors)
+//   - then exactly one of: EXIT (the process ended — its own exit code,
+//     non-zero included; or Scout closed the session: SESSION_CLOSED and why)
+//     or ERROR (the session failed: the stream broke, the status was lost, the
+//     exec could not start)
 //
 // The stream closes when:
 //   - The process ended (EXIT event)
-//   - The session was closed (CloseExecSession)
+//   - The session was closed (CloseExecSession, or by Scout: idle, shutdown,
+//     cluster removed or changed, credentials changed; a TTY shell is first
+//     asked to end within the close grace, and its output is no longer sent)
 //   - A session error occurred (ERROR event)
 //   - Client disconnect or the StreamGate closed the stream — the session
 //     closes together with the stream, and the wait is bounded (WithdrawExec)
@@ -469,15 +475,25 @@ func (s *SessionService) buildExecOutput(
 	msg *session.ExecOutputMessage,
 ) (*pbv1.ExecOutput, bool) {
 	output := &pbv1.ExecOutput{Timestamp: timestamppb.Now()}
+	terminal := msg.Type == session.ExecOutputExit || msg.Type == session.ExecOutputError
+	if exit := s.execClosedExit(execSession, msg); terminal && exit != nil {
+		output.Output = &pbv1.ExecOutput_Exit{Exit: exit}
+		return output, true
+	}
 	switch msg.Type {
 	case session.ExecOutputStdout:
 		output.Output = &pbv1.ExecOutput_Stdout{Stdout: msg.Data}
 	case session.ExecOutputStderr:
 		output.Output = &pbv1.ExecOutput_Stderr{Stderr: msg.Data}
 	case session.ExecOutputExit:
-		exitCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		defer cancel()
-		reason, message := s.classifyExitReason(msg.ExitCode, execSession, exitCtx)
+		reason, message := pbv1.ExitReason_EXIT_REASON_UNSPECIFIED, ""
+		// Once the session is closing its exit interests no one but for the
+		// above: no pod lookup.
+		if !msg.Closing && !execSession.Closing() {
+			exitCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			defer cancel()
+			reason, message = s.classifyExitReason(msg.ExitCode, execSession, exitCtx)
+		}
 		output.Output = &pbv1.ExecOutput_Exit{Exit: &pbv1.ExitEvent{
 			ExitCode: msg.ExitCode, Reason: reason, Message: message,
 		}}
@@ -491,7 +507,6 @@ func (s *SessionService) buildExecOutput(
 			Message:   message, Recoverable: s.isRecoverableExecError(msg.Error),
 		}}
 	}
-	terminal := msg.Type == session.ExecOutputExit || msg.Type == session.ExecOutputError
 	return output, terminal
 }
 
@@ -526,6 +541,71 @@ func (s *SessionService) CloseExecSession(ctx context.Context, req *pbv1.CloseEx
 }
 
 // ============= Exec Exit Classification Helpers =============
+
+// execClosedExit is the end of a terminal session Scout closed: SESSION_CLOSED
+// and why, whatever ended its stream — its shell's answer to the close keys
+// (130 for ^C), or the cut of a shell that ignored them (the close's own
+// error, code -1: no code, and never read as a success). nil for the rest:
+// a command that ended by itself before the close began (msg says so, not
+// the session as it is now), a close its client asked for, and a session
+// without a TTY — a program reads its result (the file browser), and an end
+// that is not the command's own must stay a failure to it.
+func (s *SessionService) execClosedExit(execSession *session.ExecSession, msg *session.ExecOutputMessage) *pbv1.ExitEvent {
+	if !msg.Closing || !execSession.TTY() {
+		return nil
+	}
+	text := s.execCloseMessage(msg.CloseCause)
+	if text == "" {
+		return nil
+	}
+	code := msg.ExitCode
+	if msg.Type == session.ExecOutputError {
+		code = -1
+	}
+	return &pbv1.ExitEvent{ExitCode: code, Reason: pbv1.ExitReason_EXIT_REASON_SESSION_CLOSED, Message: text}
+}
+
+// execCloseMessage is the line a client is shown when Scout closed its
+// session for cause; "" for a close the client asked for itself.
+func (s *SessionService) execCloseMessage(cause session.ExecCloseCause) string {
+	switch cause {
+	case session.ExecCloseIdle:
+		return "Session closed after " + idleSpan(s.sessionManager.ExecIdleTTL()) + " without activity"
+	case session.ExecCloseShutdown:
+		return "Session closed: the server is shutting down"
+	case session.ExecCloseClusterRemoved:
+		return "Session closed: the cluster was removed"
+	case session.ExecCloseClusterChanged:
+		return "Session closed: the cluster's connection settings changed"
+	case session.ExecCloseCredentialsChanged:
+		return "Session closed: the cluster's credentials changed"
+	case session.ExecCloseAccessChanged:
+		return "Session closed: your access to the cluster changed"
+	default:
+		return ""
+	}
+}
+
+// idleSpan words an idle TTL: whole minutes and hours as such ("30 minutes",
+// "1 hour"), anything else as Go prints it ("1m30s"); "a while" when unknown.
+func idleSpan(ttl time.Duration) string {
+	plural := func(n int64, unit string) string {
+		if n == 1 {
+			return "1 " + unit
+		}
+		return fmt.Sprintf("%d %ss", n, unit)
+	}
+	switch {
+	case ttl <= 0:
+		return "a while"
+	case ttl%time.Hour == 0:
+		return plural(int64(ttl/time.Hour), "hour")
+	case ttl%time.Minute == 0:
+		return plural(int64(ttl/time.Minute), "minute")
+	default:
+		return ttl.String()
+	}
+}
 
 // classifyExitReason classifies why an exec process ended.
 //
@@ -568,18 +648,19 @@ func (s *SessionService) classifyExitReason(
 			"Process exited normally"
 	}
 
-	// Priority 4: Check pod existence (5s timeout)
+	// Priority 4: Check pod existence (5s timeout). Only an answer that the
+	// pod is gone says so: a refused or failed read says nothing about it.
 	podCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
 	pod, err := execSession.GetPod(podCtx)
-	if err != nil || pod == nil {
+	if apierrors.IsNotFound(err) {
 		return pbv1.ExitReason_EXIT_REASON_POD_DELETED,
 			fmt.Sprintf("Pod was deleted (exit code %d)", exitCode)
 	}
 
 	// Check if pod is being deleted
-	if pod.DeletionTimestamp != nil {
+	if err == nil && pod != nil && pod.DeletionTimestamp != nil {
 		return pbv1.ExitReason_EXIT_REASON_POD_DELETED,
 			fmt.Sprintf("Pod is being deleted (exit code %d)", exitCode)
 	}

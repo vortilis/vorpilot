@@ -12,7 +12,7 @@
 // builder and construct the dynamic client for real. It stays hermetic because
 // buildSharedInformer only CONSTRUCTS — the ListWatch closures are lazy and the
 // informer is never started, so nothing dials. "pods" resolves through ParseGVR's
-// static fallback tier, without a live Discovery call.
+// static fallback tier, without a discovery fetch.
 //
 // Fixture is a TOKEN kubeconfig on purpose: a file-cert kubeconfig on the long-lived
 // profile keeps cert PATHS, and building a transport from it spawns client-go's five

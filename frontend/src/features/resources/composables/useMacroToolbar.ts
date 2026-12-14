@@ -36,12 +36,13 @@ import { validateYamlSyntax } from '@/features/resources/utils/yamlValidation'
 import { injectNamespaceToManifest } from '@/features/resources/utils/yamlNamespace'
 import { injectNodeTargeting, hasNodeInjectableResources } from '@/features/resources/utils/yamlNodeInjection'
 import { sortDocsByApplyPriority } from '@/features/resources/utils/yamlApplyOrder'
+import { expandManifestLists } from '@/features/resources/utils/yamlListExpand'
 import {
   collectManifestNamespaces,
   collectManifestServiceAccounts,
   collectManifestKinds,
   partitionDryRunFailures,
-  buildSuppressedInfoLines,
+  buildConfirmNotes,
 } from '@/features/resources/utils/dryRunNamespace'
 import { useKeyboardLayer } from '@/composables/keyboard'
 import { isMac } from '@/composables/usePlatform'
@@ -83,7 +84,10 @@ interface UseMacroToolbarReturn {
   ctrlAltKey: ComputedRef<string>
 }
 
-/** FAILED results with the dry-run's expected false positives dropped. */
+/**
+ * FAILED results with the dry-run's expected false positives and its
+ * field-ownership conflicts dropped; both are the confirm dialog's notes.
+ */
 function genuineFailures(
   result: ApplyManifestResponse,
   providedNamespaces: Set<string>,
@@ -94,7 +98,7 @@ function genuineFailures(
   const allFailedCount = (result.results ?? []).filter((r) => r.status === 'FAILED').length
   return {
     realFailures: partition.realFailures,
-    infoLines: buildSuppressedInfoLines(partition),
+    infoLines: buildConfirmNotes(partition),
     genericFailure: !result.success && allFailedCount === 0,
   }
 }
@@ -177,6 +181,9 @@ export function useMacroToolbar(options: UseMacroToolbarOptions): UseMacroToolba
       }
       content = prepared.manifest
     }
+
+    // [2.7] A List or a JSON array deploys as its items, each a document
+    content = expandManifestLists(content)
 
     // [3] Validate YAML syntax
     const validation = validateYamlSyntax(content)
@@ -300,16 +307,16 @@ export function useMacroToolbar(options: UseMacroToolbarOptions): UseMacroToolba
         // [6] Show dry-run errors with "Deploy Anyway" option.
         //     Drop false positives for namespaces and ServiceAccounts this
         //     manifest itself creates (dry-run can't see them; [3.8] ordering
-        //     creates them first on real apply). Genuine failures — and a generic
-        //     failure with no per-resource FAILED entries — still block.
-        let forceApply = false
+        //     creates them first on real apply); conflicts go to the confirm
+        //     dialog. Genuine failures — and a generic failure with no
+        //     per-resource FAILED entries — still block; Deploy Anyway skips
+        //     them and never forces.
         const docsToApply = validateYamlSyntax(manifestToApply).documents
         const { realFailures, infoLines, genericFailure } = genuineFailures(
           dryRunResult, providedNamespaces, collectManifestServiceAccounts(docsToApply), collectManifestKinds(docsToApply))
         if (realFailures.length > 0 || genericFailure) {
           const deployAnyway = await deployValidation.showDeployDryRunErrors(dryRunResult, undefined, realFailures)
           if (!deployAnyway) return
-          forceApply = true
         }
 
         // [7] Build confirmation message
@@ -334,18 +341,18 @@ export function useMacroToolbar(options: UseMacroToolbarOptions): UseMacroToolba
           danger: updated > 0,
           checkbox: {
             label: 'Force apply (override conflicting field owners)',
-            defaultChecked: false, // was true
+            defaultChecked: false, // no silent ownership theft by default
             id: 'force-macro-deploy',
           },
         })
         if (confirmResult !== 'confirm') return
 
-        // [9] Apply
+        // [9] Apply — force only when the person checked it
         result = await client.applyManifest({
           clusterId,
           manifest: manifestToApply,
           dryRun: false,
-          force: forceApply || forceChecked,
+          force: forceChecked,
         })
         planned = results.length
       }

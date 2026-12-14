@@ -3,7 +3,7 @@
  *
  * Covers the rule itself and its two list consumers: the table toolbar
  * (useTableActions.availableActions, which also feeds the embedded pods table)
- * and the detail page's Actions menu (useDetailActions.actions). The hotkey
+ * and the detail page's toolbar (useDetailActions.actions). The hotkey
  * path (useActionHotkeyLayer) reads the same isOffered().
  */
 import { describe, test, expect, vi, beforeEach } from 'vitest'
@@ -57,7 +57,7 @@ describe('useOfferedActions', () => {
     expect(ids().length).toBeGreaterThan(0)
   })
 
-  test('detail page Actions menu drops port-forward on Server CE', () => {
+  test('detail page toolbar drops port-forward on Server CE', () => {
     const { actions } = useDetailActions({
       clusterId: 'c1',
       resourceType: 'pods',

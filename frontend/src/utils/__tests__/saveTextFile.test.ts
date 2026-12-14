@@ -27,4 +27,12 @@ describe('saveTextFile', () => {
     expect(click).toHaveBeenCalledTimes(1)
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:csv')
   })
+
+  it('gives each download the media type of its extension', async () => {
+    const types: string[] = []
+    Object.assign(URL, { createObjectURL: vi.fn((blob: Blob) => { types.push(blob.type); return 'blob:x' }), revokeObjectURL: vi.fn() })
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    for (const name of ['report.md', 'rows.CSV', 'rows.json', 'notes.txt']) await saveTextFile({}, name, 'x')
+    expect(types).toEqual(['text/markdown;charset=utf-8', 'text/csv;charset=utf-8', 'application/json', 'text/plain;charset=utf-8'])
+  })
 })

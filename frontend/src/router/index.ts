@@ -34,6 +34,7 @@ import { getViewConfig } from '@/config/resourceViewConfig'
 import { stripColumnTerms } from '@/lib/filterParser'
 import { buildEffectivePath } from '@/lib/parseViewFilters'
 import { consumeSavedRoute, isDesktopMode } from '@/composables/usePlatform'
+import { CLUSTER_HEALTH_TABS } from '@/features/reports/clusterHealthTabs'
 import AppLayout from '@/layouts/AppLayout.vue'
 
 // Augment vue-router's RouteMeta interface to include all keys consumed by
@@ -277,10 +278,12 @@ const routes: RouteRecordRaw[] = [
             meta: { isReport: true, hasBackNav: true, reopenOnIdentity: true },
           },
 
-          // Cluster Health Dashboard (admin-gated)
+          // Cluster Health Dashboard (admin-gated). Its tabs are child routes
+          // (clusterHealthTabs.ts), so a link opens a tab; the default tab
+          // keeps the name 'cluster-health'. The children inherit the meta,
+          // and the gate runs on entering any of them.
           {
             path: 'reports/cluster-health',
-            name: 'cluster-health',
             component: () => import('@/features/reports/ClusterHealthView.vue'),
             meta: { isReport: true, hasBackNav: true, reopenOnIdentity: true, unavailableBody: true },
             beforeEnter: (to) => {
@@ -289,6 +292,7 @@ const routes: RouteRecordRaw[] = [
               }
               // undefined return = proceed normally
             },
+            children: CLUSTER_HEALTH_TABS.map((tab) => ({ path: tab.path, name: tab.routeName, component: tab.component })),
           },
 
           // Deploy manifest view (MUST be before :resourceType catch-all)

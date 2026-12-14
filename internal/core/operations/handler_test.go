@@ -10,7 +10,7 @@ import (
 )
 
 // TestParseGVR removed: the ParseGVR method was removed from OperationHandler.
-// ParseGVR is centralized in ClusterManager.ParseGVR (3-tier architecture).
+// ParseGVR is centralized in ClusterManager.ParseGVR (gvr_resolve.go).
 // The ParseGVR tests live in internal/kubernetes/cluster_test.go.
 
 // TestNewOperationHandler tests handler creation

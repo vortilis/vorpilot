@@ -114,10 +114,11 @@ type PortForwardConfig struct {
 	// K8s clients (required)
 	Clientset  kubernetes.Interface
 	RestConfig *rest.Config
-	// ResolveRestConfig is optional, for a remote session on a remote cluster
-	// whose credential may rotate. It resolves a fresh exact-version config for
-	// each new TCP connection and health probe; existing upgraded streams keep
-	// their own transport until completion.
+	// ResolveRestConfig is optional, for a credential that may change while the
+	// session lives: a remote cluster's, or a direct cluster's client
+	// certificate kept in files. It resolves the config for each new
+	// connection, in both modes, and for each health probe; existing upgraded
+	// streams keep their own transport until completion.
 	ResolveRestConfig func(context.Context) (*rest.Config, error)
 
 	// Logger (optional)
@@ -225,8 +226,9 @@ type PortForwardSession struct {
 	consecutiveProbeErrors int64     // Number of consecutive SPDY probe errors (atomic)
 
 	// websocketRefused: the cluster answered the WebSocket upgrade with a
-	// refusal (≤1.30 serves port-forward over SPDY only); the AUTO dialer of the
-	// embedded path goes straight to SPDY for the rest of the session.
+	// refusal (≤1.30 serves port-forward over SPDY only; a role without get on
+	// pods/portforward is refused the upgrade); the AUTO dialers of the embedded
+	// and the remote path go straight to SPDY for the rest of the session.
 	websocketRefused atomic.Bool
 
 	// Reap notification. Set by AttachPortForward handler.

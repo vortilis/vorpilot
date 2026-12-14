@@ -1,10 +1,10 @@
 /**
  * useDetailActionKeyboard — the resource action hotkeys on ResourceDetailPage.
  *
- * The keyboard half of the detail page's Actions menu (useDetailActions):
+ * The keyboard half of the detail page's action toolbar (useDetailActions):
  * the same hotkeys the table uses (useActionHotkeyLayer, built from
  * hotkeyRegistry), acting on the one resource the page shows — the same
- * ResourceRef the menu acts on. The detail page is not cached, so the layer
+ * ResourceRef the toolbar acts on. The detail page is not cached, so the layer
  * lives from mount to unmount.
  *
  * Layer id 'detail-action', not the table's 'resource-action': layers are

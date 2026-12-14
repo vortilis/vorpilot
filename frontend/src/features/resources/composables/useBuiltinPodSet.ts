@@ -46,7 +46,7 @@ import { validateYamlSyntax } from '@/features/resources/utils/yamlValidation'
 import { checkResourcesExist } from '@/features/resources/utils/yamlDelete'
 import {
   partitionDryRunFailures,
-  buildSuppressedInfoLines,
+  buildConfirmNotes,
   collectManifestServiceAccounts,
 } from '@/features/resources/utils/dryRunNamespace'
 import {
@@ -402,16 +402,16 @@ export function useBuiltinPodSet() {
       const allFailedCount = (result.results ?? []).filter((r) => r.status === 'FAILED').length
       return {
         failures: await settleFailures(plan, partition.realFailures, manifest, clusterId),
-        infoLines: buildSuppressedInfoLines(partition),
+        infoLines: buildConfirmNotes(partition),
         genericFailure: !result.success && allFailedCount === 0,
       }
     }
     let dryRunResult = await dryRun()
     let { failures, infoLines, genericFailure } = await classify(dryRunResult)
 
-    // [3] Refusals: the RoleBinding alone → the pod without access; else the dialog
+    // [3] Refusals: the RoleBinding alone → the pod without access; else the
+    //     dialog, whose Deploy Anyway skips them and never forces
     let rbDropped = false
-    let force = false
     let hintShown = false
     if (mode === 'shell' && !genericFailure && rbOnlyForbidden(failures)) {
       if (!(await confirmDeployWithoutAccess(contextStore.namespace ?? ''))) return { status: 'stopped' }
@@ -424,7 +424,6 @@ export function useBuiltinPodSet() {
       const hint = forbiddenHintLine(mode, failures)
       hintShown = !!hint
       if (!(await deployValidation.showDeployDryRunErrors(dryRunResult, undefined, failures, hint))) return { status: 'stopped' }
-      force = true
       if (failures.some(isRefusedRoleBinding)) {
         manifest = removeDocsByKind(manifest, 'RoleBinding')
         rbDropped = true
@@ -459,7 +458,7 @@ export function useBuiltinPodSet() {
 
     // [5] Recreate, then apply
     await recreatePods([...plan.pods.values()], clusterId)
-    const result = await client.applyManifest({ clusterId, manifest, dryRun: false, force: force || forceChecked })
+    const result = await client.applyManifest({ clusterId, manifest, dryRun: false, force: forceChecked })
     return { status: 'applied', result, hintShown, planned: results.length }
   }
 

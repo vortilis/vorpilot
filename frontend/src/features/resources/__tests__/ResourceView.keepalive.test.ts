@@ -56,6 +56,8 @@ vi.mock('@/composables/useResourceData', () => ({
     gvr: ref(null),
     isNamespaced: ref(true),
     isDiscoveryReady: ref(true),
+    discoveryHasTypes: ref(true),
+    typeNotServed: ref(false),
     error: ref(null),
   })),
 }))
@@ -98,7 +100,7 @@ vi.mock('@/composables/useDrilldown', () => ({
 // The unavailable-body rule reads the catalog: a cluster it does not hold
 // never swaps the table.
 vi.mock('@/stores/clustersStore', () => ({
-  useClustersStore: () => ({ isLive: true, getCluster: () => undefined }),
+  useClustersStore: () => ({ isLive: true, getCluster: () => undefined, clusters: [] }),
 }))
 
 vi.mock('@/features/resources/ResourceTable.vue', () => ({

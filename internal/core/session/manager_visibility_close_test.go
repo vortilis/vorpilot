@@ -46,6 +46,7 @@ func hiddenFromDev(scope SessionScope) bool {
 }
 
 func TestCloseExecSessionsWhere_ClosesOnlyInvisibleSessionsOfTheRightClusterAndOwner(t *testing.T) {
+	unregistered := countUnregisters(t)
 	manager := NewSessionManager()
 	sessions := map[string]*ExecSession{
 		"alice-prod":    newOwnedExec(t, "alice-prod", "prod", Owner{User: "alice@test", Groups: []string{"dev"}}),
@@ -66,8 +67,14 @@ func TestCloseExecSessionsWhere_ClosesOnlyInvisibleSessionsOfTheRightClusterAndO
 	if _, err := manager.FindExec("alice-prod"); err == nil {
 		t.Fatal("the invisible session is still registered")
 	}
+	// The close has begun before the call returned: input refused, output
+	// dropped; the cut follows in the detached tail.
+	if closed := sessions["alice-prod"]; closed.IsActive() || !closed.Closing() {
+		t.Fatal("the invisible session's close had not begun before the call returned")
+	}
+	waitForUnregisters(t, unregistered, 1, time.Second)
 	if sessions["alice-prod"].ctx.Err() == nil {
-		t.Fatal("the invisible session was not cancelled before the call returned")
+		t.Fatal("the invisible session was never cancelled")
 	}
 	for _, id := range []string{"alice-staging", "bob-prod", "root-prod", "system-prod"} {
 		if _, err := manager.FindExec(id); err != nil {
@@ -89,6 +96,7 @@ func TestCloseExecSessionsWhere_ClosesOnlyInvisibleSessionsOfTheRightClusterAndO
 
 func TestCloseExecSessionsWhere_DoesNotBlockOnAStalledExec(t *testing.T) {
 	baseline := goleak.IgnoreCurrent()
+	unregistered := countUnregisters(t)
 	manager := NewSessionManager()
 	manager.ConfigureCredentialSessionCloseTimeout(500 * time.Millisecond)
 	es := newOwnedExec(t, "stalled", "prod", Owner{User: "alice@test", Groups: []string{"dev"}})
@@ -114,7 +122,7 @@ func TestCloseExecSessionsWhere_DoesNotBlockOnAStalledExec(t *testing.T) {
 	}
 	// The detached wait gives up at the close timeout; then the transport is
 	// released and every goroutine is gone.
-	time.Sleep(600 * time.Millisecond)
+	waitForUnregisters(t, unregistered, 1, 2*time.Second)
 	close(transport.release)
 	select {
 	case <-es.done:

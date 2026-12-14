@@ -1,7 +1,8 @@
 // session_exec_end_test.go pins when the end of an exec output stream is
 // reported to the UI as scout:exec:error: Scout ends the stream after its
 // terminal ExitEvent or ErrorEvent (isTerminalExecOutput), so io.EOF after one
-// is the normal end and must not turn a clean shell exit into an "EOF" error.
+// is the normal end and must not turn a clean shell exit into an "EOF" error;
+// and how an ExitEvent's reason is named for the UI (mapExitReason).
 package backend
 
 import (
@@ -30,6 +31,21 @@ func TestIsTerminalExecOutput(t *testing.T) {
 				t.Fatalf("isTerminalExecOutput(%s) = %v, want %v", tt.name, got, tt.want)
 			}
 		})
+	}
+}
+
+// Parity with the gRPC-Web mapper (grpcWeb-mappers-sessions.ts): a session
+// Scout closed keeps its reason; an unknown reason reads as NORMAL.
+func TestMapExitReason(t *testing.T) {
+	for reason, want := range map[scoutv1.ExitReason]string{
+		scoutv1.ExitReason_EXIT_REASON_SESSION_CLOSED: "SESSION_CLOSED",
+		scoutv1.ExitReason_EXIT_REASON_POD_DELETED:    "POD_DELETED",
+		scoutv1.ExitReason_EXIT_REASON_UNSPECIFIED:    "NORMAL",
+		scoutv1.ExitReason(99):                        "NORMAL",
+	} {
+		if got := mapExitReason(reason); got != want {
+			t.Fatalf("mapExitReason(%v) = %q, want %q", reason, got, want)
+		}
 	}
 }
 

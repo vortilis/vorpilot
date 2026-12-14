@@ -138,6 +138,19 @@ export interface UseResourceDataReturn {
   /** Whether discovery is ready */
   isDiscoveryReady: ComputedRef<boolean>
 
+  /**
+   * Discovery is ready and lists types. An empty snapshot (a cluster Scout
+   * has not reached or does not know) is ready without saying anything.
+   */
+  discoveryHasTypes: ComputedRef<boolean>
+
+  /**
+   * The routed cluster's discovery is in and does not list the routed type (a
+   * CRD removed while its page was open, a stale bookmark). The view says so
+   * instead of loading; the type coming back opens the list by itself.
+   */
+  typeNotServed: ComputedRef<boolean>
+
   /** Error message if any */
   error: ComputedRef<string | null>
 }
@@ -254,6 +267,19 @@ export function useResourceData(options: UseResourceDataOptions = {}): UseResour
 
   // Computed: Is discovery ready
   const isDiscoveryReady = computed(() => discoveryStore.isReady)
+
+  // Discovery with types in it. Scout answers with an empty snapshot for a
+  // cluster it has not reached yet or does not know, and an extension may for
+  // a cluster that is not connected: that says nothing about any type.
+  const discoveryHasTypes = computed(() => isDiscoveryReady.value && discoveryStore.resourceCount > 0)
+
+  // Discovery of this very cluster (not the one being left) lacks the type
+  const typeNotServed = computed(() =>
+    discoveryHasTypes.value &&
+    discoveryStore.currentClusterId === routeContext.clusterId.value &&
+    !!routeContext.resourceType.value &&
+    gvr.value === null
+  )
 
   // Gate the watch on cluster readiness. Opening a watchResources stream
   // against an UNVERIFIED/UNHEALTHY cluster is rejected by scout (FailedPrecondition) and
@@ -623,13 +649,19 @@ export function useResourceData(options: UseResourceDataOptions = {}): UseResour
   }
 
   /**
-   * Force refresh (Retry) - clear data and resubscribe
+   * Force refresh (Retry) - clear data and resubscribe. Without a slot — the
+   * type is not in discovery, or discovery failed — read discovery again: a
+   * type it lists now gets its slot, and the main watch subscribes.
    */
   function refresh(): void {
     const clusterId = routeContext.clusterId.value
     const key = slotKey.value
 
-    if (!clusterId || !key) return
+    if (!clusterId) return
+    if (!key) {
+      discoveryStore.retryNow()
+      return
+    }
 
     // Gate closed: nothing could resubscribe, and clearing would wipe the data
     // the paused view keeps showing (Retry while paused)
@@ -897,6 +929,8 @@ export function useResourceData(options: UseResourceDataOptions = {}): UseResour
     gvr,
     isNamespaced,
     isDiscoveryReady,
+    discoveryHasTypes,
+    typeNotServed,
     error,
   }
 }

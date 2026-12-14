@@ -99,6 +99,7 @@ func (env envSource) loadStreamConfig(config *LifecycleConfig) {
 
 func (env envSource) loadSessionConfig(config *LifecycleConfig) {
 	env.loadNonNegativeDurationEnv("SCOUT_SESSION_EXEC_IDLE_TTL", &config.Sessions.ExecIdleTTL)
+	env.loadNonNegativeDurationEnv("SCOUT_SESSION_EXEC_CLOSE_GRACE", &config.Sessions.ExecCloseGrace)
 	env.loadNonNegativeDurationEnv("SCOUT_SESSION_PF_IDLE_TTL", &config.Sessions.PfIdleTTL)
 	env.loadExplicitBoolEnv("SCOUT_SESSION_PF_AUTOCLOSE_ENABLED", &config.Sessions.PfAutoCloseEnabled, true)
 	if env.getEnv("SCOUT_SESSION_PF_HEALTH_GRACE_PROBES", "") != "" {

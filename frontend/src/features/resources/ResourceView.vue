@@ -11,6 +11,9 @@
  *   slot that never synced: the cluster page's body (what is wrong, how to fix
  *   it) in place of the table and its action bar — lib/unavailableBody.ts. A
  *   slot with data keeps it frozen under the layout's banner.
+ * - A cluster outside the catalog, or a type its discovery does not list:
+ *   says so in place of a spinner that would never end —
+ *   utils/resourceViewNotAvailable.ts.
  *
  * All action handling, selection, keyboard shortcuts now handled by ResourceTable.
  */
@@ -38,6 +41,8 @@ import { degradedConnectionText } from '@/lib/remoteClusterStatus'
 import { isDesktopMode } from '@/composables/usePlatform'
 import { useClustersStore } from '@/stores/clustersStore'
 import { showsUnavailableBody } from '@/features/clusters/lib/unavailableBody'
+import { resourceViewNotAvailable } from '@/features/resources/utils/resourceViewNotAvailable'
+import { clusterDisplayName } from '@/lib/clusterDisplay'
 import ClusterUnavailableBody from '@/features/clusters/ClusterUnavailableBody.vue'
 
 const router = useRouter()
@@ -198,6 +203,8 @@ const {
   slotKey,
   isDiscoveryReady,
   isNamespaced,
+  discoveryHasTypes,
+  typeNotServed,
   error,
   connectionHealth,
   degradedSummary,
@@ -405,6 +412,17 @@ watch(
 const displayLabel = computed(() => label.value ?? resourceType.value ?? 'Resources')
 const showLoading = computed(() => !isDiscoveryReady.value || (isLoading.value && items.value.length === 0))
 const hasError = computed(() => !!error.value)
+
+// A cluster outside the catalog, or a type its discovery does not list: say
+// so instead of loading forever
+const notAvailable = computed(() => clusterId.value ? resourceViewNotAvailable({
+  catalogLive: clustersStore.isLive,
+  clusterInCatalog: !!clustersStore.getCluster(clusterId.value),
+  discoveryHasTypes: discoveryHasTypes.value,
+  typeNotServed: typeNotServed.value,
+  clusterName: clusterDisplayName(clusterId.value, clustersStore.clusters),
+  typeName: displayLabel.value,
+}) : null)
 const isPermissionError = computed(() => {
   const code = connectionError.value?.code
   return code === 'PERMISSION_DENIED' || code === 'AUTHENTICATION_FAILED'
@@ -446,10 +464,11 @@ const footerResource = computed(() => displayLabel.value ?? '')
     <!-- The cluster does not serve and nothing synced: what is wrong and how to fix it -->
     <ClusterUnavailableBody v-if="showUnavailable && clusterId" :context="clusterId" />
 
-    <!-- Error, or no namespace where this kind is readable -->
-    <div v-else-if="hasError || emptyScope" class="error-state">
-      <div class="error-icon" :class="isPermissionError || emptyScope ? 'text-status-error' : ''">
-        <svg v-if="isPermissionError || emptyScope" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+    <!-- Not available (cluster outside the catalog, type not served), error,
+         or no namespace where this kind is readable -->
+    <div v-else-if="notAvailable || hasError || emptyScope" class="error-state">
+      <div class="error-icon" :class="!notAvailable && (isPermissionError || emptyScope) ? 'text-status-error' : ''">
+        <svg v-if="!notAvailable && (isPermissionError || emptyScope)" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
           <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
           <path d="M7 11V7a5 5 0 0 1 10 0v4" />
         </svg>
@@ -459,12 +478,16 @@ const footerResource = computed(() => displayLabel.value ?? '')
           <line x1="12" y1="16" x2="12.01" y2="16" />
         </svg>
       </div>
-      <template v-if="noAccess">
+      <template v-if="notAvailable">
+        <p class="error-message">{{ notAvailable.title }}</p>
+        <p class="error-detail">{{ notAvailable.detail }}</p>
+      </template>
+      <template v-else-if="noAccess">
         <p class="error-message">{{ noAccessTitle }}</p>
         <p v-if="noAccessDetail" class="error-detail">{{ noAccessDetail }}</p>
       </template>
       <p v-else class="error-message">{{ error }}</p>
-      <button v-if="!emptyScope" class="retry-btn" @click="refresh">Retry</button>
+      <button v-if="notAvailable ? notAvailable.retry : !emptyScope" class="retry-btn" @click="refresh">Retry</button>
     </div>
 
     <!-- Loading -->

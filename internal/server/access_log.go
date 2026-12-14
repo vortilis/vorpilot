@@ -3,8 +3,9 @@
 // the method, status code, duration, the cluster it was about (target_cluster)
 // and, when an extension can hash who called, user_hash. No user name, no
 // namespace, no object. Frequent service calls an extension names are left
-// out (AccessLog.Skip). Enough to tell, from Loki or VictoriaLogs, how
-// many people use a hub, how much, on which clusters, with which methods.
+// out (AccessLog.Skip); the core's own polls are written at DEBUG. Enough to
+// tell, from Loki or VictoriaLogs, how many people use a hub, how much, on
+// which clusters, with which methods.
 package server
 
 import (
@@ -16,6 +17,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
+	pbv1 "vortilis.com/vorpilot/gen/go/scout/v1"
 	"vortilis.com/vorpilot/internal/identity"
 	"vortilis.com/vorpilot/internal/observability/ops"
 	logpkg "vortilis.com/vorpilot/pkg/logger"
@@ -44,10 +46,17 @@ func newAccessLogger(log *logpkg.Logger, ext AccessLog) *accessLogger {
 	return &accessLogger{log: log, ext: ext}
 }
 
-// skipped: the core has no call frequent enough to leave out (its clients'
-// heartbeats are not RPCs); the extension may name its own.
+// skipped: the calls the extension leaves out of the log, its own.
 func (a *accessLogger) skipped(method string) bool {
 	return a.ext.Skip != nil && a.ext.Skip(method)
+}
+
+// polledMethods are the core's calls its clients repeat on a timer: every
+// open tab lists its port-forwards every 10 seconds. Their lines go to DEBUG,
+// where they still help to follow one client, instead of drowning the
+// INFO lines of what people do.
+var polledMethods = map[string]bool{
+	pbv1.SessionService_ListPortForwardSessions_FullMethodName: true,
 }
 
 // unary logs one line per call.
@@ -97,7 +106,12 @@ func (a *accessLogger) write(ctx context.Context, method, event, clusterID strin
 			fields["user_hash"] = a.ext.Hash(user)
 		}
 	}
-	a.log.TypedWithFields(logpkg.LogTypeAccess, fields).Info("access")
+	entry := a.log.TypedWithFields(logpkg.LogTypeAccess, fields)
+	if polledMethods[method] {
+		entry.Debug("access")
+		return
+	}
+	entry.Info("access")
 }
 
 // firstMessageRecorder remembers the cluster of the first message the client

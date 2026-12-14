@@ -7,7 +7,8 @@
  * Supported transitions:
  *   Node        -> Pods  (field selector: spec.nodeName)
  *   Namespace   -> Pods  (namespace filter)
- *   Deployment  -> Pods  (bare drilldown; tracker writes fieldSelector live)
+ *   Deployment  -> Pods  (field selector: its active ReplicaSets, listed before
+ *                         navigating; <DeploymentRsTracker> keeps it live)
  *   ReplicaSet  -> Pods  (field selector: ownerReferences name+kind)
  *   StatefulSet -> Pods  (field selector: ownerReferences name+kind)
  *   DaemonSet   -> Pods  (field selector: ownerReferences name+kind)
@@ -17,6 +18,11 @@
  *
  * URL format: ?drilldownFrom=<sourceType>/<sourceName>
  * Single source of truth: URL query (no Pinia store).
+ *
+ * Every filtered drilldown opens with its selector already in the URL, and
+ * drops the target list's cached rows first: the cache slot of a list is
+ * shared by all its filters, so rows from an earlier unfiltered visit would
+ * show until the filtered stream synced.
  */
 
 import { ref, computed } from 'vue'
@@ -27,6 +33,9 @@ import { useRouteContext } from '@/composables/useRouteContext'
 import { useDiscoveryStore } from '@/stores/discoveryStore'
 import { extractSimpleName } from '@/lib/resourceUtils'
 import { useFilterStore } from '@/stores/filterStore'
+import { useClusterCacheStore } from '@/stores/clusterCache'
+import { buildSlotKeyFromGVR } from '@/lib/resourceKey'
+import { isActiveReplicaSet } from '@/lib/replicaSets'
 import type { ResourceRow } from '@/services/adapters/types'
 
 // Re-export for convenience
@@ -36,7 +45,11 @@ export { extractSimpleName } from '@/lib/resourceUtils'
 // Matrix Config (exported for tests)
 // ---------------------------------------------------------------------------
 
-type DrilldownFilterType = 'labelSelector' | 'fieldSelector' | 'namespace' | 'none'
+/**
+ * 'ownedReplicaSets': a field selector over the source Deployment's active
+ * ReplicaSets (pods are owned by them, not by the Deployment).
+ */
+type DrilldownFilterType = 'labelSelector' | 'fieldSelector' | 'namespace' | 'ownedReplicaSets'
 
 export interface DrilldownTarget {
   /** Target resource type (simple name format, e.g. 'pods', 'jobs') */
@@ -45,7 +58,8 @@ export interface DrilldownTarget {
   filterType: DrilldownFilterType
   /**
    * If 'direct': use row.name (or field value) immediately.
-   * If 'getResource': call getResource() to fetch labels from spec.selector.
+   * If 'getResource': call getResource() to fetch labels from spec.selector
+   * (for 'ownedReplicaSets', then list the ReplicaSets those labels match).
    */
   dataSource: 'direct' | 'getResource'
   /**
@@ -96,12 +110,12 @@ export const DRILLDOWN_MATRIX: Record<string, DrilldownTarget> = {
     dataSource: 'direct',
   },
   deployments: {
-    // Transitive ownership via ReplicaSets.
-    // URL stamps only drilldownFrom (+ ns). <DeploymentRsTracker> populates
-    // ?fieldSelector=...name in (...) at mount time.
+    // Transitive ownership via ReplicaSets: the active ones are listed
+    // before navigating (fetchDeploymentPodSelector); <DeploymentRsTracker>
+    // then keeps ?fieldSelector=...name in (...) live.
     targetResourceType: 'pods',
-    filterType: 'none',
-    dataSource: 'direct',
+    filterType: 'ownedReplicaSets',
+    dataSource: 'getResource',
   },
   replicasets: {
     // CHANGED: ownership-based, synchronous
@@ -330,6 +344,7 @@ export function useDrilldown() {
   const { clusterId, resourceType, namespace } = useRouteContext()
   const discoveryStore = useDiscoveryStore()
   const filterStore = useFilterStore()
+  const cache = useClusterCacheStore()
 
   /** Guard: prevent double Shift+Enter while getResource() is in flight */
   const isExecuting = ref(false)
@@ -377,7 +392,8 @@ export function useDrilldown() {
    */
   async function buildDrilldownQuery(
     row: ResourceRow,
-    config: DrilldownTarget
+    config: DrilldownTarget,
+    cluster: string,
   ): Promise<Record<string, string | undefined> | null> {
     if (config.filterType === 'fieldSelector' && config.dataSource === 'direct') {
       let fieldValue: string
@@ -395,11 +411,10 @@ export function useDrilldown() {
       return buildCommonQuery({ fieldSelector: fieldValue }, row, config)
     }
 
-    if (config.filterType === 'none' && config.dataSource === 'direct') {
-      // Bare drilldown. URL stamps only drilldownFrom (+ ns
-      // via buildCommonQuery). <DeploymentRsTracker> populates ?fieldSelector=
-      // after mount via setKeyValues('metadata.ownerReferences[].name', ...).
-      return buildCommonQuery({}, row, config)
+    if (config.filterType === 'ownedReplicaSets') {
+      const fieldSelector = await fetchDeploymentPodSelector(row, cluster)
+      if (fieldSelector === null) return null
+      return buildCommonQuery({ fieldSelector }, row, config)
     }
 
     if (config.filterType === 'namespace' && config.dataSource === 'direct') {
@@ -484,9 +499,91 @@ export function useDrilldown() {
   }
 
   /**
+   * The pods field selector of a Deployment: its active ReplicaSets, read now
+   * so the pods list opens filtered instead of subscribing to every pod until
+   * <DeploymentRsTracker> has synced. The tracker keeps the selector live
+   * afterwards; finding the same set it changes nothing (the field filter
+   * store compares content, not order).
+   *
+   * The ReplicaSets are listed by the Deployment's matchLabels when it has
+   * any (a selector of matchExpressions only lists all of the namespace's),
+   * and kept when an ownerReference names the Deployment (by uid; by name if
+   * the object has none) and they are active by the tracker's predicate — the
+   * ownership check makes the list exact either way. None active: the
+   * tracker's zero-pod sentinel (pods never reference a Deployment directly).
+   *
+   * Returns null after a notification when the Deployment or its ReplicaSets
+   * cannot be read: a list of every pod is not this drilldown.
+   */
+  async function fetchDeploymentPodSelector(row: ResourceRow, cluster: string): Promise<string | null> {
+    if (!client.getResource || !client.listResources) {
+      notifyError('Drilldown unavailable', 'Reading resources is not supported')
+      return null
+    }
+    const ns = row.namespace ?? namespace.value ?? ''
+
+    let reading = `deployment ${row.name}`
+    try {
+      const deployment = (await client.getResource({
+        clusterId: cluster, namespace: ns, resourceType: 'deployments', name: row.name,
+      })).object as Record<string, unknown>
+      const uid = (deployment.metadata as Record<string, unknown> | undefined)?.uid as string | undefined
+      const selector = (deployment.spec as Record<string, unknown> | undefined)?.selector as Record<string, unknown> | undefined
+      const matchLabels = selector?.matchLabels as Record<string, string> | undefined
+      const labelSelector = matchLabels && Object.keys(matchLabels).length > 0
+        ? buildLabelSelector(matchLabels)
+        : undefined
+
+      reading = `the ReplicaSets of ${row.name}`
+      const owns = (rs: Record<string, unknown>): boolean => {
+        const refs = (rs.metadata as Record<string, unknown> | undefined)?.ownerReferences
+        return Array.isArray(refs) && refs.some((ref: Record<string, unknown>) =>
+          ref.kind === 'Deployment' && (uid ? ref.uid === uid : ref.name === row.name))
+      }
+      const names: string[] = []
+      let continueToken: string | undefined
+      do {
+        const page = await client.listResources({
+          clusterId: cluster,
+          namespace: ns,
+          resourceType: 'replicasets',
+          labelSelector,
+          continueToken,
+        })
+        for (const rs of page.items) {
+          const name = (rs.metadata as Record<string, unknown> | undefined)?.name
+          if (typeof name === 'string' && owns(rs) && isActiveReplicaSet(rs)) names.push(name)
+        }
+        continueToken = page.continueToken || undefined
+      } while (continueToken)
+
+      return names.length > 0
+        ? buildOwnerRefFieldSelector(names, 'ReplicaSet')
+        : buildOwnerRefFieldSelector(row.name, 'Deployment')
+    } catch (err: unknown) {
+      const reason = err instanceof Error && err.message ? `: ${err.message}` : ''
+      notifyError('Drilldown unavailable', `Could not read ${reading}${reason}`)
+      return null
+    }
+  }
+
+  /**
+   * Drop the target list's cached rows before a filtered drilldown. The list's
+   * cache slot has no selector in its key, so rows of an earlier unfiltered
+   * visit would show until the filtered stream synced ("all pods for a
+   * second"); emptied, the view loads only the filtered rows. A namespace
+   * drilldown filters on the client and keeps the cache.
+   */
+  function dropTargetRows(cluster: string, targetKey: string): void {
+    const gvr = discoveryStore.getGVR(targetKey)
+    if (!gvr) return
+    cache.forceRefreshSlot(cluster, buildSlotKeyFromGVR(gvr, null, discoveryStore.isNamespaced(targetKey)))
+  }
+
+  /**
    * Thin reactive wrapper around the pure `buildDrilldownCommonQuery` helper —
    * supplies the current sidebar namespace value from `useRouteContext()`.
-   * Behaviour (cluster-scoped guard and bare-drilldown invariants) lives in the pure
+   * Behaviour (cluster-scoped guard, the ns a Deployment drilldown needs) lives in the pure
    * helper at module level; this closure exists only to bridge the reactive ref.
    */
   function buildCommonQuery(
@@ -517,6 +614,11 @@ export function useDrilldown() {
     const config = DRILLDOWN_MATRIX[simpleType]
     if (!config) return // Source type not in matrix -- silently ignore
 
+    // The page the person pressed on: reads below may take a while, and a
+    // drilldown must not pull them back from wherever they went meanwhile
+    const cluster = clusterId.value
+    const startedOn = route.fullPath
+
     isExecuting.value = true
     try {
       // Resolve target resource type to full key via discoveryStore
@@ -526,14 +628,15 @@ export function useDrilldown() {
         return
       }
 
-      const targetPath = `/c/${encodeURIComponent(clusterId.value!)}/${targetFullKey}`
+      const targetPath = `/c/${encodeURIComponent(cluster)}/${targetFullKey}`
 
       // Build query params based on filter type
-      const query = await buildDrilldownQuery(row, config)
+      const query = await buildDrilldownQuery(row, config, cluster)
       if (query === null) {
         // Error already shown via notification
         return
       }
+      if (route.fullPath !== startedOn) return
 
       // Add drilldown origin marker
       query.drilldownFrom = `${simpleType}/${row.name}`
@@ -545,6 +648,8 @@ export function useDrilldown() {
       if (filterStore.text) {
         await router.replace({ query: { ...route.query, filter: filterStore.text } })
       }
+
+      if (query.labelSelector || query.fieldSelector) dropTargetRows(cluster, targetFullKey)
 
       await router.push({ path: targetPath, query })
     } finally {

@@ -82,8 +82,12 @@ describe('clusters routes', () => {
   })
 
   test('only the polling cluster reports opt into the unavailable body', () => {
-    for (const name of ['cluster-health', 'topology', 'permissions', 'helm-releases']) {
+    for (const name of ['topology', 'permissions', 'helm-releases']) {
       expect(route(name).meta.unavailableBody, name).toBe(true)
+    }
+    // Cluster Health's tabs inherit it from their parent route.
+    for (const path of ['/c/prod/reports/cluster-health', '/c/prod/reports/cluster-health/upgrade']) {
+      expect(router.resolve(path).meta.unavailableBody, path).toBe(true)
     }
     for (const name of ['port-forwards', 'helm-release', 'resource-list', 'cluster-deploy']) {
       expect(route(name).meta.unavailableBody, name).toBeFalsy()

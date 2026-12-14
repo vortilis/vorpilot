@@ -106,6 +106,9 @@ type SessionManager struct {
 	sessionStarts                 map[string]time.Time
 	sessionFenceKeys              map[string]string
 	credentialSessionCloseTimeout time.Duration
+	// execCloseGrace is the close grace of the exec sessions created for this
+	// manager (ConfigureExecCloseGrace, ExecConfig.CloseGrace).
+	execCloseGrace time.Duration
 
 	// External sessions (external_sessions.go): IDs published by
 	// the extension that owns them, and that owner. shuttingDown refuses new
@@ -147,9 +150,44 @@ func NewSessionManager() *SessionManager {
 		sessionStarts:                 make(map[string]time.Time),
 		sessionFenceKeys:              make(map[string]string),
 		credentialSessionCloseTimeout: DefaultCredentialSessionCloseTimeout,
+		execCloseGrace:                DefaultExecCloseGrace,
 		external:                      make(map[string]struct{}),
 		shutdownTimeout:               DefaultShutdownTimeout,
 	}
+}
+
+// DefaultExecCloseGrace is the close grace of exec sessions until
+// ConfigureExecCloseGrace sets another.
+const DefaultExecCloseGrace = 2 * time.Second
+
+// ConfigureExecCloseGrace sets how long closing a TTY exec session lets its
+// shell end on its own before the stream is cut (exec_close.go); zero cuts at
+// once, a negative value keeps the current one. Call during construction.
+func (sm *SessionManager) ConfigureExecCloseGrace(grace time.Duration) {
+	sm.mu.Lock()
+	defer sm.mu.Unlock()
+	if grace >= 0 {
+		sm.execCloseGrace = grace
+	}
+}
+
+// ExecCloseGrace is the close grace for a new exec session (ExecConfig.CloseGrace).
+func (sm *SessionManager) ExecCloseGrace() time.Duration {
+	sm.mu.RLock()
+	defer sm.mu.RUnlock()
+	return sm.execCloseGrace
+}
+
+// ExecIdleTTL is how long an exec session may go without input or output
+// before the reaper closes it (ExecCloseIdle); 0 when the reaper never
+// started or closes no exec session.
+func (sm *SessionManager) ExecIdleTTL() time.Duration {
+	sm.mu.RLock()
+	defer sm.mu.RUnlock()
+	if sm.cfg == nil {
+		return 0
+	}
+	return sm.cfg.ExecIdleTTL
 }
 
 // Register adds a new session to the pool.
@@ -211,10 +249,13 @@ func (sm *SessionManager) RegisterWithAdmission(session Session, admission *Sess
 //
 // Thread-safe.
 func (sm *SessionManager) Unregister(sessionID string) error {
-	return sm.unregisterWithContext(context.Background(), sessionID, false)
+	return sm.unregisterWithContext(context.Background(), sessionID, false, ExecCloseRequested)
 }
 
-func (sm *SessionManager) unregisterWithContext(ctx context.Context, sessionID string, bounded bool) error {
+// unregisterWithContext removes a session and stops it; an exec session's
+// close begins for cause (ignored for other sessions). bounded bounds an exec
+// session's stop by ctx (StopWithContext).
+func (sm *SessionManager) unregisterWithContext(ctx context.Context, sessionID string, bounded bool, cause ExecCloseCause) error {
 	sm.mu.Lock()
 	if _, external := sm.external[sessionID]; external {
 		sm.mu.Unlock()
@@ -230,8 +271,13 @@ func (sm *SessionManager) unregisterWithContext(ctx context.Context, sessionID s
 	sm.mu.Unlock()
 
 	// Blocking cleanup is deliberately outside the registry mutex.
+	exec, isExec := session.(*ExecSession)
+	if isExec {
+		// The first cause is kept: the stop's own (ExecCloseRequested) comes after.
+		exec.beginClose(cause)
+	}
 	var stopErr error
-	if exec, ok := session.(*ExecSession); ok && bounded {
+	if isExec && bounded {
 		stopErr = exec.StopWithContext(ctx)
 	} else {
 		stopErr = session.Stop()
@@ -351,31 +397,46 @@ func (sm *SessionManager) SetNotifyHook(fn func(s Session, reason string)) {
 }
 
 // CloseSessionsForCluster closes all sessions of a cluster (the kubeconfig
-// context is gone). External sessions are handed to their owner's finalizer,
-// which runs on its own; the call does not wait for it.
+// context is gone; exec sessions: ExecCloseClusterRemoved). External sessions
+// are handed to their owner's finalizer, which runs on its own; the call does
+// not wait for it.
 func (sm *SessionManager) CloseSessionsForCluster(clusterName string) error {
-	return sm.closeSessionsForClusterBefore(context.Background(), clusterName, time.Time{}, FinalizeReasonUserClose, false)
+	return sm.closeSessionsForClusterBefore(context.Background(), clusterName, time.Time{},
+		FinalizeReasonUserClose, ExecCloseClusterRemoved, false)
+}
+
+// CloseSessionsForChangedCluster closes all sessions of a cluster whose
+// server, CA or credentials in the kubeconfig changed (exec sessions:
+// ExecCloseClusterChanged); otherwise as CloseSessionsForCluster.
+func (sm *SessionManager) CloseSessionsForChangedCluster(clusterName string) error {
+	return sm.closeSessionsForClusterBefore(context.Background(), clusterName, time.Time{},
+		FinalizeReasonUserClose, ExecCloseClusterChanged, false)
 }
 
 // CloseSessionsForClusterBefore closes sessions whose credential resolution
-// began no later than an invalidation. A zero cutoff closes all sessions.
+// began no later than an invalidation (exec sessions:
+// ExecCloseCredentialsChanged). A zero cutoff closes all sessions.
 func (sm *SessionManager) CloseSessionsForClusterBefore(clusterName string, cutoff time.Time) error {
-	return sm.closeSessionsForClusterBefore(context.Background(), clusterName, cutoff, FinalizeReasonCredentialRotation, false)
+	return sm.closeSessionsForClusterBefore(context.Background(), clusterName, cutoff,
+		FinalizeReasonCredentialRotation, ExecCloseCredentialsChanged, false)
 }
 
 // CloseSessionsForClusterBeforeContext bounds exec teardown during credential
 // reconciliation, so a stalled remote stream cannot block the lifecycle worker.
 func (sm *SessionManager) CloseSessionsForClusterBeforeContext(ctx context.Context, clusterName string, cutoff time.Time) error {
-	return sm.closeSessionsForClusterBefore(ctx, clusterName, cutoff, FinalizeReasonCredentialRotation, true)
+	return sm.closeSessionsForClusterBefore(ctx, clusterName, cutoff,
+		FinalizeReasonCredentialRotation, ExecCloseCredentialsChanged, true)
 }
 
-func (sm *SessionManager) closeSessionsForClusterBefore(ctx context.Context, clusterName string, cutoff time.Time, externalReason FinalizeReason, bounded bool) error {
+func (sm *SessionManager) closeSessionsForClusterBefore(ctx context.Context, clusterName string, cutoff time.Time,
+	externalReason FinalizeReason, execCause ExecCloseCause, bounded bool) error {
 	sm.mu.Lock()
 
 	// Find the cluster's sessions
 	type closingSession struct {
 		id       string
 		external bool
+		exec     bool
 	}
 	toClose := make([]closingSession, 0)
 
@@ -383,6 +444,7 @@ func (sm *SessionManager) closeSessionsForClusterBefore(ctx context.Context, clu
 		// Type assertion to get the cluster name
 		var sessionClusterName string
 		var createdAt time.Time
+		var isExec bool
 		switch s := session.(type) {
 		case *PortForwardSession:
 			sessionClusterName = s.GetClusterName()
@@ -390,6 +452,7 @@ func (sm *SessionManager) closeSessionsForClusterBefore(ctx context.Context, clu
 		case *ExecSession:
 			sessionClusterName = s.GetClusterName()
 			createdAt = s.CreatedAt()
+			isExec = true
 		default:
 			continue
 		}
@@ -399,7 +462,7 @@ func (sm *SessionManager) closeSessionsForClusterBefore(ctx context.Context, clu
 		}
 		if sessionClusterName == clusterName && (cutoff.IsZero() || !createdAt.After(cutoff)) {
 			_, external := sm.external[id]
-			toClose = append(toClose, closingSession{id: id, external: external})
+			toClose = append(toClose, closingSession{id: id, external: external, exec: isExec})
 		}
 	}
 
@@ -407,6 +470,7 @@ func (sm *SessionManager) closeSessionsForClusterBefore(ctx context.Context, clu
 
 	// Close WITHOUT the lock
 	var closeErr error
+	var execIDs []string
 	for _, target := range toClose {
 		if target.external {
 			// The owner withdraws the session from the registry and rejects new
@@ -415,9 +479,21 @@ func (sm *SessionManager) closeSessionsForClusterBefore(ctx context.Context, clu
 			sm.finalizeExternal(target.id, externalReason)
 			continue
 		}
+		if target.exec {
+			execIDs = append(execIDs, target.id)
+			continue
+		}
 		// Use Unregister, which already includes Stop()
-		if err := sm.unregisterWithContext(ctx, target.id, bounded); err != nil {
+		if err := sm.unregisterWithContext(ctx, target.id, bounded, execCause); err != nil {
 			closeErr = errors.Join(closeErr, fmt.Errorf("close session %s: %w", target.id, err))
+		}
+	}
+	// At once: each TTY session may wait its close grace for the shell.
+	for i, err := range stopConcurrently(execIDs, func(id string) error {
+		return sm.unregisterWithContext(ctx, id, bounded, execCause)
+	}) {
+		if err != nil {
+			closeErr = errors.Join(closeErr, fmt.Errorf("close session %s: %w", execIDs[i], err))
 		}
 	}
 
@@ -470,15 +546,21 @@ func (sm *SessionManager) Shutdown() error {
 		sm.forgetSessionAdmissionLocked(id)
 	}
 	sm.mu.Unlock()
+	execs := make([]*ExecSession, 0, len(remaining))
 	for id, value := range remaining {
-		var stopErr error
 		if exec, ok := value.(*ExecSession); ok {
-			stopErr = exec.StopWithContext(ctx)
-		} else {
-			stopErr = value.Stop()
+			exec.beginClose(ExecCloseShutdown)
+			execs = append(execs, exec)
+			continue
 		}
-		if err := stopErr; err != nil {
+		if err := value.Stop(); err != nil {
 			shutdownErrors = append(shutdownErrors, fmt.Errorf("failed to stop session %s: %w", id, err))
+		}
+	}
+	// At once: each TTY session may wait its close grace for the shell.
+	for i, err := range stopConcurrently(execs, func(exec *ExecSession) error { return exec.StopWithContext(ctx) }) {
+		if err != nil {
+			shutdownErrors = append(shutdownErrors, fmt.Errorf("failed to stop session %s: %w", execs[i].ID(), err))
 		}
 	}
 
@@ -607,7 +689,10 @@ func (sm *SessionManager) Start(ctx context.Context, cfg *config.SessionsConfig,
 		// Already running — no-op.
 		return
 	}
+	// Under mu as well: ExecIdleTTL reads it from the callers' goroutines.
+	sm.mu.Lock()
 	sm.cfg = cfg
+	sm.mu.Unlock()
 	sm.logger = logger
 
 	reaperCtx, cancel := context.WithCancel(ctx)

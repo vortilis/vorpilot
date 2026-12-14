@@ -8,7 +8,7 @@
  * no <button> nested in a <button>.
  */
 
-import { describe, test, expect, beforeEach, vi } from 'vitest'
+import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import { ref, computed } from 'vue'
@@ -20,9 +20,10 @@ useExtension({ identity: identity.source })
 
 // vue-router — NavReports calls useRouter()/useRoute().
 const mockPush = vi.fn()
+const route = { name: '' }
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: mockPush }),
-  useRoute: () => ({ name: '' }),
+  useRoute: () => route,
 }))
 
 // The one input that decides the Port Forwards entry.
@@ -87,7 +88,7 @@ const componentStubs = {
   SidebarMenu: { template: '<div><slot /></div>' },
   SidebarMenuItem: { template: '<div><slot /></div>' },
   SidebarMenuButton: {
-    template: '<button data-sidebar="menu-button" v-bind="$attrs"><slot /></button>',
+    template: '<button data-sidebar="menu-button" v-bind="$attrs" :data-active="isActive"><slot /></button>',
     props: ['tooltip', 'isActive'],
   },
   SidebarMenuBadge: { template: '<span><slot /></span>' },
@@ -100,6 +101,7 @@ const componentStubs = {
 }
 
 describe('NavReports', () => {
+  afterEach(() => { route.name = '' })
   beforeEach(() => {
     setActivePinia(createPinia())
     mockPush.mockClear()
@@ -143,6 +145,13 @@ describe('NavReports', () => {
     const wrapper = mount(NavReports, { global: { stubs: componentStubs } })
     expect(wrapper.text()).toContain('Permissions')
     expect(wrapper.text()).not.toContain('Port Forwards')
+  })
+
+  test.each(['cluster-health', 'cluster-health-upgrade'])('lights Cluster Health on its %s tab', (name) => {
+    route.name = name
+    const wrapper = mount(NavReports, { global: { stubs: componentStubs } })
+    const button = wrapper.findAll('[data-sidebar="menu-button"]').find(b => b.text().includes('Cluster Health'))
+    expect(button?.attributes('data-active')).toBe('true')
   })
 
   test('hides Cluster Health from a known non-admin, not while unknown', () => {

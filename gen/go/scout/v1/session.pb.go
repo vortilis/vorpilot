@@ -521,6 +521,12 @@ const (
 	ExitReason_EXIT_REASON_CONTAINER_CRASHED ExitReason = 4 // Container crashed
 	ExitReason_EXIT_REASON_POD_DELETED       ExitReason = 5 // Pod was deleted
 	ExitReason_EXIT_REASON_CONNECTION_LOST   ExitReason = 6 // Network error to the K8s API
+	// Scout closed a TTY session (idle, shutdown, cluster removed or changed,
+	// credentials changed); the message says why. The exit code is the shell's
+	// answer to the keys that close it (-1 when its stream was cut first), not
+	// the command's. A session without a TTY ends as before (an ERROR when cut).
+	// A client older than this value reads it as NORMAL.
+	ExitReason_EXIT_REASON_SESSION_CLOSED ExitReason = 7
 )
 
 // Enum value maps for ExitReason.
@@ -533,6 +539,7 @@ var (
 		4: "EXIT_REASON_CONTAINER_CRASHED",
 		5: "EXIT_REASON_POD_DELETED",
 		6: "EXIT_REASON_CONNECTION_LOST",
+		7: "EXIT_REASON_SESSION_CLOSED",
 	}
 	ExitReason_value = map[string]int32{
 		"EXIT_REASON_UNSPECIFIED":       0,
@@ -542,6 +549,7 @@ var (
 		"EXIT_REASON_CONTAINER_CRASHED": 4,
 		"EXIT_REASON_POD_DELETED":       5,
 		"EXIT_REASON_CONNECTION_LOST":   6,
+		"EXIT_REASON_SESSION_CLOSED":    7,
 	}
 )
 
@@ -3305,7 +3313,8 @@ func (*SendInputRequest_CloseStdin) isSendInputRequest_Input() {}
 // CloseStdin ends the command's input: the command reads EOF once the data
 // already sent has been delivered. The session keeps running — stdout and
 // stderr arrive on WatchExecOutput as usual, and the stream ends with the
-// ExitEvent (exit 0) or an ErrorEvent (a failed command). Send it after the
+// ExitEvent carrying the command's exit code, or an ErrorEvent if the session
+// failed. Send it after the
 // last data request has returned; data sent afterwards is refused. A repeated
 // close succeeds while the command runs; after it ended the session is not
 // active. Sessions with a TTY refuse it: there the end of stdin detaches the
@@ -3503,6 +3512,10 @@ func (x *WatchOutputRequest) GetSessionId() string {
 
 // Output message from an exec session (server-streaming)
 // Resilience support: Enhanced exit events, error events, session state
+// The stream ends with exactly one of exit or error: exit when the command
+// ended, its own exit code included when it is not zero; error when the
+// session failed (the stream broke, the status was lost, the exec could not
+// start).
 type ExecOutput struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache
@@ -3613,11 +3626,11 @@ type ExecOutput_Stderr struct {
 }
 
 type ExecOutput_Exit struct {
-	Exit *ExitEvent `protobuf:"bytes,3,opt,name=exit,proto3,oneof"` // The process ended (enhanced)
+	Exit *ExitEvent `protobuf:"bytes,3,opt,name=exit,proto3,oneof"` // The process ended (terminal)
 }
 
 type ExecOutput_Error struct {
-	Error *ErrorEvent `protobuf:"bytes,4,opt,name=error,proto3,oneof"` // Session error (non-terminal)
+	Error *ErrorEvent `protobuf:"bytes,4,opt,name=error,proto3,oneof"` // The session failed (terminal)
 }
 
 type ExecOutput_State struct {
@@ -3643,8 +3656,8 @@ type ExitEvent struct {
 
 	ExitCode int32      `protobuf:"varint,1,opt,name=exit_code,json=exitCode,proto3" json:"exit_code,omitempty"`      // Process exit code
 	Signal   string     `protobuf:"bytes,2,opt,name=signal,proto3" json:"signal,omitempty"`                           // Signal (if killed by a signal)
-	Reason   ExitReason `protobuf:"varint,3,opt,name=reason,proto3,enum=scout.v1.ExitReason" json:"reason,omitempty"` // Classified exit reason (OOM/SIGNAL/NORMAL/etc)
-	Message  string     `protobuf:"bytes,4,opt,name=message,proto3" json:"message,omitempty"`                         // Human-readable message
+	Reason   ExitReason `protobuf:"varint,3,opt,name=reason,proto3,enum=scout.v1.ExitReason" json:"reason,omitempty"` // Classified exit reason (OOM/SIGNAL/NORMAL/SESSION_CLOSED/etc)
+	Message  string     `protobuf:"bytes,4,opt,name=message,proto3" json:"message,omitempty"`                         // Human-readable message; for SESSION_CLOSED, why Scout closed it
 }
 
 func (x *ExitEvent) Reset() {
@@ -4484,7 +4497,7 @@ var file_scout_v1_session_proto_rawDesc = []byte{
 	0x14, 0x43, 0x4c, 0x4f, 0x53, 0x45, 0x5f, 0x52, 0x45, 0x41, 0x53, 0x4f, 0x4e, 0x5f, 0x54, 0x49,
 	0x4d, 0x45, 0x4f, 0x55, 0x54, 0x10, 0x04, 0x12, 0x22, 0x0a, 0x1e, 0x43, 0x4c, 0x4f, 0x53, 0x45,
 	0x5f, 0x52, 0x45, 0x41, 0x53, 0x4f, 0x4e, 0x5f, 0x43, 0x4c, 0x49, 0x45, 0x4e, 0x54, 0x5f, 0x44,
-	0x49, 0x53, 0x43, 0x4f, 0x4e, 0x4e, 0x45, 0x43, 0x54, 0x10, 0x05, 0x2a, 0xcf, 0x01, 0x0a, 0x0a,
+	0x49, 0x53, 0x43, 0x4f, 0x4e, 0x4e, 0x45, 0x43, 0x54, 0x10, 0x05, 0x2a, 0xef, 0x01, 0x0a, 0x0a,
 	0x45, 0x78, 0x69, 0x74, 0x52, 0x65, 0x61, 0x73, 0x6f, 0x6e, 0x12, 0x1b, 0x0a, 0x17, 0x45, 0x58,
 	0x49, 0x54, 0x5f, 0x52, 0x45, 0x41, 0x53, 0x4f, 0x4e, 0x5f, 0x55, 0x4e, 0x53, 0x50, 0x45, 0x43,
 	0x49, 0x46, 0x49, 0x45, 0x44, 0x10, 0x00, 0x12, 0x16, 0x0a, 0x12, 0x45, 0x58, 0x49, 0x54, 0x5f,
@@ -4497,7 +4510,9 @@ var file_scout_v1_session_proto_rawDesc = []byte{
 	0x1b, 0x0a, 0x17, 0x45, 0x58, 0x49, 0x54, 0x5f, 0x52, 0x45, 0x41, 0x53, 0x4f, 0x4e, 0x5f, 0x50,
 	0x4f, 0x44, 0x5f, 0x44, 0x45, 0x4c, 0x45, 0x54, 0x45, 0x44, 0x10, 0x05, 0x12, 0x1f, 0x0a, 0x1b,
 	0x45, 0x58, 0x49, 0x54, 0x5f, 0x52, 0x45, 0x41, 0x53, 0x4f, 0x4e, 0x5f, 0x43, 0x4f, 0x4e, 0x4e,
-	0x45, 0x43, 0x54, 0x49, 0x4f, 0x4e, 0x5f, 0x4c, 0x4f, 0x53, 0x54, 0x10, 0x06, 0x2a, 0xa0, 0x01,
+	0x45, 0x43, 0x54, 0x49, 0x4f, 0x4e, 0x5f, 0x4c, 0x4f, 0x53, 0x54, 0x10, 0x06, 0x12, 0x1e, 0x0a,
+	0x1a, 0x45, 0x58, 0x49, 0x54, 0x5f, 0x52, 0x45, 0x41, 0x53, 0x4f, 0x4e, 0x5f, 0x53, 0x45, 0x53,
+	0x53, 0x49, 0x4f, 0x4e, 0x5f, 0x43, 0x4c, 0x4f, 0x53, 0x45, 0x44, 0x10, 0x07, 0x2a, 0xa0, 0x01,
 	0x0a, 0x0d, 0x53, 0x65, 0x73, 0x73, 0x69, 0x6f, 0x6e, 0x53, 0x74, 0x61, 0x74, 0x75, 0x73, 0x12,
 	0x1e, 0x0a, 0x1a, 0x53, 0x45, 0x53, 0x53, 0x49, 0x4f, 0x4e, 0x5f, 0x53, 0x54, 0x41, 0x54, 0x55,
 	0x53, 0x5f, 0x55, 0x4e, 0x53, 0x50, 0x45, 0x43, 0x49, 0x46, 0x49, 0x45, 0x44, 0x10, 0x00, 0x12,

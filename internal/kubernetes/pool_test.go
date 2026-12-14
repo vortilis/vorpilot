@@ -132,6 +132,178 @@ func TestClientPool_InvalidateClusterRetiresOnlySelectedClients(t *testing.T) {
 	}
 }
 
+// A pooled client is reused only while the caller's config presents the client
+// certificate it was built with: renewed bytes (a file rewritten in place, an exec
+// plugin's new certificate) get a new client and the old one is retired. Before,
+// the pool kept presenting the old certificate until the process restarted.
+func TestClientPool_RebuildsWhenClientCertificateChanges(t *testing.T) {
+	pool := NewClientPool(createTestLogger(t))
+	defer pool.Stop()
+	certA, keyA := genSelfSignedClientCert(t)
+	certB, keyB := genSelfSignedClientCert(t)
+	withCert := func(cert, key []byte) *rest.Config {
+		return &rest.Config{
+			Host:            "https://example.invalid",
+			TLSClientConfig: rest.TLSClientConfig{CertData: cert, KeyData: key},
+		}
+	}
+
+	first, release, err := pool.GetDynamicClient("c1", withCert(certA, keyA))
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
+	pooled := pool.dynamicClients["c1"]
+	same, release, err := pool.GetDynamicClient("c1", withCert(certA, keyA))
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
+	if same != first {
+		t.Fatal("the same certificate bytes in a fresh config must reuse the pooled dynamic client")
+	}
+	renewed, release, err := pool.GetDynamicClient("c1", withCert(certB, keyB))
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
+	if renewed == first || !pooled.retired || pool.dynamicClients["c1"] == pooled {
+		t.Fatal("a renewed certificate must build a new dynamic client and retire the old one")
+	}
+	if stats := pool.GetStats(); stats.DynamicClientsCreated != 2 || stats.DynamicClientsReused != 1 || stats.ActiveDynamicClients != 1 {
+		t.Fatalf("dynamic created=%d reused=%d active=%d, want 2/1/1",
+			stats.DynamicClientsCreated, stats.DynamicClientsReused, stats.ActiveDynamicClients)
+	}
+
+	typedFirst, release, err := pool.GetTypedClient("c1", withCert(certA, keyA))
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
+	typedPooled := pool.typedClients["c1"]
+	typedSame, release, err := pool.GetTypedClient("c1", withCert(certA, keyA))
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
+	if typedSame != typedFirst {
+		t.Fatal("the same certificate bytes in a fresh config must reuse the pooled typed client")
+	}
+	// The key alone changing is a change too: certA with another key does not
+	// load, so the build fails instead of serving the client built for the old
+	// pair, and the pooled client stays.
+	_, keyC := genSelfSignedClientCert(t)
+	if _, _, err := pool.GetTypedClient("c1", withCert(certA, keyC)); err == nil {
+		t.Fatal("a pair that does not load must not be served from the pool")
+	}
+	if typedPooled.retired {
+		t.Fatal("a failed build must leave the pooled typed client in place")
+	}
+	typedRenewed, release, err := pool.GetTypedClient("c1", withCert(certB, keyB))
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
+	if typedRenewed == typedFirst || !typedPooled.retired {
+		t.Fatal("a renewed certificate must build a new typed client and retire the old one")
+	}
+}
+
+// A checkout's release frees the client once. Before, a holder's second call
+// marked the client free while the pool had handed it to the next caller, and
+// a third caller then shared it — and the release's write of lastUsed raced
+// with the pool's read of it.
+func TestClientPool_ReleaseFreesTheClientOnce(t *testing.T) {
+	pool := NewClientPool(createTestLogger(t))
+	defer pool.Stop()
+	cfg := &rest.Config{Host: "https://example.invalid"}
+
+	first, releaseFirst, err := pool.GetDynamicClient("c1", cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	releaseFirst()
+	second, releaseSecond, err := pool.GetDynamicClient("c1", cfg)
+	if err != nil || second != first {
+		t.Fatalf("the released client must be reused: same=%v err=%v", second == first, err)
+	}
+	releaseFirst() // the first holder's stray second call
+	third, releaseThird, err := pool.GetDynamicClient("c1", cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if third == second {
+		t.Fatal("a stray release freed a dynamic client another caller holds")
+	}
+	releaseSecond()
+	releaseThird()
+
+	typedFirst, releaseTypedFirst, err := pool.GetTypedClient("c1", cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	releaseTypedFirst()
+	typedSecond, releaseTypedSecond, err := pool.GetTypedClient("c1", cfg)
+	if err != nil || typedSecond != typedFirst {
+		t.Fatalf("the released typed client must be reused: same=%v err=%v", typedSecond == typedFirst, err)
+	}
+	releaseTypedFirst()
+	typedThird, releaseTypedThird, err := pool.GetTypedClient("c1", cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if typedThird == typedSecond {
+		t.Fatal("a stray release freed a typed client another caller holds")
+	}
+	releaseTypedSecond()
+	releaseTypedThird()
+}
+
+// Checkout, release (twice, as a careless caller might) and cleanup of one
+// cluster in parallel; run with -race. Expiry is immediate, so cleanup and
+// checkout read lastUsed on every pass.
+func TestClientPool_ParallelCheckoutReleaseAndCleanup(t *testing.T) {
+	pool := NewClientPoolWithConfig(&ClientPoolConfig{
+		MaxIdleTime: time.Microsecond, CleanupInterval: time.Hour, MaxClientsPerCluster: 10,
+	}, createTestLogger(t))
+	defer pool.Stop()
+	cfg := &rest.Config{Host: "https://example.invalid"}
+
+	stop := make(chan struct{})
+	cleaned := make(chan struct{})
+	go func() {
+		defer close(cleaned)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				pool.performCleanup()
+			}
+		}
+	}()
+	var workers sync.WaitGroup
+	for w := 0; w < 8; w++ {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			for i := 0; i < 200; i++ {
+				if _, release, err := pool.GetDynamicClient("c1", cfg); err == nil {
+					release()
+					release()
+				}
+				if _, release, err := pool.GetTypedClient("c1", cfg); err == nil {
+					release()
+					release()
+				}
+			}
+		}()
+	}
+	workers.Wait()
+	close(stop)
+	<-cleaned
+}
+
 // TestClientPool_BasicOperations tests the basic client pool operations.
 func TestClientPool_BasicOperations(t *testing.T) {
 	logger, err := logpkg.New(&logpkg.Config{

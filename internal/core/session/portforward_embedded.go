@@ -26,6 +26,7 @@ import (
 	"net/url"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/portforward"
 	"k8s.io/streaming/pkg/httpstream"
 	scoutv1 "vortilis.com/vorpilot/gen/go/scout/v1"
@@ -161,13 +162,20 @@ func (pfs *PortForwardSession) handleConnection(conn net.Conn) {
 	_ = conn.Close()
 }
 
+// dialEmbeddedConnection opens the upgraded connection for one local
+// connection, with the session's current Kubernetes access (currentRestConfig):
+// each upgrade is a new request the API server authenticates.
 func (pfs *PortForwardSession) dialEmbeddedConnection() (httpstream.Connection, string, error) {
-	serverURL, err := podPortForwardURL(pfs.restConfig, pfs.namespace, pfs.resolvedPodName)
+	restConfig, err := pfs.currentRestConfig(pfs.ctx)
+	if err != nil {
+		return nil, "", fmt.Errorf("resolve current Kubernetes access: %w", err)
+	}
+	serverURL, err := podPortForwardURL(restConfig, pfs.namespace, pfs.resolvedPodName)
 	if err != nil {
 		return nil, "", err
 	}
 
-	dialer, err := pfs.embeddedDialer(serverURL)
+	dialer, err := pfs.embeddedDialer(serverURL, restConfig)
 	if err != nil {
 		return nil, "", err
 	}
@@ -178,18 +186,18 @@ func (pfs *PortForwardSession) dialEmbeddedConnection() (httpstream.Connection, 
 	return streamConn, negotiatedProtocol, nil
 }
 
-func (pfs *PortForwardSession) embeddedDialer(serverURL *url.URL) (httpstream.Dialer, error) {
+func (pfs *PortForwardSession) embeddedDialer(serverURL *url.URL, restConfig *rest.Config) (httpstream.Dialer, error) {
 	switch pfs.protocol {
 	case scoutv1.PortForwardProtocol_PORTFORWARD_PROTOCOL_AUTO:
-		return pfs.createAutoDialer(serverURL)
+		return pfs.createAutoDialerWithConfig(serverURL, restConfig)
 	case scoutv1.PortForwardProtocol_PORTFORWARD_PROTOCOL_WEBSOCKET:
-		return portforward.NewSPDYOverWebsocketDialerForStreaming(serverURL, pfs.restConfig)
+		return portforward.NewSPDYOverWebsocketDialerForStreaming(serverURL, restConfig)
 	case scoutv1.PortForwardProtocol_PORTFORWARD_PROTOCOL_SPDY:
-		return pfs.createSPDYDialer(serverURL)
+		return pfs.createSPDYDialerWithConfig(serverURL, restConfig)
 	default:
 		pfs.logger.TypedWarnf(logpkg.LogTypeSession,
 			"Unknown protocol %v, using AUTO", pfs.protocol)
-		return pfs.createAutoDialer(serverURL)
+		return pfs.createAutoDialerWithConfig(serverURL, restConfig)
 	}
 }
 

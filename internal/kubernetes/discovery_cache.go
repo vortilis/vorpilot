@@ -173,6 +173,10 @@ type DiscoveryCache struct {
 
 	// Metadata
 	lastUpdated time.Time
+	// validatedAt is when the health validator last filled the cache
+	// (markValidated): the type resolution trusts a direct cache only while it
+	// is that fresh (gvr_resolve.go). Fills of other writers do not move it.
+	validatedAt time.Time
 
 	// Notifier for WatchApiDiscovery subscribers (optional)
 	// nil if no notifier is needed (for example, in unit tests)
@@ -306,7 +310,9 @@ func parseVersionStability(version string) int {
 // clusters fetch outside every lock and apply only while the cluster is
 // still served, so a fetch that raced a revocation is discarded instead of
 // resurrecting a removed cache. Immutable once built; one snapshot is applied
-// to at most one cache (ApplySnapshot takes ownership of its maps).
+// to at most one cache. ApplySnapshot adopts its maps and no cache writes into
+// them, so whoever fetched it may keep reading it (the direct discovery
+// resolver keeps the snapshot it hands to a direct cache).
 type DiscoverySnapshot struct {
 	resources *discoveredResources
 	// failedGroups / incomplete describe a partial answer (see Covers).
@@ -426,21 +432,44 @@ func (s *DiscoverySnapshot) recordFailure(err error) {
 // triggers the debounced notification of WatchKubernetesApiDiscovery
 // subscribers.
 func (dc *DiscoveryCache) ApplySnapshot(snapshot *DiscoverySnapshot) {
-	resources := snapshot.resources
-
-	// Atomic update (lock write)
 	dc.mu.Lock()
+	notifier := dc.applyLocked(snapshot)
+	dc.mu.Unlock()
+	notify(notifier)
+}
+
+// applySnapshotIfOlder is ApplySnapshot only when the cache is empty or was
+// last updated before fetchStarted — decided under the same lock as the
+// apply, so a fill that landed meanwhile is never replaced by an older answer.
+// Reports whether it applied.
+func (dc *DiscoveryCache) applySnapshotIfOlder(snapshot *DiscoverySnapshot, fetchStarted time.Time) bool {
+	dc.mu.Lock()
+	if len(dc.resourceTypeToGVR) > 0 && !dc.lastUpdated.Before(fetchStarted) {
+		dc.mu.Unlock()
+		return false
+	}
+	notifier := dc.applyLocked(snapshot)
+	dc.mu.Unlock()
+	notify(notifier)
+	return true
+}
+
+// applyLocked replaces the cache content with the snapshot and returns the
+// notifier to trigger once the lock is released. CALLER HOLDS dc.mu.
+func (dc *DiscoveryCache) applyLocked(snapshot *DiscoverySnapshot) *DiscoveryNotifier {
+	resources := snapshot.resources
 	dc.resourceTypeToGVR = resources.byType
 	dc.groupResourceToGVR = resources.byGroup
 	dc.resourceTypeToNamespaced = resources.namespaced
 	dc.groupResourceToNamespaced = resources.namespacedByGroup
 	dc.apiResources = resources.apiResources
 	dc.lastUpdated = time.Now()
-	notifier := dc.notifier // Copy to use without the lock
-	dc.mu.Unlock()
+	return dc.notifier
+}
 
-	// Trigger debounced notification (NON-BLOCKING)
-	// The notifier may be nil (for example, in unit tests)
+// notify triggers the debounced notification (non-blocking); the notifier may
+// be nil (for example, in unit tests).
+func notify(notifier *DiscoveryNotifier) {
 	if notifier != nil {
 		notifier.NotifyDebounced()
 	}
@@ -545,6 +574,25 @@ func (dc *DiscoveryCache) LastUpdated() time.Time {
 	dc.mu.RLock()
 	defer dc.mu.RUnlock()
 	return dc.lastUpdated
+}
+
+// markValidated stamps a fill by the health validator (updateDiscoveryCache).
+// The stamp only moves forward: a straggler whose fetch began earlier (an
+// abandoned worker, a single validation) never makes a newer fill look older.
+func (dc *DiscoveryCache) markValidated(at time.Time) {
+	dc.mu.Lock()
+	defer dc.mu.Unlock()
+	if at.After(dc.validatedAt) {
+		dc.validatedAt = at
+	}
+}
+
+// ValidatedAt returns when the health validator last filled the cache; zero
+// when it never did.
+func (dc *DiscoveryCache) ValidatedAt() time.Time {
+	dc.mu.RLock()
+	defer dc.mu.RUnlock()
+	return dc.validatedAt
 }
 
 // ResourceCount returns the number of resources in the cache.

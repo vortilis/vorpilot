@@ -21,3 +21,9 @@ implies no sponsorship or endorsement. Sources:
   images/logo/logo.svg
 Cloud providers have no logo in the product: their icon sets are licensed for
 architecture diagrams and documentation only.
+
+The Kubernetes upgrade check embeds release and support dates of Kubernetes,
+Amazon EKS, Google Kubernetes Engine and Azure Kubernetes Service from
+endoflife.date (internal/core/upgrade/data/support.json, written by
+scripts/upgrade-data), Copyright 2020 endoflife.date contributors, under the
+MIT License (https://github.com/endoflife-date/endoflife.date/blob/master/LICENSE).

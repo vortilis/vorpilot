@@ -5,7 +5,9 @@
  * URL pattern: /c/:cluster/:resourceType/:name?ns=X
  *
  * Shows GenericDetail overview with navigation buttons
- * for Topology (when available) and Refresh.
+ * for Topology (when available) and Refresh. The resource's actions are the
+ * resource table's toolbar (ResourceActionToolbar) in a row under the header:
+ * the same buttons, split groups and hotkeys as on the list.
  *
  * Keyboard shortcuts (global):
  * - Escape / Backspace → Back to list
@@ -24,15 +26,9 @@ import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Button } from '@/components/ui/button'
 import { BackButton } from '@/components/ui/back-button'
-import { Share2, Layers, RefreshCw, Loader2, AlertCircle, ChevronDown, Pin } from 'lucide-vue-next'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuShortcut,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+import { Share2, Layers, RefreshCw, Loader2, AlertCircle, Pin } from 'lucide-vue-next'
 import GenericDetail from './components/details/GenericDetail.vue'
+import ResourceActionToolbar from './components/ResourceActionToolbar.vue'
 import { useResourceDetailLive } from '@/composables/useResourceDetailLive'
 import { parseAllContainerStatuses } from '@/utils/parseContainerStatus'
 import { isTopologyAvailable } from '@/features/reports/utils/kindMapping'
@@ -41,8 +37,6 @@ import type { DetailDescriptor } from '@/config/detailDescriptorConfig'
 import { useDetailSubscriptions } from '@/composables/useDetailSubscriptions'
 import { useDetailActions } from './composables/useDetailActions'
 import { useDetailActionKeyboard } from './composables/useDetailActionKeyboard'
-import { resolveActionIcon } from './composables/actionIconMap'
-import { formatHotkey } from '@/composables/keyboard/hotkeyRegistry'
 import { usePinAction } from '@/composables/usePinAction'
 
 const route = useRoute()
@@ -140,7 +134,7 @@ const {
   togglePin,
 } = usePinAction()
 
-// Detail page actions: the Actions menu and its hotkeys act on the same resource
+// Detail page actions: the toolbar and its hotkeys act on the same resource
 const detailTarget = {
   clusterId: () => cluster.value,
   resourceType: () => resourceType.value,
@@ -169,34 +163,6 @@ useDetailActionKeyboard(detailTarget, () => !namespaceMissing.value)
       </div>
 
       <div class="flex items-center gap-1 ml-auto">
-        <!-- Actions dropdown -->
-        <DropdownMenu v-if="hasActions && !namespaceMissing">
-          <DropdownMenuTrigger as-child>
-            <Button variant="outline" size="sm" class="h-8 gap-1">
-              Actions
-              <ChevronDown class="size-3.5" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" class="w-56">
-            <DropdownMenuItem
-              v-for="action in flatActions"
-              :key="action.id"
-              :class="{ 'text-destructive': action.id === 'action.delete' }"
-              @select="executeAction(action)"
-            >
-              <component
-                :is="resolveActionIcon(action.icon)"
-                v-if="action.icon"
-                class="mr-2 size-4"
-              />
-              <span>{{ action.label }}</span>
-              <DropdownMenuShortcut v-if="action.keys.length > 0">
-                {{ formatHotkey(action) }}
-              </DropdownMenuShortcut>
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-
         <!-- Pin button -->
         <Button
           v-if="isPinnable && !namespaceMissing"
@@ -251,6 +217,18 @@ useDetailActionKeyboard(detailTarget, () => !namespaceMissing.value)
       </div>
     </header>
 
+    <!-- Actions: the table's toolbar; the target is this resource, so always enabled.
+         A group, not a toolbar role: the row has no arrow-key navigation. -->
+    <div
+      v-if="hasActions && !namespaceMissing"
+      class="detail-actions"
+      role="group"
+      aria-label="Actions"
+      data-testid="detail-actions"
+    >
+      <ResourceActionToolbar :actions="flatActions" @run="executeAction" />
+    </div>
+
     <!-- Detail content -->
     <div class="detail-content">
       <!-- A Secret or ConfigMap whose namespace the link does not name -->
@@ -299,6 +277,19 @@ useDetailActionKeyboard(detailTarget, () => !namespaceMissing.value)
   gap: 16px;
   padding: 12px 16px;
   border-bottom: 1px solid var(--border);
+}
+
+/* The resource table's toolbar row (ResourceTable .resource-table__toolbar),
+   its sides padded as the page header's (16px, the table's 12px). */
+.detail-actions {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  align-items: stretch;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--card);
+  flex-shrink: 0;
 }
 
 .breadcrumb {

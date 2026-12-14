@@ -22,6 +22,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	k8stesting "k8s.io/client-go/testing"
+	"k8s.io/client-go/util/retry"
 
 	pbv1 "vortilis.com/vorpilot/gen/go/scout/v1"
 )
@@ -186,30 +187,78 @@ func TestSuspendReplicas_PatchCarriesTheResourceVersion(t *testing.T) {
 	assert.Equal(t, "41", body["metadata"].(map[string]any)["resourceVersion"], "the write is conditional on the version read")
 }
 
-func TestSuspendReplicas_SecondConflictFails(t *testing.T) {
-	client := appsClient(appsObject("Deployment", "web", 2, nil))
-	client.PrependReactor("patch", "deployments", func(k8stesting.Action) (bool, runtime.Object, error) {
-		return true, nil, apierrors.NewConflict(schema.GroupResource{Resource: "deployments"}, "web", errors.New("stale"))
+// conflictingWrites answers the first n patches of resource with 409, the way
+// a controller's status updates between a read and a write do, and counts
+// the reads and patches that reached the client.
+func conflictingWrites(client *dynamicfake.FakeDynamicClient, resource string, n int) (gets, patches *int) {
+	gets, patches = new(int), new(int)
+	client.PrependReactor("get", resource, func(k8stesting.Action) (bool, runtime.Object, error) {
+		*gets++
+		return false, nil, nil
 	})
-	_, err := target(client, deploymentsGVR, pbv1.WorkloadType_DEPLOYMENT).suspendReplicas(context.Background(), "web", false)
-	require.Error(t, err)
-	assert.True(t, apierrors.IsConflict(err))
-}
-
-func TestSuspendReplicas_RetriesOnceOnConflict(t *testing.T) {
-	client := appsClient(appsObject("Deployment", "web", 2, nil))
-	conflicts := 0
-	client.PrependReactor("patch", "deployments", func(k8stesting.Action) (bool, runtime.Object, error) {
-		if conflicts == 0 {
-			conflicts++
-			return true, nil, apierrors.NewConflict(schema.GroupResource{Resource: "deployments"}, "web", errors.New("stale"))
+	client.PrependReactor("patch", resource, func(k8stesting.Action) (bool, runtime.Object, error) {
+		*patches++
+		if *patches <= n {
+			return true, nil, apierrors.NewConflict(schema.GroupResource{Resource: resource}, "web", errors.New("stale"))
 		}
 		return false, nil, nil
 	})
-	outcome, err := target(client, deploymentsGVR, pbv1.WorkloadType_DEPLOYMENT).suspendReplicas(context.Background(), "web", false)
-	require.NoError(t, err)
-	assert.Equal(t, pbv1.WorkloadStatusUpdate_CHANGE_APPLIED, outcome.change)
-	assert.Equal(t, "2", fetch(t, client, deploymentsGVR, "web").GetAnnotations()[AnnotationOriginalReplicas])
+	return gets, patches
+}
+
+func TestSuspendReplicas_ConflictOnEveryAttemptFails(t *testing.T) {
+	client := appsClient(appsObject("Deployment", "web", 2, nil))
+	_, patches := conflictingWrites(client, "deployments", retry.DefaultBackoff.Steps)
+	_, err := target(client, deploymentsGVR, pbv1.WorkloadType_DEPLOYMENT).suspendReplicas(context.Background(), "web", false)
+	require.Error(t, err)
+	assert.True(t, apierrors.IsConflict(err), "the last attempt's conflict is the error")
+	assert.Equal(t, retry.DefaultBackoff.Steps, *patches)
+	assert.Equal(t, int64(2), specReplicas(fetch(t, client, deploymentsGVR, "web")))
+}
+
+// A workload its controller is rolling out meets a newer version on every
+// write but the last: each entry point reads again and succeeds.
+func TestSuspendAndResume_RetryConflictsOnAFreshRead(t *testing.T) {
+	conflicts := retry.DefaultBackoff.Steps - 1
+	cases := map[string]struct {
+		obj      *unstructured.Unstructured
+		gvr      schema.GroupVersionResource
+		wt       pbv1.WorkloadType
+		run      func(workloadTarget) (workloadOutcome, error)
+		resource string
+	}{
+		"suspend replicas": {appsObject("Deployment", "web", 2, nil), deploymentsGVR, pbv1.WorkloadType_DEPLOYMENT,
+			func(tg workloadTarget) (workloadOutcome, error) {
+				return tg.suspendReplicas(context.Background(), "web", false)
+			}, "deployments"},
+		"resume replicas": {appsObject("Deployment", "web", 0, map[string]any{AnnotationOriginalReplicas: "2"}),
+			deploymentsGVR, pbv1.WorkloadType_DEPLOYMENT,
+			func(tg workloadTarget) (workloadOutcome, error) {
+				return tg.resumeReplicas(context.Background(), "web", nil)
+			}, "deployments"},
+		"suspend daemonset": {daemonSet("web", nil, nil), daemonSetsGVR, pbv1.WorkloadType_DAEMONSET,
+			func(tg workloadTarget) (workloadOutcome, error) {
+				return tg.suspendDaemonSet(context.Background(), "web")
+			},
+			"daemonsets"},
+		"resume daemonset": {daemonSet("web", map[string]any{AnnotationSuspended: neverMatchValue}, nil),
+			daemonSetsGVR, pbv1.WorkloadType_DAEMONSET,
+			func(tg workloadTarget) (workloadOutcome, error) {
+				return tg.resumeDaemonSet(context.Background(), "web")
+			},
+			"daemonsets"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			client := appsClient(tc.obj)
+			gets, patches := conflictingWrites(client, tc.resource, conflicts)
+			outcome, err := tc.run(target(client, tc.gvr, tc.wt))
+			require.NoError(t, err)
+			assert.Equal(t, pbv1.WorkloadStatusUpdate_CHANGE_APPLIED, outcome.change)
+			assert.Equal(t, conflicts+1, *patches)
+			assert.Equal(t, conflicts+1, *gets, "every attempt reads the object again")
+		})
+	}
 }
 
 func TestSuspendAndResume_RefuseAManagedReplicaSet(t *testing.T) {

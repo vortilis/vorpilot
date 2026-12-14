@@ -116,9 +116,12 @@ type AggregatorPoolInterface interface {
 	InvalidateCluster(clusterID string) error
 }
 
-// SessionManagerInterface defines the methods used on SessionManager.
+// SessionManagerInterface defines the methods used on SessionManager: the
+// close of a removed cluster's sessions, and of one whose server, CA or
+// credentials changed (they tell a terminal's user different reasons).
 type SessionManagerInterface interface {
 	CloseSessionsForCluster(clusterID string) error
+	CloseSessionsForChangedCluster(clusterID string) error
 }
 
 // InvalidationCallback is called when ClusterManager detects an upcoming cluster invalidation.
@@ -180,6 +183,8 @@ type ClusterManager struct {
 	validationInProgress bool                                                                // true ONLY during initial validation (for the ListClustersResponse API)
 	validatingNow        atomic.Bool                                                         // true while all-clusters validation is running (periodic or force-all)
 	validationGen        atomic.Uint64                                                       // bumped per validateAllClusters pass; stale-write guard
+	validatorRunning     atomic.Bool                                                         // the health validator runs on this replica (startHealthValidator)
+	stampRevalidation    stampRevalidator                                                    // re-check of data-path auth marks where it does not (stamp_revalidation.go)
 	validateClusterFn    func(ctx context.Context, clusterID string) error                   // test seam; nil → cm.ValidateClusterHealth
 	reachabilityDialFn   func(network, addr string, timeout time.Duration) (net.Conn, error) // test seam; nil → net.DialTimeout
 	lastValidation       time.Time                                                           // time of the last full validation
@@ -229,14 +234,16 @@ type ClusterManager struct {
 	discoveryCache       map[string]*DiscoveryCache // direct key: kubeconfig context
 	remoteDiscoveryCache map[string]*DiscoveryCache // remote key: the installed cache, an extension's
 
-	// remoteDiscoveryResolver is this replica's data-path discovery of remote
-	// clusters (remote_discovery_resolver.go), built on first use by
-	// remoteDiscovery() and stopped for good by Stop; remoteDiscoveryTiming is
-	// what ConfigureRemoteDiscovery set before it was built (nil: the manager
-	// config's timings). Guarded by remoteDiscoveryMu.
-	remoteDiscoveryMu       sync.Mutex
-	remoteDiscoveryResolver *remoteDiscoveryResolver
-	remoteDiscoveryStopped  bool
+	// remoteDiscoveryResolver / directDiscoveryResolver are this replica's
+	// data-path discovery of remote clusters and of kubeconfig contexts
+	// (replica_discovery.go), built on first use and stopped for good by Stop;
+	// remoteDiscoveryTiming is what ConfigureRemoteDiscovery set before the
+	// remote one was built (nil: the manager config's timings). Guarded by
+	// replicaDiscoveryMu.
+	replicaDiscoveryMu      sync.Mutex
+	remoteDiscoveryResolver *replicaDiscoveryResolver
+	directDiscoveryResolver *replicaDiscoveryResolver
+	replicaDiscoveryStopped bool
 	remoteDiscoveryTiming   *RemoteDiscoveryTiming
 
 	// callerCredential is how an extension acts as the caller on a cluster.
@@ -877,7 +884,10 @@ func (cm *ClusterManager) Start(ctx context.Context) error {
 	cm.clustersMutex.Unlock()
 
 	// 1. Start background health validator (NOT blocking!)
-	//    The first cycle runs the initial validation
+	//    The first cycle runs the initial validation. The flag is set here, not
+	//    in the goroutine, so a request right after Start already takes the
+	//    validator's tiers (gvr_resolve.go); the goroutine's exit clears it.
+	cm.validatorRunning.Store(true)
 	go cm.startHealthValidator(cm.startCtx)
 
 	// 2. Start file watcher
@@ -885,6 +895,13 @@ func (cm *ClusterManager) Start(ctx context.Context) error {
 
 	cm.logger.TypedInfo(logpkg.LogTypeSystem, "ClusterManager started (validation in background)")
 	return nil
+}
+
+// Started reports whether Start ran and Stop has not run since.
+func (cm *ClusterManager) Started() bool {
+	cm.clustersMutex.RLock()
+	defer cm.clustersMutex.RUnlock()
+	return cm.started
 }
 
 // Stop stops the background processes of ClusterManager.
@@ -921,10 +938,14 @@ func (cm *ClusterManager) Stop() error {
 	if cm.execReaper != nil {
 		cm.execReaper.Stop()
 	}
-	// Remote discovery fills run without Start() (any data-path request),
-	// so they are stopped and drained unconditionally as well. Terminal: a
-	// later Start does not revive remote discovery (Stop runs only on shutdown).
-	cm.stopRemoteDiscovery()
+	// Replica discovery fills (remote and direct) run without Start() (any
+	// data-path request), so they are stopped and drained unconditionally as
+	// well — after the engine, whose shutdown ends a fill's plugin launch.
+	// Terminal: a later Start does not revive them (Stop runs only on shutdown).
+	cm.stopReplicaDiscovery()
+	// The data-path mark re-check runs without Start() too (where no validator
+	// runs); stopped first, so the validator's exit below schedules nothing.
+	cm.stopStampRevalidation()
 
 	// Check if Start() was called
 	cm.clustersMutex.Lock()

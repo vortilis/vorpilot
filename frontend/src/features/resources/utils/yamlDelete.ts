@@ -14,6 +14,7 @@ import { parseDocument } from 'yaml'
 import type { ResourceRef } from '@/composables/keyboard/types'
 import { validateYamlSyntax, kindToResourceType } from './yamlValidation'
 import { injectNamespaceToManifest } from './yamlNamespace'
+import { expandManifestLists } from './yamlListExpand'
 
 // ============================================================
 // Types
@@ -72,12 +73,14 @@ function readBindingSubjects(content: string, bindingNamespace: string | undefin
  * Extract ResourceRef[] from YAML manifest.
  *
  * Flow:
- * 1. Inject namespace (same logic as deploy)
- * 2. Validate YAML syntax
- * 3. Extract resource identity from each document
- * 4. Build ResourceRef for each valid document
+ * 1. Expand Lists and JSON arrays into their items (as deploy does)
+ * 2. Inject namespace (same logic as deploy)
+ * 3. Validate YAML syntax
+ * 4. Extract resource identity from each document
+ * 5. Build ResourceRef for each valid document
  *
- * Invalid documents are collected in invalidDocuments array.
+ * Invalid documents are collected in invalidDocuments array; their index is
+ * the document's position after the expansion.
  */
 export function extractResourceRefs(
   yaml: string,
@@ -85,8 +88,8 @@ export function extractResourceRefs(
   contextNamespace: string | null,
   isNamespacedFn: (resourceType: string) => boolean
 ): ExtractResult {
-  // Inject namespace (same logic as deploy)
-  const yamlWithNs = injectNamespaceToManifest(yaml, contextNamespace, isNamespacedFn)
+  // What deploy applied: list items, namespace injected
+  const yamlWithNs = injectNamespaceToManifest(expandManifestLists(yaml), contextNamespace, isNamespacedFn)
   const validationResult = validateYamlSyntax(yamlWithNs)
 
   const resources: ResourceRef[] = []

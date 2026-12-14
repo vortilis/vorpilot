@@ -12,7 +12,8 @@
  *     leave cluster-health accessible to non-admins).
  *
  * Mirrors portForwardsRoute.test.ts (Roadmap A precedent). Also the admin gate
- * and the cluster redirects over the identity seam.
+ * and the cluster redirects over the identity seam. The tabs are child routes
+ * of one parent holding the meta and the gate, each with its own link.
  */
 
 import { describe, test, expect, vi } from 'vitest'
@@ -55,8 +56,15 @@ vi.mock('@/composables/usePlatform', () => ({
 
 // Import router after mocks
 import { router } from '@/router/index'
+import { CLUSTER_HEALTH_ROUTE_NAMES } from '@/features/reports/clusterHealthTabs'
 import type { RouteLocationNormalized } from 'vue-router'
 import { fakeIdentity, useExtension } from '@/test/extension'
+
+// The tabs are child routes of one parent that holds the meta and the gate
+// (the default tab shares its path, so the parent is the one with children);
+// a resolved route merges the meta of everything it matched.
+const parent = () => router.getRoutes().find((r) => r.path === '/c/:cluster/reports/cluster-health' && r.children.length > 0)!
+const resolvedMeta = (name: string) => router.resolve({ name, params: { cluster: 'prod' } }).meta
 
 describe('Cluster-health route configuration', () => {
   test('cluster-health route exists', () => {
@@ -64,29 +72,31 @@ describe('Cluster-health route configuration', () => {
     expect(route).toBeDefined()
   })
 
-  test('cluster-health route has hasBackNav meta flag', () => {
-    const route = router.getRoutes().find((r) => r.name === 'cluster-health')
-    expect(route?.meta.hasBackNav).toBe(true)
-  })
-
-  test('cluster-health route has isReport meta flag', () => {
-    const route = router.getRoutes().find((r) => r.name === 'cluster-health')
-    expect(route?.meta.isReport).toBe(true)
+  test.each(CLUSTER_HEALTH_ROUTE_NAMES)('%s has the hasBackNav and isReport meta', (name) => {
+    expect(resolvedMeta(name).hasBackNav).toBe(true)
+    expect(resolvedMeta(name).isReport).toBe(true)
   })
 
   test('cluster-health route has NO feature meta key', () => {
     // Regression guard: cluster-health uses beforeEnter admin-gate, not the
     // `feature` gate. Accidental addition would shadow the admin gate.
-    const route = router.getRoutes().find((r) => r.name === 'cluster-health')
-    expect(route?.meta.feature).toBeUndefined()
+    expect(resolvedMeta('cluster-health').feature).toBeUndefined()
   })
 
   test('cluster-health route preserves beforeEnter admin-gate', () => {
     // Regression guard for the implementation-guard scenario:
     // expanding meta to add hasBackNav MUST NOT drop the beforeEnter hook.
     // Silent drop would leave cluster-health accessible to non-admins.
-    const route = router.getRoutes().find((r) => r.name === 'cluster-health')
-    expect(typeof route?.beforeEnter).toBe('function')
+    expect(typeof parent().beforeEnter).toBe('function')
+  })
+
+  test('every tab is a child route a link opens, under the gate', () => {
+    expect(parent().children.map((c) => c.name)).toEqual([...CLUSTER_HEALTH_ROUTE_NAMES])
+    const upgrade = router.resolve('/c/prod/reports/cluster-health/upgrade?target=1.33')
+    expect(upgrade.name).toBe('cluster-health-upgrade')
+    expect(upgrade.query.target).toBe('1.33')
+    expect(upgrade.matched.some((r) => typeof r.beforeEnter === 'function')).toBe(true)
+    expect(router.resolve('/c/prod/reports/cluster-health').name).toBe('cluster-health')
   })
 })
 
@@ -103,10 +113,7 @@ describe('Cluster-health admin gate and redirects', () => {
     expect(record, path).toBeDefined()
     return (record!.redirect as (to: RouteLocationNormalized) => string)(to)
   }
-  const gate = () => {
-    const route = router.getRoutes().find((r) => r.name === 'cluster-health')!
-    return (route.beforeEnter as (to: RouteLocationNormalized) => string | undefined)(to)
-  }
+  const gate = () => (parent().beforeEnter as (to: RouteLocationNormalized) => string | undefined)(to)
 
   test.each(['/c/:cluster', '/c/:cluster/overview'])('%s sends a known non-admin to pods', (path) => {
     identity.facts.isAdmin = false
@@ -141,8 +148,7 @@ describe('Cluster-health admin gate and redirects', () => {
 
 describe('Cluster-health admin gate — the core alone', () => {
   test('one anonymous administrator: Cluster Health', () => {
-    const route = router.getRoutes().find((r) => r.name === 'cluster-health')!
     const to = { params: { cluster: 'prod' } } as unknown as RouteLocationNormalized
-    expect((route.beforeEnter as (to: RouteLocationNormalized) => string | undefined)(to)).toBeUndefined()
+    expect((parent().beforeEnter as (to: RouteLocationNormalized) => string | undefined)(to)).toBeUndefined()
   })
 })

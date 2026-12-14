@@ -45,11 +45,14 @@ export function formatLog(entry: LogEntry, opts: FormatLogOpts): string {
     parts.push(`${ANSI.green}[${entry.containerName}]${ANSI.reset}`)
   }
 
-  // Message body — wrap in red if stderr, otherwise pass through (upstream
-  // ANSI codes inside `entry.message` rendered natively by xterm).
-  const body = entry.stream === 'stderr'
-    ? `${ANSI.red}${entry.message}${ANSI.reset}`
-    : entry.message
+  // Message body — dim for the client's own gap line (it is not the pod's
+  // output), red if stderr, otherwise passed through (upstream ANSI codes
+  // inside `entry.message` rendered natively by xterm).
+  const body = entry.gap
+    ? `${ANSI.dim}${entry.message}${ANSI.reset}`
+    : entry.stream === 'stderr'
+      ? `${ANSI.red}${entry.message}${ANSI.reset}`
+      : entry.message
   parts.push(body)
 
   return parts.join(' ') + '\r\n'

@@ -17,7 +17,6 @@ package kubernetes
 
 import (
 	"context"
-	"fmt"
 
 	"k8s.io/client-go/rest"
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
@@ -100,7 +99,7 @@ func (cm *ClusterManager) RestConfigOwnCredential(ctx context.Context, clusterID
 		return nil, err
 	}
 	if !member {
-		return nil, fmt.Errorf("context %q not found: %w", clusterID, ErrClusterContextNotFound)
+		return nil, NewClusterNotFoundError(clusterID)
 	}
 	if !key.Remote {
 		config, err := cm.rawRestConfigForContext(clusterID, profileTick)
@@ -117,7 +116,7 @@ func (cm *ClusterManager) RestConfigOwnCredential(ctx context.Context, clusterID
 		return nil, err
 	}
 	if !handled || config == nil {
-		return nil, fmt.Errorf("context %q not found: %w", clusterID, ErrClusterContextNotFound)
+		return nil, NewClusterNotFoundError(clusterID)
 	}
 	clone := rest.CopyConfig(config)
 	clone.Wrap(ops.KubeAPITransport(clusterID))

@@ -331,6 +331,10 @@ func refusalRPCs(t *testing.T) map[string]refusalRPC {
 				}, stream)
 			}, ctx)
 		},
+		// Upgrade readiness: everything read with the caller's credentials.
+		"CheckUpgradeReadiness": func(_ *testing.T, ctx context.Context, cm *kubernetes.ClusterManager) refusalOutcome {
+			return unary(NewUpgradeService(cm, nil, log).CheckUpgradeReadiness(ctx, &pbv1.CheckUpgradeReadinessRequest{ClusterId: "prod"}))
+		},
 	}
 	// CanPortForward, ListExposedPorts, ResolveServiceEndpoints, GetTopology.
 	// Remote CreatePortForward is the remote port-forward service's, covered
@@ -390,6 +394,7 @@ func TestVisibilityRefusal_HiddenDirectKeyAnswersExactlyAsAbsent(t *testing.T) {
 		"GetPermissionsSummary", "GetAllPermissions",
 		"ListHelmReleases", "GetHelmReleaseSummaries", "GetHelmReleaseHistory", "GetHelmRelease", "GetHelmReleaseFailure",
 		"PlanHelmOperation", "RunHelmOperation", "PreviewHelmValues", "PreviewHelmChartUpgrade",
+		"CheckUpgradeReadiness",
 	}, covered, "the acceptance-4 table changed")
 	for name, call := range rpcs {
 		t.Run(name, func(t *testing.T) {

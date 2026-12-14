@@ -21,7 +21,10 @@
  *      when the active set actually changes (the 100 ms debounce remains a
  *      downstream smoother; no deep watching needed).
  *   5. Gate the watch on sawFirstEvent (flips true on BULK_SYNC_END)
- *      to preserve any cached deep-link ?fieldSelector= during warmup. Watch
+ *      to keep the ?fieldSelector= in the URL during warmup — the one the
+ *      drilldown computed before navigating (useDrilldown
+ *      fetchDeploymentPodSelector), or a deep link's; finding the same set
+ *      at sync, the first write is a no-op and the pods stream stays. Watch
  *      source is [debouncedActiveRsNames, sawFirstEvent] so the handler re-runs
  *      when the gate opens even if the debounced value has already settled
  *      (covered by a regression test).
@@ -116,7 +119,7 @@ function setsEqual(a: Set<string>, b: Set<string>): boolean {
 // ReplicaSet), so this filter matches zero pods while keeping the
 // drilldown context intact. FilterBar gates blue-RS-chip rendering on
 // `kind=ReplicaSet`, so the sentinel intentionally renders no chips.
-watch([debouncedActiveRsNames, sawFirstEvent], ([names, saw]) => {
+watch([debouncedActiveRsNames, sawFirstEvent], ([debouncedNames, saw]) => {
   if (!saw) {
     // Gate closed (initial mount OR composable reset on prop-change). Reset
     // guard state so the first fire after gate reopen is NOT mis-blocked by
@@ -129,6 +132,12 @@ watch([debouncedActiveRsNames, sawFirstEvent], ([names, saw]) => {
     previousSaw = false
     return
   }
+
+  // The fire that opens the gate reads the live set: a sync arrives as one
+  // burst ending in BULK_SYNC_END, so the debounced copy still holds the set
+  // from before it (empty on mount). Writing that would put the sentinel over
+  // the selector the drilldown stamped and reopen the pods stream twice.
+  const names = previousSaw ? debouncedNames : activeRsNames.value
 
   // Equality guard: short-circuit when nothing has changed
   // since the last applied write. The composable's activeRsNames is now

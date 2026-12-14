@@ -6,8 +6,8 @@
  * has keys gets a handler, so an action added to the registry works on both
  * surfaces with no hand-kept list. Each handler checks the action applies to
  * the resource type, asks the caller for its targets and routes through
- * resourceActions.executeActionById() — the same path as the toolbar and the
- * detail page's Actions menu (gates, confirmations, panels).
+ * resourceActions.executeActionById() — the same path as the toolbar of the
+ * table and of the detail page (gates, confirmations, panels).
  *
  * Several actions share a key on different resource types (Shift+S: exec /
  * suspend / scale); useKeyboardLayer chains them and a handler that does not

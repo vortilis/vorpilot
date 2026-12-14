@@ -1,5 +1,6 @@
-// exec_exit_code_test.go verifies which exit event an exec session reports for
-// a command's own non-zero exit and for a stream lost before its status.
+// exec_exit_code_test.go verifies the one terminal message an exec session
+// ends its output with: EXIT with the command's own code (non-zero included),
+// ERROR alone for a stream lost before its status.
 package session
 
 import (
@@ -24,16 +25,16 @@ func (t resultExecTransport) StreamWithContext(context.Context, remotecommand.St
 	return t.result
 }
 
-func TestExecReportsCommandExitCodeAndLostStatus(t *testing.T) {
+func TestExecEndsWithOneTerminalMessage(t *testing.T) {
 	for _, tt := range []struct {
 		name     string
 		result   error
-		wantErr  bool
+		wantType ExecOutputType
 		wantCode int32
 	}{
-		{name: "success", result: nil, wantCode: 0},
-		{name: "command exit code is kept", result: utilexec.CodeExitError{Err: errors.New("command terminated with exit code 3"), Code: 3}, wantErr: true, wantCode: 3},
-		{name: "lost status is an error, not a success", result: kubernetes.ErrExecStatusMissing, wantErr: true, wantCode: 1},
+		{name: "success", result: nil, wantType: ExecOutputExit, wantCode: 0},
+		{name: "the command's exit code is an exit, not an error", result: utilexec.CodeExitError{Err: errors.New("command terminated with exit code 3"), Code: 3}, wantType: ExecOutputExit, wantCode: 3},
+		{name: "lost status is an error, not a success", result: kubernetes.ErrExecStatusMissing, wantType: ExecOutputError},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			es, err := NewExecSession(context.Background(), &ExecConfig{
@@ -48,30 +49,34 @@ func TestExecReportsCommandExitCodeAndLostStatus(t *testing.T) {
 			if err := es.Start(); err != nil {
 				t.Fatal(err)
 			}
-			var sawErr bool
-			var exit *ExecOutputMessage
+			var terminal []*ExecOutputMessage
 			timeout := time.After(2 * time.Second)
-			for exit == nil {
+		collect:
+			for {
 				select {
 				case msg, ok := <-es.OutputChan():
 					if !ok {
-						t.Fatal("output closed before the exit event")
+						break collect
 					}
-					switch msg.Type {
-					case ExecOutputError:
-						sawErr = true
-						if tt.result != nil && !errors.Is(msg.Error, tt.result) && msg.Error.Error() != tt.result.Error() {
-							t.Fatalf("error event = %v, want %v", msg.Error, tt.result)
-						}
-					case ExecOutputExit:
-						exit = msg
+					if msg.Type == ExecOutputExit || msg.Type == ExecOutputError {
+						terminal = append(terminal, msg)
 					}
 				case <-timeout:
-					t.Fatal("no exit event")
+					t.Fatal("the output did not end")
 				}
 			}
-			if sawErr != tt.wantErr || exit.ExitCode != tt.wantCode {
-				t.Fatalf("error event = %v, exit code = %d; want error %v, code %d", sawErr, exit.ExitCode, tt.wantErr, tt.wantCode)
+			if len(terminal) != 1 {
+				t.Fatalf("terminal messages = %d, want exactly one", len(terminal))
+			}
+			got := terminal[0]
+			if got.Type != tt.wantType {
+				t.Fatalf("terminal message type = %d, want %d", got.Type, tt.wantType)
+			}
+			if got.Type == ExecOutputExit && got.ExitCode != tt.wantCode {
+				t.Fatalf("exit code = %d, want %d", got.ExitCode, tt.wantCode)
+			}
+			if got.Type == ExecOutputError && !errors.Is(got.Error, tt.result) {
+				t.Fatalf("error = %v, want %v", got.Error, tt.result)
 			}
 			_ = es.Stop()
 		})

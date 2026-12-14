@@ -34,7 +34,8 @@ type FinalizeReason uint8
 
 const (
 	// FinalizeReasonUserClose: closed on request — by its user, or because its
-	// kubeconfig context is gone (CloseSessionsForCluster).
+	// kubeconfig context is gone or changed (CloseSessionsForCluster,
+	// CloseSessionsForChangedCluster).
 	FinalizeReasonUserClose FinalizeReason = iota + 1
 	// FinalizeReasonReaper: the reaper found it stale.
 	FinalizeReasonReaper

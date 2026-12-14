@@ -6,8 +6,10 @@
  * - parseDrilldownFrom: URL query param parsing
  * - buildLabelSelector: label selector string construction
  * - buildDrilldownCommonQuery: cluster-scoped ns guard
- * - DRILLDOWN_MATRIX: matrix completeness, bare-drilldown invariants,
+ * - DRILLDOWN_MATRIX: matrix completeness, owned-ReplicaSets invariants,
  *   cluster-scoped invariants
+ * - executeDrilldown: the Deployment's pods selector read before navigating,
+ *   the target list's cached rows dropped for a filtered drilldown
  * - clearDrilldownNavigation: routing logic with router.back() / replace()
  * - dismissDrilldown: dismiss chip without navigating back
  *
@@ -18,7 +20,7 @@
  * lives in the module-level pure `buildDrilldownCommonQuery` (covered here).
  */
 
-import { describe, test, expect, vi } from 'vitest'
+import { describe, test, expect, vi, beforeEach } from 'vitest'
 import { defineComponent, nextTick } from 'vue'
 import { mount } from '@vue/test-utils'
 import { createRouter, createMemoryHistory } from 'vue-router'
@@ -35,6 +37,7 @@ import {
   useDrilldown,
 } from '@/composables/useDrilldown'
 import type { DrilldownInfo, DrilldownTarget } from '@/composables/useDrilldown'
+import { buildSlotKeyFromGVR } from '@/lib/resourceKey'
 import type { ResourceRow } from '@/services/adapters/types'
 
 // =============================================================================
@@ -207,13 +210,13 @@ describe('DRILLDOWN_MATRIX', () => {
     expect(entry.fieldPath).toBeUndefined()
   })
 
-  test('deployments -> pods via bare drilldown', () => {
-    // Matrix only stamps drilldownFrom (+ ns). <DeploymentRsTracker> writes
-    // ?fieldSelector=...metadata.ownerReferences[].name in (...) at mount time.
+  test('deployments -> pods via its owned ReplicaSets, read before navigating', () => {
+    // The drilldown lists the active ReplicaSets and stamps their ownerRef
+    // selector; <DeploymentRsTracker> keeps it live afterwards.
     const entry = DRILLDOWN_MATRIX.deployments
     expect(entry.targetResourceType).toBe('pods')
-    expect(entry.filterType).toBe('none')
-    expect(entry.dataSource).toBe('direct')
+    expect(entry.filterType).toBe('ownedReplicaSets')
+    expect(entry.dataSource).toBe('getResource')
     expect(entry.selectorPath).toBeUndefined()
     expect(entry.ownerKind).toBeUndefined()
     expect(entry.fieldPath).toBeUndefined()
@@ -240,7 +243,7 @@ describe('DRILLDOWN_MATRIX', () => {
     expect(entry.fieldPath).toBeUndefined()
   })
 
-  test('services remain label-based (deployments migrated to bare drilldown)', () => {
+  test('services remain label-based', () => {
     expect(DRILLDOWN_MATRIX.services.filterType).toBe('labelSelector')
   })
 
@@ -265,7 +268,7 @@ describe('DRILLDOWN_MATRIX', () => {
       expect(entry.targetResourceType, `${key}.targetResourceType`).toBeTruthy()
       expect(entry.filterType, `${key}.filterType`).toBeTruthy()
       expect(entry.dataSource, `${key}.dataSource`).toBeTruthy()
-      expect(['labelSelector', 'fieldSelector', 'namespace', 'none'], `${key}.filterType`).toContain(entry.filterType)
+      expect(['labelSelector', 'fieldSelector', 'namespace', 'ownedReplicaSets'], `${key}.filterType`).toContain(entry.filterType)
       expect(['direct', 'getResource'], `${key}.dataSource`).toContain(entry.dataSource)
     }
   })
@@ -281,29 +284,18 @@ describe('DRILLDOWN_MATRIX', () => {
     }
   })
 
-  // Bare-drilldown invariants.
-  describe('bare drilldown (filterType: none)', () => {
-    test('none + direct entries carry no selector fields (no fieldPath, no ownerKind, no selectorPath)', () => {
-      for (const [key, entry] of Object.entries(DRILLDOWN_MATRIX)) {
-        if (entry.filterType === 'none') {
-          expect(entry.dataSource, `${key}: none filter must use direct dataSource`).toBe('direct')
-          expect(entry.fieldPath, `${key}: none filter must not carry fieldPath`).toBeUndefined()
-          expect(entry.ownerKind, `${key}: none filter must not carry ownerKind`).toBeUndefined()
-          expect(entry.selectorPath, `${key}: none filter must not carry selectorPath`).toBeUndefined()
-        }
-      }
-    })
-
-    test('deployments entry is the only bare-drilldown consumer today', () => {
-      // Regression pin: if another entry migrates to 'none' the tracker pattern
-      // must be audited for single-consumer assumption.
-      const noneKeys = Object.entries(DRILLDOWN_MATRIX)
-        .filter(([, v]) => v.filterType === 'none')
+  // Owned-ReplicaSets invariants.
+  describe('owned ReplicaSets (filterType: ownedReplicaSets)', () => {
+    test('deployments entry is the only owned-ReplicaSets consumer today', () => {
+      // Regression pin: <DeploymentRsTracker> keeps this selector live and
+      // assumes a Deployment source.
+      const keys = Object.entries(DRILLDOWN_MATRIX)
+        .filter(([, v]) => v.filterType === 'ownedReplicaSets')
         .map(([k]) => k)
-      expect(noneKeys).toEqual(['deployments'])
+      expect(keys).toEqual(['deployments'])
     })
 
-    test('DS/STS/Job/RS/CronJob entries untouched by the bare-drilldown migration', () => {
+    test('DS/STS/Job/RS/CronJob entries keep their direct ownerRef selectors', () => {
       // Regression pin: any change to these shapes breaks existing drilldowns.
       expect(DRILLDOWN_MATRIX.daemonsets.filterType).toBe('fieldSelector')
       expect(DRILLDOWN_MATRIX.daemonsets.ownerKind).toBe('DaemonSet')
@@ -402,7 +394,7 @@ describe('buildDrilldownCommonQuery — cluster-scoped ns guard', () => {
       const row = makeRow('d1', 'foo')
       const q = buildDrilldownCommonQuery({}, row, deploymentsConfig, 'foo')
       expect(q.ns).toBe('foo')
-      // Bare drilldown: no fieldSelector at this stage.
+      // No filters passed in, none stamped.
       expect(q.fieldSelector).toBeUndefined()
       expect(q.labelSelector).toBeUndefined()
     })
@@ -709,18 +701,41 @@ describe('dismissDrilldown', () => {
 // isDeploymentToPodsDrilldown
 // =============================================================================
 
-// Discovery/notifications/scoutClient don't matter for predicate-only tests.
-// Partial mock of scoutClient — preserve `isWailsMode` etc. consumed elsewhere.
+// Spies shared by the predicate and executeDrilldown harnesses. Partial mock of
+// scoutClient — preserve `isWailsMode` etc. consumed elsewhere.
+const mocks = vi.hoisted(() => ({
+  getResource: vi.fn(),
+  listResources: vi.fn(),
+  notifyError: vi.fn(),
+  forceRefreshSlot: vi.fn(),
+}))
 vi.mock('@/services/scoutClient', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/services/scoutClient')>()
   return {
     ...actual,
-    useScoutClient: () => ({ getResource: vi.fn(), watchResources: vi.fn() }),
+    useScoutClient: () => ({ getResource: mocks.getResource, listResources: mocks.listResources, watchResources: vi.fn() }),
   }
 })
 vi.mock('@/composables/useNotifications', () => ({
-  useNotifications: () => ({ error: vi.fn(), info: vi.fn(), success: vi.fn(), warning: vi.fn() }),
+  useNotifications: () => ({ error: mocks.notifyError, info: vi.fn(), success: vi.fn(), warning: vi.fn() }),
 }))
+vi.mock('@/stores/clusterCache', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/stores/clusterCache')>()
+  return { ...actual, useClusterCacheStore: () => ({ forceRefreshSlot: mocks.forceRefreshSlot }) }
+})
+// Discovery knows pods (core) only; every other type is absent.
+const PODS_GVR = { group: '', version: 'v1', resource: 'pods' }
+vi.mock('@/stores/discoveryStore', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/stores/discoveryStore')>()
+  return {
+    ...actual,
+    useDiscoveryStore: () => ({
+      resolveResourceKey: (rt: string) => (rt === 'pods' ? 'pods' : null),
+      getGVR: (rt: string) => (rt === 'pods' ? PODS_GVR : null),
+      isNamespaced: () => true,
+    }),
+  }
+})
 
 interface PredicateHarness {
   predicate: boolean | null
@@ -824,5 +839,204 @@ describe('isDeploymentToPodsDrilldown', () => {
 
     await h.push('/c/c1/pods', { drilldownFrom: 'daemonsets/node-exporter' })
     expect(h.predicate).toBe(false)
+  })
+})
+
+// =============================================================================
+// executeDrilldown
+// =============================================================================
+
+async function makeDrilldownHarness(sourcePath: string, resourceType: string) {
+  setActivePinia(createPinia())
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: sourcePath.replace('/c/c1/', '/c/:cluster/'), component: { template: '<div />' }, meta: { resourceType } },
+      { path: '/c/:cluster/pods', component: { template: '<div />' }, meta: { resourceType: 'pods' } },
+    ],
+  })
+  let drilldown: ReturnType<typeof useDrilldown> | null = null
+  const TestComponent = defineComponent({
+    setup() {
+      drilldown = useDrilldown()
+      return {}
+    },
+    template: '<div />',
+  })
+  await router.push(sourcePath)
+  await router.isReady()
+  mount(TestComponent, { global: { plugins: [router] } })
+  return {
+    router,
+    run: (row: Partial<ResourceRow>) => drilldown!.executeDrilldown(row as ResourceRow, vi.fn()),
+  }
+}
+
+const DEPLOYMENT = {
+  metadata: { name: 'web', uid: 'dep-uid' },
+  spec: { selector: { matchLabels: { app: 'web' } } },
+}
+
+function replicaSet(name: string, owner: { kind: string; name: string; uid: string }, spec: number, status = 0) {
+  return { metadata: { name, ownerReferences: [owner] }, spec: { replicas: spec }, status: { replicas: status } }
+}
+const ownedByWeb = { kind: 'Deployment', name: 'web', uid: 'dep-uid' }
+
+describe('executeDrilldown — Deployment → Pods', () => {
+  beforeEach(() => {
+    for (const m of Object.values(mocks)) m.mockReset()
+    mocks.getResource.mockResolvedValue({ object: DEPLOYMENT })
+  })
+
+  test('opens pods filtered by the active ReplicaSets the Deployment owns, cached rows dropped first', async () => {
+    mocks.listResources.mockResolvedValue({
+      items: [
+        replicaSet('web-new', ownedByWeb, 2),
+        replicaSet('web-draining', ownedByWeb, 0, 1),
+        replicaSet('web-old', ownedByWeb, 0, 0),
+        replicaSet('web-namesake', { kind: 'Deployment', name: 'web', uid: 'another-uid' }, 3),
+      ],
+    })
+    const h = await makeDrilldownHarness('/c/c1/apps.deployments', 'apps.deployments')
+    // The drop must happen while the source page is still shown
+    let pathAtDrop = ''
+    mocks.forceRefreshSlot.mockImplementation(() => { pathAtDrop = h.router.currentRoute.value.path })
+
+    await h.run({ name: 'web', namespace: 'team-a' })
+
+    expect(mocks.listResources).toHaveBeenCalledWith(expect.objectContaining({
+      clusterId: 'c1', namespace: 'team-a', resourceType: 'replicasets', labelSelector: 'app=web',
+    }))
+    const route = h.router.currentRoute.value
+    expect(route.path).toBe('/c/c1/pods')
+    expect(route.query).toMatchObject({
+      ns: 'team-a',
+      drilldownFrom: 'deployments/web',
+      fieldSelector: 'metadata.ownerReferences[].name in (web-draining,web-new),metadata.ownerReferences[].kind=ReplicaSet',
+    })
+    expect(mocks.forceRefreshSlot).toHaveBeenCalledWith('c1', 'core/v1/pods/ns:*')
+    expect(pathAtDrop).toBe('/c/c1/apps.deployments')
+  })
+
+  test('without a uid, ownership is by name', async () => {
+    mocks.getResource.mockResolvedValue({ object: { ...DEPLOYMENT, metadata: { name: 'web' } } })
+    mocks.listResources.mockResolvedValue({
+      items: [
+        replicaSet('web-a', { kind: 'Deployment', name: 'web', uid: 'x' }, 1),
+        replicaSet('api-a', { kind: 'Deployment', name: 'api', uid: 'y' }, 1),
+      ],
+    })
+    const h = await makeDrilldownHarness('/c/c1/apps.deployments', 'apps.deployments')
+
+    await h.run({ name: 'web', namespace: 'team-a' })
+
+    expect(h.router.currentRoute.value.query.fieldSelector)
+      .toBe('metadata.ownerReferences[].name in (web-a),metadata.ownerReferences[].kind=ReplicaSet')
+  })
+
+  test('reads every page of ReplicaSets', async () => {
+    mocks.listResources
+      .mockResolvedValueOnce({ items: [replicaSet('web-a', ownedByWeb, 1)], continueToken: 'next' })
+      .mockResolvedValueOnce({ items: [replicaSet('web-b', ownedByWeb, 1)] })
+    const h = await makeDrilldownHarness('/c/c1/apps.deployments', 'apps.deployments')
+
+    await h.run({ name: 'web', namespace: 'team-a' })
+
+    expect(mocks.listResources).toHaveBeenNthCalledWith(2, expect.objectContaining({ continueToken: 'next' }))
+    expect(h.router.currentRoute.value.query.fieldSelector)
+      .toBe('metadata.ownerReferences[].name in (web-a,web-b),metadata.ownerReferences[].kind=ReplicaSet')
+  })
+
+  test('no active ReplicaSet: the zero-pod sentinel the tracker writes', async () => {
+    mocks.listResources.mockResolvedValue({ items: [replicaSet('web-old', ownedByWeb, 0)] })
+    const h = await makeDrilldownHarness('/c/c1/apps.deployments', 'apps.deployments')
+
+    await h.run({ name: 'web', namespace: 'team-a' })
+
+    expect(h.router.currentRoute.value.query.fieldSelector)
+      .toBe('metadata.ownerReferences[].name=web,metadata.ownerReferences[].kind=Deployment')
+  })
+
+  test('a selector of matchExpressions only: the namespace\'s ReplicaSets, kept by ownership', async () => {
+    mocks.getResource.mockResolvedValue({ object: {
+      metadata: { name: 'web', uid: 'dep-uid' },
+      spec: { selector: { matchExpressions: [{ key: 'app', operator: 'In', values: ['web'] }] } },
+    } })
+    mocks.listResources.mockResolvedValue({
+      items: [replicaSet('web-a', ownedByWeb, 1), replicaSet('api-a', { kind: 'Deployment', name: 'api', uid: 'y' }, 1)],
+    })
+    const h = await makeDrilldownHarness('/c/c1/apps.deployments', 'apps.deployments')
+
+    await h.run({ name: 'web', namespace: 'team-a' })
+
+    expect(mocks.listResources).toHaveBeenCalledWith(expect.objectContaining({ labelSelector: undefined }))
+    expect(h.router.currentRoute.value.query.fieldSelector)
+      .toBe('metadata.ownerReferences[].name in (web-a),metadata.ownerReferences[].kind=ReplicaSet')
+  })
+
+  test('leaving the page while the reads run cancels the drilldown', async () => {
+    let answer!: (value: unknown) => void
+    mocks.listResources.mockReturnValue(new Promise((resolve) => { answer = resolve }))
+    const h = await makeDrilldownHarness('/c/c1/apps.deployments', 'apps.deployments')
+
+    const pending = h.run({ name: 'web', namespace: 'team-a' })
+    await vi.waitFor(() => expect(mocks.listResources).toHaveBeenCalled())
+    await h.router.push('/c/c2/pods')
+    answer({ items: [replicaSet('web-a', ownedByWeb, 1)] })
+    await pending
+
+    expect(h.router.currentRoute.value.fullPath).toBe('/c/c2/pods')
+    expect(mocks.forceRefreshSlot).not.toHaveBeenCalled()
+  })
+
+  test('a Deployment that cannot be read: a notification naming it, no navigation', async () => {
+    mocks.getResource.mockRejectedValue(new Error('deployments.apps "web" not found'))
+    const h = await makeDrilldownHarness('/c/c1/apps.deployments', 'apps.deployments')
+
+    await h.run({ name: 'web', namespace: 'team-a' })
+
+    expect(h.router.currentRoute.value.path).toBe('/c/c1/apps.deployments')
+    expect(mocks.notifyError).toHaveBeenCalledWith('Drilldown unavailable', expect.stringContaining('Could not read deployment web'))
+    expect(mocks.listResources).not.toHaveBeenCalled()
+  })
+
+  test('ReplicaSets that cannot be read: a notification, no navigation, the cache kept', async () => {
+    mocks.listResources.mockRejectedValue(new Error('replicasets is forbidden'))
+    const h = await makeDrilldownHarness('/c/c1/apps.deployments', 'apps.deployments')
+
+    await h.run({ name: 'web', namespace: 'team-a' })
+
+    expect(h.router.currentRoute.value.path).toBe('/c/c1/apps.deployments')
+    expect(mocks.notifyError).toHaveBeenCalledWith('Drilldown unavailable',
+      'Could not read the ReplicaSets of web: replicasets is forbidden')
+    expect(mocks.forceRefreshSlot).not.toHaveBeenCalled()
+  })
+})
+
+describe('executeDrilldown — cached rows of the target list', () => {
+  beforeEach(() => {
+    for (const m of Object.values(mocks)) m.mockReset()
+  })
+
+  test('a field-selector drilldown drops them', async () => {
+    const h = await makeDrilldownHarness('/c/c1/apps.replicasets', 'apps.replicasets')
+    await h.run({ name: 'web-new', namespace: 'team-a' })
+    expect(h.router.currentRoute.value.query.fieldSelector).toBeTruthy()
+    expect(mocks.forceRefreshSlot).toHaveBeenCalledWith('c1', buildSlotKeyFromGVR(PODS_GVR, null, true))
+  })
+
+  test('a label-selector drilldown drops them', async () => {
+    mocks.getResource.mockResolvedValue({ object: { spec: { selector: { app: 'api' } } } })
+    const h = await makeDrilldownHarness('/c/c1/services', 'services')
+    await h.run({ name: 'api', namespace: 'team-a' })
+    expect(h.router.currentRoute.value.query.labelSelector).toBe('app=api')
+    expect(mocks.forceRefreshSlot).toHaveBeenCalledWith('c1', buildSlotKeyFromGVR(PODS_GVR, null, true))
+  })
+
+  test('a namespace drilldown keeps them: it filters on the client', async () => {
+    const h = await makeDrilldownHarness('/c/c1/namespaces', 'namespaces')
+    await h.run({ name: 'team-a' })
+    expect(h.router.currentRoute.value.query.ns).toBe('team-a')
+    expect(mocks.forceRefreshSlot).not.toHaveBeenCalled()
   })
 })

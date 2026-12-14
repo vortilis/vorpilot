@@ -110,6 +110,8 @@ import type {
   HelmChartRef, HelmChartSourceVersions, HelmChartUpdates, HelmChartUpgradePreview, HelmSources, HelmChartProject,
   HelmChartSearch, HelmChartDetails, HelmInstallPreview, HelmChartOrigin,
 } from './types-helm'
+import { checkUpgradeReadiness as _checkUpgradeReadiness } from './wails-upgrade'
+import type { UpgradeReport } from './types-upgrade'
 
 // Types needed for delegation signatures
 import type {
@@ -726,6 +728,11 @@ export class WailsAdapter implements ScoutClientAdapter {
     valuesYaml: string, createNamespace: boolean,
   ): Promise<HelmInstallPreview> {
     return helm.previewHelmInstall(clusterId, namespace, name, origin, chart, chartVersion, valuesYaml, createNamespace)
+  }
+
+  // A Wails call cannot be cancelled: the check ends within its own budget.
+  async checkUpgradeReadiness(clusterId: string): Promise<UpgradeReport> {
+    return _checkUpgradeReadiness(clusterId)
   }
 
   async getUsageHistory(req: UsageHistoryRequest): Promise<UsageHistoryResponse> {

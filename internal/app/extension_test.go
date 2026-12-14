@@ -19,7 +19,6 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"go.uber.org/goleak"
@@ -220,6 +219,9 @@ func TestNewWithConfigAndExtension_PreparesWiresStopsAndCloses(t *testing.T) {
 	if !application.extensionStartsClusterManager {
 		t.Fatal("the instance starts ClusterManager itself, but the App would start it too")
 	}
+	if !application.clusterManager.AuthMarkRecheckEnabled() {
+		t.Fatal("the validator may not run here, but data-path auth marks would not be re-checked")
+	}
 	wired := ext.instance.wired
 	if len(wired) != 1 {
 		t.Fatalf("Wire calls = %d, want one", len(wired))
@@ -369,11 +371,12 @@ func TestNotInBuild_Checks(t *testing.T) {
 // TestApp_ClusterManagerTheExtensionStartsIsNotStartedByTheCore: where the
 // instance starts ClusterManager itself, the core never starts it directly.
 func TestApp_ClusterManagerTheExtensionStartsIsNotStartedByTheCore(t *testing.T) {
-	application := &App{config: &config.Config{}, extensionStartsClusterManager: true, logger: newTestLogger(t), clusterManagerReady: new(atomic.Bool)}
+	application := &App{config: &config.Config{}, extensionStartsClusterManager: true, logger: newTestLogger(t),
+		clusterManager: newIsolatedClusterManager(t)}
 	if err := application.startClusterManager(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if application.clusterManagerReady.Load() {
+	if application.clusterManager.Started() {
 		t.Fatal("the core started ClusterManager the extension starts itself")
 	}
 }

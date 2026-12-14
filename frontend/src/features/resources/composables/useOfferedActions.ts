@@ -3,7 +3,7 @@
  *
  * One rule today: port-forward is hidden on Server CE — Scout refuses
  * it there, so the action, its hotkey and every list it sits in (table toolbar,
- * embedded pods table, detail page Actions menu) leave it out instead of showing
+ * embedded pods table, detail page toolbar) leave it out instead of showing
  * an action that can only fail. The reactive edition comes from useAppEdition;
  * before the first payload port-forward counts as not offered, so nothing flashes
  * on a CE cold start.

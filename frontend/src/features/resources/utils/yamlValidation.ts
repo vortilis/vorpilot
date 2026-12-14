@@ -103,6 +103,13 @@ export interface MonacoMarker {
 // ============================================================
 
 /**
+ * A document separator as kubectl (and Scout) reads one: `---` at the start
+ * of the line, then only spaces or a comment. `--- x` is not one — Scout
+ * refuses it, and here it stays in its document for the parser to flag.
+ */
+const DOCUMENT_SEPARATOR_RE = /^---\s*(#.*)?$/
+
+/**
  * Split multi-doc YAML by '---' separator.
  * Tracks line numbers for Monaco markers.
  */
@@ -119,8 +126,8 @@ export function splitMultiDocYaml(
     const line = lines[i]
     const lineNumber = i + 1
 
-    // Check for document separator (--- at start of line)
-    if (line.trimEnd() === '---') {
+    // Document separator; trimEnd drops a CR left by CRLF line ends
+    if (DOCUMENT_SEPARATOR_RE.test(line.trimEnd())) {
       // If we have accumulated content, save it as a document
       if (currentDocLines.length > 0) {
         documents.push({

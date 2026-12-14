@@ -226,6 +226,7 @@ function mapExitReason(reason: number): ExitReason {
     4: 'CONTAINER_CRASHED', // EXIT_REASON_CONTAINER_CRASHED
     5: 'POD_DELETED',      // EXIT_REASON_POD_DELETED
     6: 'CONNECTION_LOST',  // EXIT_REASON_CONNECTION_LOST
+    7: 'SESSION_CLOSED',   // EXIT_REASON_SESSION_CLOSED
   }
   return map[reason] ?? 'NORMAL'
 }

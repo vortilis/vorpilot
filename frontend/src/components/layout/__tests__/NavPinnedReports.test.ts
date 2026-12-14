@@ -6,7 +6,7 @@
  * outside Desktop, a cluster report with no cluster selected. Clusters and
  * Kubeconfig open their own pages, with or without a cluster.
  */
-import { describe, test, expect, vi, beforeEach } from 'vitest'
+import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { ref } from 'vue'
 import { fakeIdentity, useExtension } from '@/test/extension'
@@ -54,6 +54,7 @@ const stubs = {
 }
 
 describe('NavPinnedReports', () => {
+  afterEach(() => { route.name = '' })
   beforeEach(() => {
     portForwardAvailable.value = true
     identity.facts.isAdmin = true
@@ -81,6 +82,13 @@ describe('NavPinnedReports', () => {
     expect(mount(NavPinnedReports, { global: { stubs } }).text()).not.toContain('Cluster Health')
     identity.facts.isAdmin = null
     expect(mount(NavPinnedReports, { global: { stubs } }).text()).toContain('Cluster Health')
+  })
+
+  test.each(['cluster-health', 'cluster-health-upgrade'])('lights a pinned Cluster Health on its %s tab', (name) => {
+    route.name = name
+    const wrapper = mount(NavPinnedReports, { global: { stubs } })
+    const button = wrapper.findAll('button').find(b => b.text() === 'Cluster Health')
+    expect(button?.attributes('data-active')).toBe('true')
   })
 
   test('shows a pinned Kubeconfig on Desktop only', () => {

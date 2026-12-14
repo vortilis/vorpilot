@@ -29,7 +29,6 @@ import (
 	"fmt"
 	"net"
 	"sync"
-	"sync/atomic"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -90,9 +89,6 @@ type App struct {
 	// Remote port-forward (app_portforward.go) — the extension's,
 	// nil in the free core.
 	portForwardRuntime PortForwardRuntime
-	// clusterManagerReady is shared with the port-forward runtime's deps
-	// (ClusterManagerReady), which exist before the App.
-	clusterManagerReady *atomic.Bool
 
 	// BuffConn fields for embedded mode (in-memory gRPC)
 	bufListener  *bufconn.Listener // In-memory listener for embedded mode

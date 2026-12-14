@@ -404,6 +404,18 @@ var (
 // test that it serves none of an extension's services names one of them.
 var remoteMechanicsAllowed = map[string][]string{
 	"internal/app/extension_test.go": {"scout.v1.AgentEnrollmentAdminService"},
+	// AKS names a node's pool in these labels (the upgrade check reads them).
+	"internal/core/upgrade/platform.go": {`"kubernetes.azure.com/agentpool"`, `"agentpool"`},
+	// EKS add-ons and images AWS names with the word (the upgrade check
+	// recognises them).
+	"internal/core/upgrade/components.go": {
+		"eks-pod-identity-agent", "aws-guardduty-agent", "Amazon GuardDuty agent",
+		"eks-node-monitoring-agent", "EKS node monitoring agent",
+		"openpolicyagent/gatekeeper", // Gatekeeper's image
+	},
+	"internal/core/upgrade/components_test.go": {"aws-guardduty-agent", "aws-network-policy-agent", "openpolicyagent/gatekeeper"},
+	// Gatekeeper's project page.
+	"internal/core/upgrade/componentdata.go": {"open-policy-agent/gatekeeper"},
 }
 
 // remoteMechanicsMatches returns what a core source file of extension ext

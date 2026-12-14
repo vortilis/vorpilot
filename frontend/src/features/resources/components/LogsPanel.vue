@@ -135,14 +135,14 @@
         Copy All
       </Button>
       <Button
-        :variant="isPaused ? 'destructive' : 'ghost'"
+        :variant="streamButton.restart ? 'destructive' : 'ghost'"
         size="sm"
         class="h-6 px-2 text-xs gap-1"
-        :title="isPaused ? 'Stream is paused — click to resume' : 'Pause the stream'"
-        @click="isPaused ? resume() : stop()"
+        :title="streamButton.title"
+        @click="streamButton.restart ? resume() : stop()"
       >
-        <component :is="isPaused ? Play : Pause" class="size-3" />
-        {{ isPaused ? 'Resume' : 'Pause' }}
+        <component :is="streamButton.restart ? Play : Pause" class="size-3" />
+        {{ streamButton.label }}
       </Button>
       <Button
         variant="ghost"
@@ -282,6 +282,7 @@ import { copyToClipboard } from '@/utils/clipboard'
 import { useNotifications } from '@/composables/useNotifications'
 import { parseResourceKey } from '@/stores/discoveryStore'
 import LogsTerminal from './LogsTerminal.vue'
+import { logsStreamButton } from '../utils/logsStreamButton'
 import { takesCharacters } from '@/lib/logsKeyboard'
 
 const props = withDefaults(defineProps<{
@@ -343,6 +344,7 @@ const {
   replayKey,
   status,
   error,
+  failed,
   filter,
   useFilterRegex,
   filterValid,
@@ -387,6 +389,7 @@ const bufferLimit = ref<number>(1000)
 // "auto-scroll off" mode used to provide, so the toggle was redundant.
 const wrapLines = ref(true)
 const isPaused = computed(() => status.value === 'paused')
+const streamButton = computed(() => logsStreamButton(isPaused.value, failed.value))
 
 /**
  * Local mirrors of the filter state for v-model binding. The composable's

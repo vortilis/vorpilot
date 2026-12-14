@@ -2,6 +2,7 @@ package kubernetes
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"sync"
@@ -354,9 +355,18 @@ func (m *mockAggregatorPool) InvalidateCluster(clusterID string) error {
 	return nil
 }
 
-type mockSessionManager struct{}
+// mockSessionManager records which close each cluster got.
+type mockSessionManager struct {
+	removed, changed []string
+}
 
 func (m *mockSessionManager) CloseSessionsForCluster(clusterID string) error {
+	m.removed = append(m.removed, clusterID)
+	return nil
+}
+
+func (m *mockSessionManager) CloseSessionsForChangedCluster(clusterID string) error {
+	m.changed = append(m.changed, clusterID)
 	return nil
 }
 
@@ -863,19 +873,20 @@ func TestClusterManager_ParseGVR_BothMiss(t *testing.T) {
 		Context: "test-cluster",
 	}
 
-	// The Discovery cache is empty, the fallback does not contain "mycustomresource"
-	// The 3-tier ParseGVR tries Tier 3 (live Discovery), which fails because there is no client
+	// The Discovery cache is empty, the fallback does not contain "mycustomresource":
+	// the replica's fill runs and fails, because there is no client.
+	t.Cleanup(func() { _ = manager.Stop() })
 
 	// Test: ParseGVR for a non-existent resource
 	_, err := manager.ParseGVR("test-cluster", "mycustomresource")
 	if err == nil {
 		t.Fatal("ParseGVR should fail for unknown resource")
 	}
+	if !errors.Is(err, ErrDiscoveryUnavailable) {
+		t.Errorf("a failed fill is unavailable, got: %v", err)
+	}
 
-	// Check the error message — it should mention all three tiers
-	// With the 3-tier architecture the error may be:
-	// - "not found in Discovery cache, static fallback, or live Discovery API"
-	// - "failed to get client" (if Tier 3 could not create a client)
+	// The error names the type and the cluster.
 	expectedSubstrings := []string{
 		"mycustomresource",
 		"test-cluster",
@@ -1212,7 +1223,7 @@ func TestProcessClusterChangesParallel(t *testing.T) {
 // SHARED cm.embeddedRestConfig pointer; the non-exec no-op short-circuit MUST
 // return a shallow CLONE, not that shared pointer — otherwise
 // background callers that mutate restConfig.Timeout externally (ValidateClusterHealth
-// / runProbeAttempt / GetClientForContextBackground) race two concurrent validators
+// / runProbeAttempt / NewDiscoveryClient) race two concurrent validators
 // on the cached config (the cached-pointer footgun, surfaced by -race on
 // TestProcessClusterChangesParallel). Locks: distinct pointer + caller-mutation
 // isolation + concurrent-consumer race-freedom (run under `go test -race`).

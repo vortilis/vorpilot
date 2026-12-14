@@ -208,7 +208,8 @@ message ApplyManifestResponse {
 
 // Result of applying one resource in a multi-document manifest
 message ResourceApplyResult {
-  // Position of the document in the YAML (0-based index)
+  // Position of the object in the manifest (0-based): empty documents are
+  // skipped, and a List or a JSON array counts as its items.
   int32 document_index = 1;
 
   // Resource identification

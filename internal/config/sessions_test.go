@@ -150,6 +150,34 @@ func TestSessionsConfig_ShutdownTimeout(t *testing.T) {
 	}
 }
 
+// TestSessionsConfig_ExecCloseGrace covers SCOUT_SESSION_EXEC_CLOSE_GRACE: the
+// 2s default, the env value, zero as "cut at once", and the 0–3s bounds.
+func TestSessionsConfig_ExecCloseGrace(t *testing.T) {
+	if got := LoadLifecycleConfigFromEnv().Sessions.ExecCloseGrace; got != 2*time.Second {
+		t.Fatalf("default ExecCloseGrace = %v, want 2s", got)
+	}
+	t.Setenv("SCOUT_SESSION_EXEC_CLOSE_GRACE", "0")
+	if got := LoadLifecycleConfigFromEnv().Sessions.ExecCloseGrace; got != 0 {
+		t.Fatalf("ExecCloseGrace from env = %v, want 0 (cut at once)", got)
+	}
+	t.Setenv("SCOUT_SESSION_EXEC_CLOSE_GRACE", "500ms")
+	if got := LoadLifecycleConfigFromEnv().Sessions.ExecCloseGrace; got != 500*time.Millisecond {
+		t.Fatalf("ExecCloseGrace from env = %v, want 500ms", got)
+	}
+	for _, grace := range []time.Duration{0, 2 * time.Second, 3 * time.Second} {
+		c := SessionsConfig{ReaperInterval: time.Minute, ExecCloseGrace: grace}
+		if err := c.Validate(); err != nil {
+			t.Fatalf("ExecCloseGrace %v refused: %v", grace, err)
+		}
+	}
+	for _, grace := range []time.Duration{-time.Second, 3*time.Second + time.Millisecond, 5 * time.Second} {
+		c := SessionsConfig{ReaperInterval: time.Minute, ExecCloseGrace: grace}
+		if err := c.Validate(); err == nil {
+			t.Fatalf("ExecCloseGrace %v accepted", grace)
+		}
+	}
+}
+
 // TestSessionsConfig_LoadFromEnv_AllVars verifies all 5 ENV vars are honored.
 func TestSessionsConfig_LoadFromEnv_AllVars(t *testing.T) {
 	t.Setenv("SCOUT_SESSION_EXEC_IDLE_TTL", "15m")

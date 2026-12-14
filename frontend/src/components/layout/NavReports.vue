@@ -29,6 +29,7 @@ import { computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { Pin } from 'lucide-vue-next'
 import { APP_SCREENS } from '@/lib/appScreens'
+import { CLUSTER_HEALTH_ROUTE_NAMES } from '@/features/reports/clusterHealthTabs'
 import { useContextStore, buildReportPath } from '@/stores/contextStore'
 import { isDesktopMode } from '@/composables/usePlatform'
 import { usePortForwardStore } from '@/stores/portForwardStore'
@@ -77,8 +78,8 @@ const isPermissionsActive = computed(() => route.name === 'permissions')
 /** Check if port-forwards route is active */
 const isPortForwardsActive = computed(() => route.name === 'port-forwards')
 
-/** Check if cluster-health route is active */
-const isClusterHealthActive = computed(() => route.name === 'cluster-health')
+/** Check if a cluster-health tab is active */
+const isClusterHealthActive = computed(() => CLUSTER_HEALTH_ROUTE_NAMES.includes(route.name as string))
 
 /** Check if the Helm releases report or a release page is active */
 const isHelmActive = computed(() => route.name === 'helm-releases' || route.name === 'helm-release')

@@ -10,9 +10,22 @@
  */
 
 import { describe, test, expect } from 'vitest'
-import { mapEventEntry, mapLogEntry, mapNamespaceScope } from '../grpcWeb-mappers-sessions'
+import { mapEventEntry, mapExecOutput, mapLogEntry, mapNamespaceScope } from '../grpcWeb-mappers-sessions'
+import { ExitReason, type ExecOutput as ProtoExecOutput } from '@/gen/scout/v1/session_pb.js'
 import { EventEntry_StreamEventType, type EventEntry as ProtoEventEntry, type LogEntry as ProtoLogEntry } from '@/gen/scout/v1/observability_pb.js'
 import { NamespaceAccessState, type NamespaceScope as ProtoNamespaceScope } from '@/gen/scout/v1/auth_pb.js'
+
+// Parity with the Go mapExitReason (desktop/backend/session.go): a session
+// Scout closed keeps its reason and why; an unknown reason reads as NORMAL.
+test('exec exit mapper names a session Scout closed', () => {
+  const exit = (reason: number, message: string) => mapExecOutput({
+    output: { case: 'exit', value: { exitCode: 130, signal: '', reason, message } },
+  } as unknown as ProtoExecOutput).exit
+  expect(exit(ExitReason.SESSION_CLOSED, 'Session closed: the cluster was removed')).toEqual({
+    exitCode: 130, signal: undefined, reason: 'SESSION_CLOSED', message: 'Session closed: the cluster was removed',
+  })
+  expect(exit(99, '')?.reason).toBe('NORMAL')
+})
 
 // Parity with the Go convertNamespaceScope (backend/namespace_scope.go)
 test('namespace scope mapper keeps every field and names the states', () => {

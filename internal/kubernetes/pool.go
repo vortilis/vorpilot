@@ -3,6 +3,7 @@
 package kubernetes
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"net/http"
@@ -146,6 +147,14 @@ func NewClientPoolWithConfig(config *ClientPoolConfig, logger *logpkg.Logger) *C
 }
 
 // GetDynamicClient gets a dynamic client from the pool or creates a new one.
+//
+// Contract: config is resolved with ExecIntentUser — the pool is the user
+// operations' (core/operations). A pooled client keeps the exec intent of the
+// config it was built from (the token injector's acquireAllowed, the cert-mode
+// authenticator), and the pool is keyed by cluster alone, so a background
+// caller served from here could open an interactive sign-in, and a user
+// operation served a background client could be refused one. Other intents
+// take NewRequestDynamicClient. The release function is idempotent.
 func (cp *ClientPool) GetDynamicClient(clusterContext string, config *rest.Config) (dynamic.Interface, func(), error) {
 	// An impersonated transport is user-scoped. Reusing it by cluster name would
 	// send the previous caller's Impersonate-* headers and can turn a read-only
@@ -157,7 +166,7 @@ func (cp *ClientPool) GetDynamicClient(clusterContext string, config *rest.Confi
 	}
 	cp.mutex.Lock()
 	defer cp.mutex.Unlock()
-	if client, release, ok := cp.reuseDynamicClient(clusterContext); ok {
+	if client, release, ok := cp.reuseDynamicClient(clusterContext, config); ok {
 		return client, release, nil
 	}
 	return cp.createDynamicClient(clusterContext, config)
@@ -190,9 +199,12 @@ func createEphemeralDynamicClient(config *rest.Config) (dynamic.Interface, func(
 	}, nil
 }
 
-func (cp *ClientPool) reuseDynamicClient(clusterContext string) (dynamic.Interface, func(), bool) {
+func (cp *ClientPool) reuseDynamicClient(clusterContext string, config *rest.Config) (dynamic.Interface, func(), bool) {
 	pooledClient, exists := cp.dynamicClients[clusterContext]
-	if !exists || pooledClient.isInUse() || cp.isClientExpired(pooledClient.lastUsed) {
+	if !exists || pooledClient.isInUse() || cp.isClientExpired(pooledClient.lastUsedAt()) {
+		return nil, nil, false
+	}
+	if !cp.sameClientCertificate(clusterContext, "dynamic", pooledClient.restConfig, config) {
 		return nil, nil, false
 	}
 	pooledClient.markInUse()
@@ -202,7 +214,7 @@ func (cp *ClientPool) reuseDynamicClient(clusterContext string) (dynamic.Interfa
 		"cluster_context": clusterContext,
 		"usage_count":     atomic.LoadInt64(&pooledClient.usageCount),
 	}).Debug("Reusing dynamic client from pool")
-	return pooledClient.client, pooledClient.markNotInUse, true
+	return pooledClient.client, pooledClient.releaseFunc(), true
 }
 
 func (cp *ClientPool) createDynamicClient(clusterContext string, config *rest.Config) (dynamic.Interface, func(), error) {
@@ -230,10 +242,11 @@ func (cp *ClientPool) createDynamicClient(clusterContext string, config *rest.Co
 		clusterContext, len(cp.dynamicClients),
 		&cp.stats.DynamicClientsCreated, &cp.stats.ActiveDynamicClients, "dynamic",
 	)
-	return dynamicClient, pooledClient.markNotInUse, nil
+	return dynamicClient, pooledClient.releaseFunc(), nil
 }
 
-// GetTypedClient gets a typed client from the pool or creates a new one.
+// GetTypedClient gets a typed client from the pool or creates a new one. Same
+// contract as GetDynamicClient: user-intent configs only, idempotent release.
 func (cp *ClientPool) GetTypedClient(clusterContext string, config *rest.Config) (kubernetes.Interface, func(), error) {
 	// Typed mutation clients carry the same request-scoped impersonation headers
 	// as dynamic clients and therefore must not enter the cluster-only cache.
@@ -242,7 +255,7 @@ func (cp *ClientPool) GetTypedClient(clusterContext string, config *rest.Config)
 	}
 	cp.mutex.Lock()
 	defer cp.mutex.Unlock()
-	if client, release, ok := cp.reuseTypedClient(clusterContext); ok {
+	if client, release, ok := cp.reuseTypedClient(clusterContext, config); ok {
 		return client, release, nil
 	}
 	return cp.createTypedClient(clusterContext, config)
@@ -261,9 +274,12 @@ func createEphemeralTypedClient(config *rest.Config) (kubernetes.Interface, func
 	}, nil
 }
 
-func (cp *ClientPool) reuseTypedClient(clusterContext string) (kubernetes.Interface, func(), bool) {
+func (cp *ClientPool) reuseTypedClient(clusterContext string, config *rest.Config) (kubernetes.Interface, func(), bool) {
 	pooledClient, exists := cp.typedClients[clusterContext]
-	if !exists || pooledClient.isInUse() || cp.isClientExpired(pooledClient.lastUsed) {
+	if !exists || pooledClient.isInUse() || cp.isClientExpired(pooledClient.lastUsedAt()) {
+		return nil, nil, false
+	}
+	if !cp.sameClientCertificate(clusterContext, "typed", pooledClient.restConfig, config) {
 		return nil, nil, false
 	}
 	pooledClient.markInUse()
@@ -273,7 +289,7 @@ func (cp *ClientPool) reuseTypedClient(clusterContext string) (kubernetes.Interf
 		"cluster_context": clusterContext,
 		"usage_count":     atomic.LoadInt64(&pooledClient.usageCount),
 	}).Debug("Reusing typed client from pool")
-	return pooledClient.client, pooledClient.markNotInUse, true
+	return pooledClient.client, pooledClient.releaseFunc(), true
 }
 
 func (cp *ClientPool) createTypedClient(clusterContext string, config *rest.Config) (kubernetes.Interface, func(), error) {
@@ -301,7 +317,7 @@ func (cp *ClientPool) createTypedClient(clusterContext string, config *rest.Conf
 		clusterContext, len(cp.typedClients),
 		&cp.stats.TypedClientsCreated, &cp.stats.ActiveTypedClients, "typed",
 	)
-	return typedClient, pooledClient.markNotInUse, nil
+	return typedClient, pooledClient.releaseFunc(), nil
 }
 
 func newPooledHTTPClient[T any](config *rest.Config, kind string, factory func(*rest.Config, *http.Client) (T, error)) (T, func(), error) {
@@ -350,6 +366,33 @@ func (cp *ClientPool) isClientExpired(lastUsed time.Time) bool {
 	return time.Since(lastUsed) >= cp.maxIdleTime
 }
 
+// sameClientCertificate reports whether fresh presents the client certificate the
+// pooled client was built with. Callers hand the pool a config resolved for this
+// call, with the certificate as bytes: read from its files on every resolve, or
+// issued by an exec plugin in cert mode. client-go bakes those bytes into the
+// transport, so a pooled client kept past a renewal would present the old
+// certificate, and neither the idle expiry (an active cluster never idles) nor
+// the kubeconfig watch (the paths do not change) would replace it. Comparing
+// bytes the caller already holds costs no I/O. On the cached path a rebuild adds
+// no transport either: the new bytes key the tlsTransportCache entry that the
+// cluster's other per-call clients build for them anyway.
+//
+// A nil config on either side is served as before (reuse): it carries nothing to
+// compare.
+func (cp *ClientPool) sameClientCertificate(clusterContext, clientType string, pooled, fresh *rest.Config) bool {
+	if pooled == nil || fresh == nil {
+		return true
+	}
+	if bytes.Equal(pooled.CertData, fresh.CertData) && bytes.Equal(pooled.KeyData, fresh.KeyData) {
+		return true
+	}
+	cp.logger.TypedWithFields(logpkg.LogTypeKubernetes, map[string]any{
+		"cluster_context": clusterContext,
+		"client_type":     clientType,
+	}).Info("Client certificate differs from the pooled client's; rebuilding it")
+	return false
+}
+
 // cleanupRoutine periodically cleans up inactive clients.
 func (cp *ClientPool) cleanupRoutine() {
 	ticker := time.NewTicker(cp.cleanupInterval)
@@ -375,7 +418,7 @@ func (cp *ClientPool) performCleanup() {
 
 	// Clean up dynamic clients
 	for context, client := range cp.dynamicClients {
-		if !client.isInUse() && cp.isClientExpired(client.lastUsed) {
+		if !client.isInUse() && cp.isClientExpired(client.lastUsedAt()) {
 			client.retire()
 			delete(cp.dynamicClients, context)
 			atomic.AddInt64(&cp.stats.ActiveDynamicClients, -1)
@@ -385,7 +428,7 @@ func (cp *ClientPool) performCleanup() {
 
 	// Clean up typed clients
 	for context, client := range cp.typedClients {
-		if !client.isInUse() && cp.isClientExpired(client.lastUsed) {
+		if !client.isInUse() && cp.isClientExpired(client.lastUsedAt()) {
 			client.retire()
 			delete(cp.typedClients, context)
 			atomic.AddInt64(&cp.stats.ActiveTypedClients, -1)
@@ -537,6 +580,14 @@ func (pdc *PooledDynamicClient) markInUse() {
 	atomic.AddInt64(&pdc.usageCount, 1)
 }
 
+// lastUsedAt reads lastUsed under the client's mutex: a holder's release
+// writes it without the pool's.
+func (pdc *PooledDynamicClient) lastUsedAt() time.Time {
+	pdc.mutex.RLock()
+	defer pdc.mutex.RUnlock()
+	return pdc.lastUsed
+}
+
 // markNotInUse marks the client as free.
 func (pdc *PooledDynamicClient) markNotInUse() {
 	pdc.mutex.Lock()
@@ -546,6 +597,14 @@ func (pdc *PooledDynamicClient) markNotInUse() {
 	if pdc.retired && pdc.closeIdle != nil {
 		pdc.closeIdle()
 	}
+}
+
+// releaseFunc is the release function of one checkout. It frees the client
+// once: a holder's second call must not mark it free while the pool has
+// handed it to the next caller, who would then share it with a third.
+func (pdc *PooledDynamicClient) releaseFunc() func() {
+	var once sync.Once
+	return func() { once.Do(pdc.markNotInUse) }
 }
 
 func (pdc *PooledDynamicClient) retire() {
@@ -575,6 +634,13 @@ func (ptc *PooledTypedClient) markInUse() {
 	atomic.AddInt64(&ptc.usageCount, 1)
 }
 
+// lastUsedAt reads lastUsed under the client's mutex (see PooledDynamicClient).
+func (ptc *PooledTypedClient) lastUsedAt() time.Time {
+	ptc.mutex.RLock()
+	defer ptc.mutex.RUnlock()
+	return ptc.lastUsed
+}
+
 // markNotInUse marks the client as free.
 func (ptc *PooledTypedClient) markNotInUse() {
 	ptc.mutex.Lock()
@@ -584,6 +650,13 @@ func (ptc *PooledTypedClient) markNotInUse() {
 	if ptc.retired && ptc.closeIdle != nil {
 		ptc.closeIdle()
 	}
+}
+
+// releaseFunc is the release function of one checkout, freeing the client once
+// (see PooledDynamicClient).
+func (ptc *PooledTypedClient) releaseFunc() func() {
+	var once sync.Once
+	return func() { once.Do(ptc.markNotInUse) }
 }
 
 func (ptc *PooledTypedClient) retire() {

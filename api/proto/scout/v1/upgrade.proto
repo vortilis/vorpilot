@@ -1,0 +1,216 @@
+syntax = "proto3";
+
+package scout.v1;
+
+option go_package = "vortilis.com/vorpilot/gen/go/scout/v1;scoutv1";
+
+import "google/protobuf/timestamp.proto";
+
+// ============================================================================
+// UpgradeService - what a Kubernetes upgrade of a cluster would break
+// ============================================================================
+// One check reads the cluster with the caller's credentials (on Server as the
+// impersonated user) and judges every one-minor step from the cluster's
+// version up to the newest one the built-in data knows: removed APIs still in
+// use, node and kube-proxy version skew, chart kubeVersion constraints,
+// drain blockers, what the nodes run (runtime, cgroups, OS), removed in-tree
+// volume plugins and support dates. Nothing is fetched from the network and
+// nothing is kept between calls; the client picks the target among the steps.
+
+service UpgradeService {
+  // CheckUpgradeReadiness checks a cluster. A part the caller may not read, or
+  // that times out, is reported in coverage, not as an error. Errors: unknown
+  // or hidden cluster as the other cluster RPCs; the cluster's version or API
+  // discovery unreadable (unreachable, unauthorized) as a Kubernetes error.
+  rpc CheckUpgradeReadiness(CheckUpgradeReadinessRequest) returns (CheckUpgradeReadinessResponse);
+}
+
+message CheckUpgradeReadinessRequest {
+  string cluster_id = 1;
+}
+
+message CheckUpgradeReadinessResponse {
+  // The cluster's version as it reports it ("v1.31.4-eks-a737599").
+  string server_version = 1;
+  // Its minor ("1.31").
+  string current_minor = 2;
+  // kubernetes | eks | gke | aks | k3s | rke2 | openshift
+  string platform = 3;
+  // Why the check does not apply to this cluster; "" when it does.
+  string not_applicable = 4;
+  // The one-minor steps from current_minor to the newest known minor; empty
+  // when no newer minor is known.
+  repeated UpgradeStep steps = 5;
+  // Findings ordered: those of the cluster as it is (step "") first, then by
+  // step, worst first.
+  repeated UpgradeFinding findings = 6;
+  // Every check's coverage, in a fixed order.
+  repeated UpgradeCoverage coverage = 7;
+  // Support of current_minor first, then of each step's target.
+  repeated UpgradeSupport support = 8;
+  // The date of the built-in support data ("2026-12-13").
+  string data_date = 9;
+  // The newest minor the built-in API lifecycle table describes ("1.37").
+  string api_data_minor = 10;
+  google.protobuf.Timestamp checked_at = 11;
+  // When the built-in node, kube-proxy and volume rules and the third-party
+  // components' compatibility were last checked against their sources
+  // ("2026-12-13").
+  string rules_date = 12;
+  // The components the check recognised (EKS add-ons, third-party
+  // components), by title.
+  repeated UpgradeComponent components = 13;
+}
+
+// UpgradeComponentInstall is how a component was installed.
+enum UpgradeComponentInstall {
+  UPGRADE_COMPONENT_INSTALL_UNSPECIFIED = 0;
+  // An EKS add-on EKS manages.
+  UPGRADE_COMPONENT_INSTALL_ADDON = 1;
+  UPGRADE_COMPONENT_INSTALL_HELM = 2;
+  // By hand, or by a tool the check does not tell.
+  UPGRADE_COMPONENT_INSTALL_SELF = 3;
+}
+
+// UpgradeComponentStatus is how a component fares on a step.
+enum UpgradeComponentStatus {
+  UPGRADE_COMPONENT_STATUS_UNSPECIFIED = 0;
+  UPGRADE_COMPONENT_STATUS_OK = 1;
+  // It runs, but is to follow the control plane (kube-proxy,
+  // cluster-autoscaler).
+  UPGRADE_COMPONENT_STATUS_UPDATE = 2;
+  // It does not run there: EKS lists no such version, or the project says it
+  // does not work.
+  UPGRADE_COMPONENT_STATUS_INCOMPATIBLE = 3;
+  UPGRADE_COMPONENT_STATUS_UNKNOWN = 4;
+  // The project does not declare the target among the Kubernetes versions it
+  // supports: it may work, untested.
+  UPGRADE_COMPONENT_STATUS_NOT_DECLARED = 5;
+}
+
+// UpgradeComponent is a recognised component and how it fares on each step.
+message UpgradeComponent {
+  // The rule's id: the EKS add-on's name ("coredns") or the project's
+  // ("cert-manager").
+  string id = 1;
+  string title = 2;
+  // As its image's tag says ("v1.11.1-eksbuild.3"), or its Helm chart's
+  // appVersion; "" when unknown. version_note says why it is unknown, or
+  // where it was read from when not the image.
+  string version = 3;
+  string version_note = 4;
+  string image = 5;
+  UpgradeComponentInstall install = 6;
+  // namespace/name of the Helm release that installed it.
+  string helm_release = 7;
+  repeated UpgradeObject workloads = 8;
+  // The version EKS installs by default on the current minor; "" when none.
+  string default_version = 9;
+  // One per step of the response, in order.
+  repeated UpgradeComponentStep steps = 10;
+  // The page the compatibility data comes from (https).
+  string source = 11;
+}
+
+// UpgradeComponentStep is a component on one step.
+message UpgradeComponentStep {
+  string to = 1;
+  UpgradeComponentStatus status = 2;
+  // The version to move to; "" when none.
+  string wanted = 3;
+  UpgradeTiming timing = 4;
+}
+
+// UpgradeStep is one minor upgrade of the control plane.
+message UpgradeStep {
+  string from = 1;
+  string to = 2;
+  // The platform offers `to`, by the support data.
+  bool available = 3;
+  // The API lifecycle table does not cover this step.
+  bool no_api_data = 4;
+}
+
+enum UpgradeSeverity {
+  UPGRADE_SEVERITY_UNSPECIFIED = 0;
+  UPGRADE_SEVERITY_INFO = 1;
+  UPGRADE_SEVERITY_WARNING = 2;
+  // The upgrade fails or something breaks.
+  UPGRADE_SEVERITY_BLOCKER = 3;
+}
+
+enum UpgradeTiming {
+  UPGRADE_TIMING_UNSPECIFIED = 0;
+  UPGRADE_TIMING_BEFORE_CONTROL_PLANE = 1;
+  UPGRADE_TIMING_AFTER_CONTROL_PLANE = 2;
+  UPGRADE_TIMING_BEFORE_NODES = 3;
+}
+
+// UpgradeFinding is one thing the upgrade would break or put at risk.
+message UpgradeFinding {
+  // Stable check id ("removed-apis", "addon-apis", "drain-pdb", …).
+  string check = 1;
+  UpgradeSeverity severity = 2;
+  // The minor of the finding's step; "" for the cluster as it is.
+  string step = 3;
+  string title = 4;
+  string detail = 5;
+  string action = 6;
+  UpgradeTiming timing = 7;
+  // The evidence of an API finding: metric | helm | managed-fields | last-applied.
+  string signal = 8;
+  // The newest write the evidence saw (managed-fields only).
+  google.protobuf.Timestamp last_seen = 9;
+  repeated UpgradeObject objects = 10;
+  // Objects past the listed ones.
+  int32 more_objects = 11;
+  // What was seen, one plain sentence each: requests by verb, who wrote
+  // through a version, which releases declare it, who installed it.
+  repeated string evidence = 12;
+}
+
+// UpgradeObject is an object a finding names. resource_type is Scout's
+// resource key for links; "" when the cluster does not serve the kind.
+message UpgradeObject {
+  string kind = 1;
+  string resource_type = 2;
+  string namespace = 3;
+  string name = 4;
+}
+
+enum UpgradeCoverageState {
+  UPGRADE_COVERAGE_STATE_UNSPECIFIED = 0;
+  UPGRADE_COVERAGE_STATE_CHECKED = 1;
+  UPGRADE_COVERAGE_STATE_PARTIAL = 2;
+  UPGRADE_COVERAGE_STATE_NO_ACCESS = 3;
+  UPGRADE_COVERAGE_STATE_NO_DATA = 4;
+  UPGRADE_COVERAGE_STATE_NOT_APPLICABLE = 5;
+  UPGRADE_COVERAGE_STATE_FAILED = 6;
+}
+
+// UpgradeCoverage is how much of one check was done.
+message UpgradeCoverage {
+  string check = 1;
+  UpgradeCoverageState state = 2;
+  string note = 3;
+  // scanned of total objects, when the check counts them.
+  int32 scanned = 4;
+  int32 total = 5;
+}
+
+// UpgradeSupport is the support of one minor on the cluster's platform.
+message UpgradeSupport {
+  string minor = 1;
+  // The product the dates are of ("Amazon EKS", "Kubernetes").
+  string product = 2;
+  // The data knows the minor.
+  bool listed = 3;
+  // Dates are "YYYY-MM-DD"; "" when unknown.
+  string released = 4;
+  repeated UpgradeSupportPhase phases = 5;
+}
+
+message UpgradeSupportPhase {
+  string name = 1;
+  string end = 2;
+}

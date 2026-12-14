@@ -161,6 +161,7 @@ import { useScoutClient } from '@/services/scoutClient'
 import { binaryStringToBytes } from '@/lib/utils'
 import { useClusterSubscriptionGate } from '@/composables/useClusterSubscriptionGate'
 import { degradedConnectionText } from '@/lib/remoteClusterStatus'
+import { execExitLine } from '../utils/execExitLine'
 
 // Import xterm.js CSS
 import '@xterm/xterm/css/xterm.css'
@@ -315,10 +316,7 @@ async function initSession() {
   // output is silently lost.
   execStore.attach(props.tabId, {
     onData: (data: Uint8Array) => xtermStore.write(props.tabId, data),
-    onExit: (event) => {
-      const msg = event.message ? `: ${event.message}` : ''
-      xtermStore.write(props.tabId, `\r\n[Process exited with code ${event.exitCode}${msg}]\r\n`)
-    },
+    onExit: (event) => xtermStore.write(props.tabId, execExitLine(event)),
     onError: (event) => {
       xtermStore.write(props.tabId, `\r\n[Error: ${event.message}]\r\n`)
     },

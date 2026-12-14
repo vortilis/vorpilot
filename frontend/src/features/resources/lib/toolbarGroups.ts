@@ -1,5 +1,6 @@
 /**
- * toolbarGroups.ts — the resource table's toolbar: actions sharing a `group`
+ * toolbarGroups.ts — the resource action toolbar (ResourceActionToolbar, on the
+ * table and the detail page): actions sharing a `group`
  * (Logs and Logs (Panel), …) become one split button showing the chosen
  * action; the others stay buttons of their own. A group stands where its first
  * action stands in the registry; a group with one available action (the other

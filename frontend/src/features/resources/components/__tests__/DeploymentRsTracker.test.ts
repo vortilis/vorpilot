@@ -325,6 +325,32 @@ describe('DeploymentRsTracker', () => {
       expect(kindVals).toEqual(['ReplicaSet'])
     })
 
+    test.each([
+      ['two active ReplicaSets', 'metadata.ownerReferences[].name in (rs-a,rs-b),metadata.ownerReferences[].kind=ReplicaSet', ['rs-a', 'rs-b']],
+      ['one active ReplicaSet', 'metadata.ownerReferences[].name in (rs-a),metadata.ownerReferences[].kind=ReplicaSet', ['rs-a']],
+      ['none active (sentinel)', 'metadata.ownerReferences[].name=web,metadata.ownerReferences[].kind=Deployment', []],
+    ])('the selector the drilldown stamped survives the first sync unchanged: %s', async (_label, stamped, active) => {
+      // The drilldown computes the selector before navigating; the tracker,
+      // finding the same set in one sync burst, must not write anything —
+      // not even the sentinel for the instant its debounced copy is empty.
+      const pre = useFieldFilterStore()
+      pre.setFromSelector(stamped)
+      const before = pre.filters
+
+      const { store } = mountTracker()
+      const selectors: string[] = []
+      const stop = store.$subscribe(() => selectors.push(store.fieldSelector))
+      h.getEventCb()({ eventType: 'BULK_SYNC_START' })
+      for (const name of active) h.getEventCb()({ eventType: 'ADDED', object: makeRs(`u-${name}`, name) })
+      h.getEventCb()({ eventType: 'BULK_SYNC_END' })
+      await nextTick()
+      await vi.advanceTimersByTimeAsync(150)
+      stop()
+
+      expect(store.filters).toBe(before)
+      expect(selectors).toEqual([])
+    })
+
     test('R8 regression: debouncer settles BEFORE gate flip → handler still writes', async () => {
       // The critical race. If watch(debouncedRsNames) were single-source, the
       // handler would run once (gated off) and never re-run after the gate

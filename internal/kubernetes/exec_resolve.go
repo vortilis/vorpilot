@@ -82,7 +82,8 @@ const (
 	// cached-token read (same reasoning as ExecIntentProbe). Neither User
 	// (would launch a browser) nor Background (interactive=false misses the click's
 	// cache key + cooldown-gates acquireAllowed) fits — hence a 4th intent.
-	// SINGLE call site: silentRevalidateNeedsAuth (cluster_reachability.go).
+	// SINGLE call site: silentValidate (cluster_reachability.go), used by
+	// silentRevalidateNeedsAuth and the data-path mark re-check.
 	ExecIntentSilentReval
 	// ExecIntentForcedPass — the forced validation pass: an explicit user
 	// ForceRevalidate, and the INITIAL pass, over clusters the background gate would
@@ -253,7 +254,10 @@ func (cm *ClusterManager) cooldownTTLForClass(exec *clientcmdapi.ExecConfig) tim
 // This is the TICK entry point — the config it returns carries no custom
 // Dial and has file-based client certificates inlined, so client-go's
 // tlsTransportCache can reuse one transport across rebuilds. Consumers whose
-// client OUTLIVES the call must use GetExecRestConfigLongLived instead.
+// client OUTLIVES the call must use GetExecRestConfigLongLived instead. Two
+// holders stay on this entry point on purpose and follow a renewed certificate
+// by its bytes: the ClientPool (sameClientCertificate) and a port-forward
+// session (ClientCertificateRefresher).
 func (cm *ClusterManager) GetExecRestConfig(ctx context.Context, contextName string, intent ExecIntent) (*rest.Config, error) {
 	return cm.execRestConfig(ctx, contextName, intent, profileTick)
 }
@@ -293,7 +297,7 @@ func (cm *ClusterManager) execRestConfig(ctx context.Context, contextName string
 		return nil, err
 	}
 	if !member {
-		return nil, fmt.Errorf("context %q not found: %w", contextName, ErrClusterContextNotFound)
+		return nil, NewClusterNotFoundError(contextName)
 	}
 
 	// Direct kubeconfig and embedded contexts have exact-name priority
@@ -304,7 +308,7 @@ func (cm *ClusterManager) execRestConfig(ctx context.Context, contextName string
 		if remoteConfig, handled, remoteErr := cm.remoteExecRestConfig(ctx, contextName, profile); remoteErr != nil || handled {
 			return remoteConfig, remoteErr
 		}
-		return nil, fmt.Errorf("context %q not found: %w", contextName, ErrClusterContextNotFound)
+		return nil, NewClusterNotFoundError(contextName)
 	}
 
 	// 1. RAW pre-bake config (TLS survives). Sources directly via the shared raw
@@ -322,7 +326,7 @@ func (cm *ClusterManager) execRestConfig(ctx context.Context, contextName string
 	// In embedded mode rawRestConfigForContext returns
 	// the SHARED cm.embeddedRestConfig pointer. Migrated background callers mutate
 	// the result (restConfig.Timeout = ... in ValidateClusterHealth / probe /
-	// GetClientForContextBackground), so handing back the shared pointer races two
+	// NewDiscoveryClient), so handing back the shared pointer races two
 	// concurrent validators (-race: processClusterChangesParallel). Return a SHALLOW
 	// copy so a caller's scalar/field mutation never touches the cached config —
 	// applyCallerCredential copies only when the extension acts as the caller.

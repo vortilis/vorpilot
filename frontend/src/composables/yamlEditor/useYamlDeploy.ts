@@ -2,6 +2,7 @@
  * useYamlDeploy.ts — Deploy manifest operation for YamlEditor (createMode).
  *
  * Handles the full deploy flow:
+ * - Lists and JSON arrays expanded into one document per item
  * - YAML syntax validation
  * - Namespace warnings and injection
  * - Dry-run validation
@@ -29,12 +30,13 @@ import { useYamlTemplatesStore } from '@/stores/yamlTemplatesStore'
 import { validateYamlSyntax, type ParsedDocument } from '@/features/resources/utils/yamlValidation'
 import { injectNamespaceToManifest } from '@/features/resources/utils/yamlNamespace'
 import { sortDocsByApplyPriority } from '@/features/resources/utils/yamlApplyOrder'
+import { expandManifestLists } from '@/features/resources/utils/yamlListExpand'
 import {
   collectManifestNamespaces,
   collectManifestServiceAccounts,
   collectManifestKinds,
   partitionDryRunFailures,
-  buildSuppressedInfoLines,
+  buildConfirmNotes,
 } from '@/features/resources/utils/dryRunNamespace'
 import {
   useBuiltinPodSet,
@@ -96,6 +98,9 @@ export function useYamlDeploy(options: YamlDeployOptions) {
       }
       content = prepared.manifest
     }
+
+    // [0.5] A List or a JSON array deploys as its items, each a document
+    content = expandManifestLists(content)
 
     // [1] Validate YAML syntax
     const validationResult = validateYamlSyntax(content)
@@ -165,21 +170,21 @@ export function useYamlDeploy(options: YamlDeployOptions) {
 
         // Partition dry-run failures: drop false positives for namespaces and
         // ServiceAccounts this manifest itself creates (dry-run can't see them;
-        // real apply creates them first via [3.6] ordering). Genuine failures —
-        // and a generic failure with no per-resource FAILED entries — still block.
-        let forceApply = false
+        // real apply creates them first via [3.6] ordering). Field-ownership
+        // conflicts go to the confirm dialog. Genuine failures — and a generic
+        // failure with no per-resource FAILED entries — still block; Deploy
+        // Anyway skips them and never forces.
         const sortedDocs = validateYamlSyntax(manifestSorted).documents
         const providedServiceAccounts = collectManifestServiceAccounts(sortedDocs)
         const partition = partitionDryRunFailures(
           dryRunResult, providedNamespaces, providedServiceAccounts, collectManifestKinds(sortedDocs))
         const { realFailures } = partition
-        const infoLines = buildSuppressedInfoLines(partition)
+        const notes = buildConfirmNotes(partition)
         const allFailedCount = (dryRunResult.results ?? []).filter((r) => r.status === 'FAILED').length
         const genericFailure = !dryRunResult.success && allFailedCount === 0
         if (realFailures.length > 0 || genericFailure) {
           const deployAnyway = await deployValidation.showDeployDryRunErrors(dryRunResult, undefined, realFailures)
           if (!deployAnyway) return
-          forceApply = true
         }
 
         // [5] Build confirmation message using action enum from dry-run
@@ -201,7 +206,7 @@ export function useYamlDeploy(options: YamlDeployOptions) {
           resourceNames: results.map(
             (r) => `${r.kind}/${r.name} (${(r.action ?? 'unknown').toLowerCase()})`
           ),
-          notes: infoLines,
+          notes,
           confirmLabel: 'Deploy',
           danger: updated > 0,
           checkbox: {
@@ -212,12 +217,12 @@ export function useYamlDeploy(options: YamlDeployOptions) {
         })
         if (confirmResult !== 'confirm') return
 
-        // [7] Apply
+        // [7] Apply — force only when the person checked it
         result = await client.applyManifest({
           clusterId: targetClusterId,
           manifest: manifestSorted,
           dryRun: false,
-          force: forceApply || forceChecked,
+          force: forceChecked,
         })
       }
 

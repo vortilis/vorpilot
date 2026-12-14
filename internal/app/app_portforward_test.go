@@ -48,7 +48,7 @@ func (r *fakePortForwardRuntime) Start(context.Context) <-chan error {
 	defer r.mu.Unlock()
 	r.started++
 	if r.app != nil {
-		r.startedBeforeClusterUp = !r.app.clusterManagerReady.Load()
+		r.startedBeforeClusterUp = !r.app.clusterManager.Started()
 	}
 	return nil
 }
@@ -311,11 +311,8 @@ func TestNewWithConfigAndExtension_PortForwardRuntimeLifecycle(t *testing.T) {
 	}
 	deps := ext.deps[0]
 	if deps.Config != cfg || deps.Sessions != application.sessionManager || deps.SessionService != application.sessionService ||
-		deps.Log == nil || deps.Licence != nil || deps.ClusterManagerReady == nil {
-		t.Fatalf("PortForwardDeps = %+v, want the App's config, sessions, session service, logger and ClusterManager state, no licence", deps)
-	}
-	if deps.ClusterManagerReady() {
-		t.Fatal("ClusterManager reported ready before Run")
+		deps.Log == nil || deps.Licence != nil {
+		t.Fatalf("PortForwardDeps = %+v, want the App's config, sessions, session service and logger, no licence", deps)
 	}
 	if application.portForwardRuntime != PortForwardRuntime(runtime) {
 		t.Fatal("the App does not hold the provider's runtime")
@@ -327,15 +324,12 @@ func TestNewWithConfigAndExtension_PortForwardRuntimeLifecycle(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	runDone := make(chan error, 1)
 	go func() { runDone <- application.RunWithContext(ctx) }()
-	waitAppCondition(t, application.clusterManagerReady.Load, "cluster manager startup")
+	waitAppCondition(t, application.clusterManager.Started, "cluster manager startup")
 	runtime.mu.Lock()
 	beforeCluster := runtime.startedBeforeClusterUp
 	runtime.mu.Unlock()
 	if started, _ := runtime.counts(); started != 1 || !beforeCluster {
 		t.Fatalf("runtime started %d times (before ClusterManager: %v), want once before it", started, beforeCluster)
-	}
-	if !deps.ClusterManagerReady() {
-		t.Fatal("the runtime's ClusterManagerReady does not follow the App")
 	}
 	cancel()
 	if err := <-runDone; err != nil {
@@ -461,7 +455,7 @@ func TestApp_ServerCEAndEmbeddedStartStopRegression(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			runDone := make(chan error, 1)
 			go func() { runDone <- application.RunWithContext(ctx) }()
-			waitAppCondition(t, application.clusterManagerReady.Load, "cluster manager startup")
+			waitAppCondition(t, application.clusterManager.Started, "cluster manager startup")
 			cancel()
 			select {
 			case err := <-runDone:

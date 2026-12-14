@@ -39,6 +39,7 @@ type ScoutBackend struct {
 	apiClient           scoutv1.ApiServiceClient
 	statsClient         scoutv1.StatsServiceClient
 	helmClient          scoutv1.HelmServiceClient
+	upgradeClient       scoutv1.UpgradeServiceClient
 
 	shutdownOnce sync.Once
 
@@ -119,6 +120,7 @@ func NewScoutBackend() (*ScoutBackend, error) {
 		apiClient:            scoutv1.NewApiServiceClient(conn),
 		statsClient:          scoutv1.NewStatsServiceClient(conn),
 		helmClient:           scoutv1.NewHelmServiceClient(conn),
+		upgradeClient:        scoutv1.NewUpgradeServiceClient(conn),
 		subs:                 newSubscriptionRegistry(),
 		transfers:            newTransferTable(),
 		shellManager:         NewShellManager(),

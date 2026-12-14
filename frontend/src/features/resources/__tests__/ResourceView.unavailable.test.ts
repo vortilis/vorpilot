@@ -14,6 +14,9 @@ const connectionHealth = ref('unreachable')
 const desktop = { value: true }
 const cluster = ref<{ context: string; status: string; provider: string } | undefined>()
 const reported = vi.fn()
+const isDiscoveryReady = ref(false)
+const discoveryHasTypes = ref(false)
+const typeNotServed = ref(false)
 
 vi.mock('vue-router', () => ({
   useRouter: () => ({ currentRoute: { value: {} }, push: vi.fn() }),
@@ -27,7 +30,7 @@ vi.mock('@/composables/useRouteContext', () => ({
 vi.mock('@/composables/useResourceData', () => ({
   useResourceData: () => ({
     data: ref([]), status: ref('loading'), lastUpdate, isLoading: ref(true), refresh: vi.fn(),
-    slotKey: ref('pods:*'), isNamespaced: ref(true), isDiscoveryReady: ref(false), error: ref(null),
+    slotKey: ref('pods:*'), isNamespaced: ref(true), isDiscoveryReady, discoveryHasTypes, typeNotServed, error: ref(null),
     connectionHealth, degradedSummary: ref(undefined), lastError: ref(null),
   }),
 }))
@@ -46,7 +49,7 @@ vi.mock('@/composables/useConnectionStatusReporter', () => ({
 }))
 vi.mock('@/composables/usePlatform', () => ({ isDesktopMode: () => desktop.value }))
 vi.mock('@/stores/clustersStore', () => ({
-  useClustersStore: () => ({ isLive: true, getCluster: () => cluster.value }),
+  useClustersStore: () => ({ isLive: true, getCluster: () => cluster.value, get clusters() { return cluster.value ? [cluster.value] : [] } }),
 }))
 vi.mock('@/features/clusters/ClusterUnavailableBody.vue', () => ({
   default: defineComponent({ name: 'ClusterUnavailableBody', props: ['context'], template: '<div class="unavailable-body">{{ context }}</div>' }),
@@ -65,6 +68,9 @@ describe('ResourceView — a cluster that does not serve', () => {
     connectionHealth.value = 'unreachable'
     desktop.value = true
     cluster.value = unhealthy
+    isDiscoveryReady.value = false
+    discoveryHasTypes.value = false
+    typeNotServed.value = false
     reported.mockClear()
   })
 
@@ -90,5 +96,41 @@ describe('ResourceView — a cluster that does not serve', () => {
     cluster.value = unhealthy
     desktop.value = false
     expect(mount(ResourceView).find('.unavailable-body').exists()).toBe(false)
+  })
+})
+
+describe('ResourceView — not available instead of loading', () => {
+  beforeEach(() => {
+    desktop.value = false
+    lastUpdate.value = null
+    connectionHealth.value = 'live'
+    isDiscoveryReady.value = false
+    discoveryHasTypes.value = false
+    typeNotServed.value = false
+  })
+
+  test.each([
+    ['no discovery yet', false],
+    ['an empty snapshot (embedded Scout)', true],
+  ])('a cluster outside the catalog with %s says so, without Retry', async (_label, ready) => {
+    cluster.value = undefined
+    isDiscoveryReady.value = ready
+    const wrapper = mount(ResourceView)
+    await nextTick()
+    expect(wrapper.find('.error-message').text()).toBe('Cluster c1 is not available')
+    expect(wrapper.find('.error-detail').text()).toBe('It does not exist or is hidden from you.')
+    expect(wrapper.find('.retry-btn').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Loading API discovery')
+  })
+
+  test('a type discovery does not list says so, with Retry', async () => {
+    cluster.value = { ...unhealthy, status: 'CLUSTER_STATUS_HEALTHY' }
+    isDiscoveryReady.value = true
+    discoveryHasTypes.value = true
+    typeNotServed.value = true
+    const wrapper = mount(ResourceView)
+    await nextTick()
+    expect(wrapper.find('.error-message').text()).toBe('Cluster c1 does not serve Pods')
+    expect(wrapper.find('.retry-btn').exists()).toBe(true)
   })
 })

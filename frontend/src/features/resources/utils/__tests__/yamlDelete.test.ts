@@ -67,3 +67,24 @@ metadata:
     expect(bindingSubjects).toEqual([{ ref: resources[0], subjects: [] }])
   })
 })
+
+describe('extractResourceRefs — lists', () => {
+  it('a List and a JSON array delete their items, the namespace injected as on deploy', () => {
+    const yaml = [
+      'apiVersion: v1',
+      'kind: List',
+      'items:',
+      '- {apiVersion: v1, kind: ConfigMap, metadata: {name: a}}',
+      '- {apiVersion: v1, kind: Namespace, metadata: {name: team-x}}',
+      '---',
+      '[{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"b","namespace":"other"}}]',
+    ].join('\n')
+    const { resources, invalidDocuments } = extractResourceRefs(yaml, 'c1', 'team-a', isNamespaced)
+    expect(invalidDocuments).toEqual([])
+    expect(resources.map((r) => `${r.resourceType}/${r.namespace ?? ''}/${r.name}`)).toEqual([
+      'configmaps/team-a/a',
+      'namespaces//team-x',
+      'configmaps/other/b',
+    ])
+  })
+})
