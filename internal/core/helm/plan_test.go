@@ -116,6 +116,16 @@ func TestPlan_ValuesUpgradeReviewsTheCurrentManifest(t *testing.T) {
 	}
 }
 
+// upgradeCurrent is apps/web's record an upgrade preview reviews from.
+func upgradeCurrent(t *testing.T, r *Reader) *Release {
+	t.Helper()
+	_, current, err := r.UpgradeBaseOrLatest(t.Context(), "apps", "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return current
+}
+
 func TestReviewManifest_DeletesWhatTheNewManifestDrops(t *testing.T) {
 	fixtures := []fixture{{namespace: "apps", name: "web", status: "deployed", revision: 1, record: recordFor(t, "web", "1.0.0", "deployed", planManifest, 1)}}
 	r, _ := newTestReader(t, fixtures)
@@ -124,9 +134,9 @@ func TestReviewManifest_DeletesWhatTheNewManifestDrops(t *testing.T) {
 		return a.Verb == "delete" && a.Resource == "deployments" || a.Verb == "create" && a.Resource == "services"
 	}, &asked)
 	manifest := "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: settings\n---\napiVersion: v1\nkind: Service\nmetadata:\n  name: web\n"
-	denied, unknown, err := r.ReviewManifest(t.Context(), "apps", "web", manifest, nil)
-	if err != nil || unknown {
-		t.Fatalf("err %v unknown %v", err, unknown)
+	denied, unknown := r.ReviewManifest(t.Context(), "apps", upgradeCurrent(t, r), manifest, nil)
+	if unknown {
+		t.Fatal("unknown")
 	}
 	got := map[string]bool{}
 	for _, gap := range denied {
@@ -153,18 +163,14 @@ func TestReviewManifest_UpgradeHooksNeedTheirObjects(t *testing.T) {
 	if got := UpgradeHooks(hooks); len(got) != 1 || got[0].Name != "migrate" {
 		t.Fatalf("upgrade hooks %+v", got)
 	}
-	denied, _, err := r.ReviewManifest(t.Context(), "apps", "web", planManifest, hooks)
-	if err != nil {
-		t.Fatal(err)
-	}
+	current := upgradeCurrent(t, r)
+	denied, _ := r.ReviewManifest(t.Context(), "apps", current, planManifest, hooks)
 	if len(denied) != 1 || denied[0].Verb != "delete" || denied[0].Resource != "configmaps" || denied[0].Namespace != "jobs" {
 		t.Fatalf("denied %+v", denied)
 	}
 	withoutHooks := asked
 	asked = 0
-	if _, _, err := r.ReviewManifest(t.Context(), "apps", "web", planManifest, nil); err != nil {
-		t.Fatal(err)
-	}
+	r.ReviewManifest(t.Context(), "apps", current, planManifest, nil)
 	// The pre-upgrade hook adds create, delete, get, list and watch in its
 	// namespace; the test hook nothing.
 	if withoutHooks-asked != 5 {

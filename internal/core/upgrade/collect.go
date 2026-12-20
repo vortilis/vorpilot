@@ -207,7 +207,7 @@ func collectInParallel(ctx context.Context, src Sources, facts *Facts, rules Rul
 		addon.uses, addon.coverage, addon.ran = collectAddonWriters(ctx, src.Metadata, facts.CRDs, facts.Requests, metricRead, opts)
 	})
 	after(&crdsRead, func(ctx context.Context) {
-		facts.Unserved, facts.OutsideBackends, facts.BackendsCoverage = collectBackends(ctx, src, served, crds.conversions, opts)
+		facts.Unserved, facts.OutsideBackends, facts.BackendsCoverage = collectBackends(ctx, src, served, facts.Platform, crds.conversions, opts)
 	})
 	wg.Wait()
 	if addon.ran {

@@ -441,6 +441,13 @@
     "source": "npm"
   },
   {
+    "name": "cronstrue",
+    "version": "3.71.0",
+    "license": "MIT",
+    "copyright": "Copyright (c) 2017 Brady Holt",
+    "source": "npm"
+  },
+  {
     "name": "csstype",
     "version": "3.2.4",
     "license": "MIT",
@@ -533,7 +540,7 @@
   },
   {
     "name": "dompurify",
-    "version": "3.4.17",
+    "version": "3.5.1",
     "license": "Apache-2.0",
     "copyright": "Copyright (c) Dr.-Ing. Mario Heiderich, Cure53",
     "source": "npm"
@@ -1058,7 +1065,7 @@
   },
   {
     "name": "github.com/mattn/go-colorable",
-    "version": "v0.1.14",
+    "version": "v0.1.15",
     "license": "MIT",
     "copyright": "Copyright (c) 2016 Yasuhiro Matsumoto",
     "source": "go"
@@ -1422,14 +1429,14 @@
   },
   {
     "name": "golang.org/x/crypto",
-    "version": "v0.58.0",
+    "version": "v0.60.0",
     "license": "BSD-3-Clause",
     "copyright": "Copyright 2009 The Go Authors.",
     "source": "go"
   },
   {
     "name": "golang.org/x/net",
-    "version": "v0.62.0",
+    "version": "v0.64.0",
     "license": "BSD-3-Clause",
     "copyright": "Copyright 2009 The Go Authors.",
     "source": "go"
@@ -1443,28 +1450,28 @@
   },
   {
     "name": "golang.org/x/sync",
-    "version": "v0.24.0",
+    "version": "v0.25.0",
     "license": "BSD-3-Clause",
     "copyright": "Copyright 2009 The Go Authors.",
     "source": "go"
   },
   {
     "name": "golang.org/x/sys",
-    "version": "v0.49.0",
+    "version": "v0.50.0",
     "license": "BSD-3-Clause",
     "copyright": "Copyright 2009 The Go Authors.",
     "source": "go"
   },
   {
     "name": "golang.org/x/term",
-    "version": "v0.47.0",
+    "version": "v0.48.0",
     "license": "BSD-3-Clause",
     "copyright": "Copyright 2009 The Go Authors.",
     "source": "go"
   },
   {
     "name": "golang.org/x/text",
-    "version": "v0.43.0",
+    "version": "v0.44.0",
     "license": "BSD-3-Clause",
     "copyright": "Copyright 2009 The Go Authors.",
     "source": "go"

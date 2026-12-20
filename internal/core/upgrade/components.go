@@ -179,7 +179,7 @@ func imagePath(image string) string {
 // installOf is how a workload was installed: by EKS as an add-on, by Helm
 // (and which release), or by hand.
 func installOf(managers []string, annotations map[string]string) (InstallKind, string) {
-	if slices.Contains(managers, "eks") {
+	if slices.Contains(managers, managerEKS) {
 		return InstallAddon, ""
 	}
 	if release := helmReleaseOf(annotations); release != "" {

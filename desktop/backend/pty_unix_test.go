@@ -51,6 +51,25 @@ func waitGone(t *testing.T, pid int) {
 	}
 }
 
+// waitDead waits for a process that is not the test's own child to end. A
+// zombie counts as ended: an orphan is reparented to the init process, whose
+// reaping is not the app's to do — and a CI container's PID 1 may never reap.
+// (waitGone, for the test's own children, holds a zombie as a leak.)
+func waitDead(t *testing.T, pid int) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		state := processState(t, pid)
+		if state == "" || strings.HasPrefix(state, "Z") {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("process %d still running with state %q", pid, state)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
 func startTestShell(t *testing.T, args ...string) (*exec.Cmd, ptyConn) {
 	t.Helper()
 	cmd := exec.Command("/bin/sh", args...)

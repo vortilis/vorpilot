@@ -327,6 +327,64 @@ message PreviewHelmValuesResponse {
   // revision: the latest revision previewed against, which the run expects
   // (RunHelmOperationRequest.expected_revision).
   int32 revision = 10;
+  // removed_objects: what applying deletes — the objects of the revision
+  // Helm upgrades from that the new manifest lacks, as the cluster has them
+  // (gone or kept by their resource policy: not listed), with what goes with
+  // each.
+  repeated HelmRemovedObject removed_objects = 11;
+}
+
+// HelmRemovedObject is one object an operation deletes, and what its delete
+// takes with it.
+message HelmRemovedObject {
+  HelmResource resource = 1;
+  // unreadable: the object could not be read, so Helm leaves it (an upgrade
+  // or a rollback skips it; an uninstall does not delete it).
+  bool unreadable = 2;
+  // A CustomResourceDefinition: the objects of its kind, all deleted with it;
+  // at_least when more exist than were counted, unknown when they could not
+  // be counted.
+  int32 crd_objects = 3;
+  bool crd_objects_at_least = 4;
+  bool crd_objects_unknown = 5;
+  // A Namespace: what it holds, all deleted with it; release_namespace when it
+  // is the release's own (its records go with it).
+  int32 namespace_pods = 6;
+  int32 namespace_pvcs = 7;
+  bool namespace_unknown = 8;
+  bool release_namespace = 9;
+  // A PersistentVolumeClaim: whether its volume and the data go too.
+  HelmVolumeLoss volume_loss = 10;
+}
+
+// HelmVolumeLoss is what deleting a PersistentVolumeClaim does to its volume.
+enum HelmVolumeLoss {
+  // Not a claim, or its volume stays (Retain, or none bound).
+  HELM_VOLUME_LOSS_UNSPECIFIED = 0;
+  // The volume's reclaim policy (or its StorageClass's) is Delete.
+  HELM_VOLUME_LOSS_DELETES = 1;
+  // Neither could be read: the volume may go.
+  HELM_VOLUME_LOSS_MAY_DELETE = 2;
+}
+
+// HelmChangedDefault is a chart default a new chart version changes for a
+// value the user does not set: from and to as one line of YAML, "" when the
+// version does not declare it.
+message HelmChangedDefault {
+  string path = 1;
+  string from = 2;
+  string to = 3;
+}
+
+// HelmAPIMapping is one object of a release's records whose API the cluster
+// no longer serves: the version it moves to, "" when it is removed from the
+// records (its API is gone, so the object cannot exist); hook when it is in a
+// hook's manifest.
+message HelmAPIMapping {
+  HelmResource resource = 1;
+  string from_api_version = 2;
+  string to_api_version = 3;
+  bool hook = 4;
 }
 
 message PreviewHelmChartUpgradeRequest {
@@ -358,6 +416,13 @@ message PreviewHelmChartUpgradeResponse {
   // latest revision previewed against. The run expects both unchanged.
   string chart_digest = 10;
   int32 revision = 11;
+  // As in PreviewHelmValuesResponse.
+  repeated HelmRemovedObject removed_objects = 12;
+  // changed_defaults: the chart's defaults the new version changes for values
+  // the user does not set, switches (booleans) first; more_changed_defaults
+  // counts those beyond the list.
+  repeated HelmChangedDefault changed_defaults = 13;
+  int32 more_changed_defaults = 14;
 }
 
 // HelmOperationKind is an operation that changes a release.
@@ -374,6 +439,10 @@ enum HelmOperationKind {
   // Install a chart from a chart source or Artifact Hub as a new release (see
   // PreviewHelmInstall).
   HELM_OPERATION_KIND_INSTALL = 5;
+  // Rewrite the release's records for APIs the cluster no longer serves, as
+  // helm mapkubeapis does: a new revision, nothing applied to the cluster
+  // (see PlanHelmOperationResponse.mapped_apis).
+  HELM_OPERATION_KIND_MAP_APIS = 6;
 }
 
 message PlanHelmOperationRequest {
@@ -415,6 +484,13 @@ message PlanHelmOperationResponse {
   // full_render_unavailable: for a values upgrade of a chart with subcharts,
   // why they cannot be fetched for a full render ("" when they can).
   string full_render_unavailable = 9;
+  // removed_objects: for a rollback or an uninstall, what it deletes with what
+  // goes with each (see PreviewHelmValuesResponse).
+  repeated HelmRemovedObject removed_objects = 10;
+  // For MAP_APIS: the objects whose API moves, and their digest, which the run
+  // must find unchanged (RunHelmOperationRequest.mapping_digest).
+  repeated HelmAPIMapping mapped_apis = 11;
+  string mapping_digest = 12;
 }
 
 message RunHelmOperationRequest {
@@ -434,10 +510,11 @@ message RunHelmOperationRequest {
   // fetched at the lock's version or the one the cluster runs.
   bool full_render = 10;
   map<string, string> subchart_versions = 11;
-  // What the preview showed, which an upgrade must still find (refused with
-  // FAILED_PRECONDITION when not): the latest revision, the chart archive's
-  // digest, and each fetched subchart's (values key → digest). Unset: not
-  // checked.
+  // What the preview or the plan showed, which the run must still find
+  // (refused with FAILED_PRECONDITION when not): the latest revision (an
+  // upgrade, a rollback, an uninstall; required for MAP_APIS), the chart
+  // archive's digest, and each fetched subchart's (values key → digest).
+  // Unset: not checked.
   int32 expected_revision = 12;
   string chart_digest = 13;
   map<string, string> subchart_digests = 14;
@@ -447,6 +524,8 @@ message RunHelmOperationRequest {
   bool create_namespace = 16;
   // An install from Artifact Hub: the catalog's repository, instead of source.
   string artifact_hub_repository = 17;
+  // MAP_APIS: the mapping the plan showed (PlanHelmOperationResponse.mapping_digest).
+  string mapping_digest = 18;
 }
 
 message HelmOperationUpdate {
@@ -615,6 +694,10 @@ message GetHelmReleaseResponse {
   // The chart's README.md as Helm stored it with the release; "" when the
   // chart has none or it is larger than the reader shows.
   string readme = 13;
+  // unserved_apis: for the latest revision, the APIs of the revision Helm
+  // upgrades from that the cluster no longer serves ("group/version Kind"):
+  // helm upgrade fails until they are mapped (MAP_APIS).
+  repeated string unserved_apis = 14;
 }
 
 message GetHelmReleaseFailureRequest {

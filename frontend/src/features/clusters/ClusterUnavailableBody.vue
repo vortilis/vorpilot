@@ -2,8 +2,9 @@
 /**
  * ClusterUnavailableBody — what a cluster-scoped view shows in place of its
  * content while its cluster does not serve and the view has nothing to show
- * (lib/unavailableBody.ts decides): what is wrong, Retry or Sign in, How to
- * fix with commands to copy, and what the kubeconfig says of the cluster.
+ * (lib/unavailableBody.ts decides): what is wrong, Retry or Sign in (through
+ * the cloud's CLI when it can sign the cluster in, ClusterCloudSignIn), How
+ * to fix with commands to copy, and what the kubeconfig says of the cluster.
  * Back leaves for the previous page unless it was this cluster's (then for the
  * Clusters report); Cluster details opens the cluster page.
  *
@@ -19,6 +20,8 @@ import { useKubeconfigView } from '@/features/kubeconfig/useKubeconfigView'
 import { contextsById } from './lib/kubeconfigContexts'
 import { useClusterDiagnosis } from './useClusterDiagnosis'
 import { useUnavailableBodyPresence } from './unavailableBodyPresence'
+import { refreshCloudIdentity, useCloudSignInState } from './useCloudContextSignIn'
+import ClusterCloudSignIn from './components/ClusterCloudSignIn.vue'
 import ClusterProblemBlock from './components/ClusterProblemBlock.vue'
 import ClusterIdentityBlock from './components/ClusterIdentityBlock.vue'
 import ClusterProviderIcon from './components/ClusterProviderIcon.vue'
@@ -37,8 +40,10 @@ onDeactivated(() => { onScreen.value = false })
 const { view } = useKubeconfigView(onScreen)
 const kubeById = computed(() => contextsById(view.value))
 const { cluster, kube, provider, probing, problem, warnings } = useClusterDiagnosis(() => props.context, () => kubeById.value)
+const { cloudSignIn, cloudSignInHint, signInBusy, signInError } = useCloudSignInState(() => props.context, problem)
 
 function retry(): void {
+  refreshCloudIdentity(props.context)
   void clustersStore.probeCluster(props.context)
 }
 
@@ -66,15 +71,28 @@ function details(): void {
         <ClusterProviderIcon :provider="provider" />
         <div class="min-w-0 flex-1 space-y-1">
           <h1 class="break-all text-lg font-semibold" data-testid="cluster-problem-title">{{ problem.title }}</h1>
-          <p class="text-sm text-muted-foreground" data-testid="cluster-problem-cause">{{ problem.cause }}</p>
-          <ClusterStatusBadge :cluster="cluster" :probing="probing" />
+          <p
+            class="text-sm"
+            :class="problem.refused ? 'font-medium text-status-error' : 'text-muted-foreground'"
+            data-testid="cluster-problem-cause"
+          >
+            {{ problem.cause }}
+          </p>
+          <ClusterStatusBadge :cluster="cluster" :probing="probing" :refused="problem.refused" />
         </div>
       </header>
 
       <div class="flex flex-wrap items-center gap-2">
-        <Button size="sm" :disabled="probing" data-testid="cluster-retry" @click="retry">
+        <ClusterCloudSignIn v-if="cloudSignIn" :key="context" :context="context" :probing="probing" />
+        <Button
+          size="sm"
+          :variant="cloudSignIn ? 'outline' : 'default'"
+          :disabled="probing || signInBusy"
+          data-testid="cluster-retry"
+          @click="retry"
+        >
           <RefreshCw class="size-4" :class="{ 'animate-spin': probing }" />
-          {{ problem.signIn ? 'Sign in' : 'Retry' }}
+          {{ problem.signIn && !cloudSignIn ? 'Sign in' : 'Retry' }}
         </Button>
         <Button variant="outline" size="sm" data-testid="cluster-back" @click="back">
           <ArrowLeft class="size-4" />
@@ -84,8 +102,10 @@ function details(): void {
           <Info class="size-4" />
           Cluster details
         </Button>
-        <span v-if="problem.signIn && !probing" class="text-xs text-muted-foreground">A browser may open to sign in.</span>
+        <span v-if="problem.signIn && !cloudSignIn && !probing" class="text-xs text-muted-foreground">A browser may open to sign in.</span>
+        <span v-else-if="cloudSignIn" class="text-xs text-muted-foreground" data-testid="cluster-cloud-sign-in-hint">{{ cloudSignInHint }}</span>
       </div>
+      <p v-if="cloudSignIn && signInError" class="text-sm text-status-error" data-testid="cluster-cloud-sign-in-error">{{ signInError }}</p>
 
       <ClusterProblemBlock :problem="problem" :raw-error="cluster.errorMessage" />
       <ClusterIdentityBlock :context="context" :cluster="cluster" :kube="kube" :provider="provider" :warnings="warnings" compact />

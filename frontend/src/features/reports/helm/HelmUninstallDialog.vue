@@ -1,8 +1,12 @@
 <!--
-  HelmUninstallDialog — confirm and run an uninstall: what it deletes and what
-  stays by its resource policy, the option to keep the history (the release
-  stays as uninstalled and can be rolled back), and the release's name typed
-  to confirm. Emits done after the operation finished.
+  HelmUninstallDialog — confirm and run an uninstall: what it deletes, each
+  object with what its delete takes with it (a CRD's objects, a namespace's
+  contents, a volume's data: a grave one asks for a checkbox the run waits
+  for; one gone or not the release's own is not listed), what stays by its
+  resource policy, the option to keep the history (the release stays as
+  uninstalled and can be rolled back), and the release's name typed to
+  confirm. The run carries the revision the plan saw. Emits done after the
+  operation finished.
 -->
 <script setup lang="ts">
 import { computed, onUnmounted, ref, useId, watch } from 'vue'
@@ -27,6 +31,8 @@ import { isDesktopMode } from '@/composables/usePlatform'
 import { contextOfPlatform } from '@/lib/kubectlEquivalent'
 import { helmUninstallCommand } from '@/lib/helmEquivalent'
 import HelmOperationStatus from './HelmOperationStatus.vue'
+import HelmRemovedObjects from './HelmRemovedObjects.vue'
+import { needsConfirmation } from './removedObjects'
 import { useHelmOperation } from './useHelmOperation'
 import type { HelmReleaseRef } from './useHelmRelease'
 
@@ -43,11 +49,13 @@ const emit = defineEmits<{ 'update:open': [value: boolean] }>()
 const op = useHelmOperation()
 const keepHistory = ref(false)
 const typedName = ref('')
+const deletesConfirmed = ref(false)
 
 watch(() => props.open, open => {
   if (!open) return
   keepHistory.value = false
   typedName.value = ''
+  deletesConfirmed.value = false
   void op.loadPlan(props.target, 'uninstall')
 }, { immediate: true })
 
@@ -57,7 +65,9 @@ const helmCommand = computed(() => [helmUninstallCommand(
   keepHistory.value, contextOfPlatform(desktop), op.plan.value?.timeoutSeconds ?? 0)])
 const finished = computed(() => !!op.result.value || !!op.runError.value)
 const nameMatches = computed(() => typedName.value.trim() === props.target.name)
-const canConfirm = computed(() => op.allowed.value && nameMatches.value && !op.running.value && !finished.value)
+const removedObjects = computed(() => op.plan.value?.removedObjects ?? [])
+const canConfirm = computed(() => op.allowed.value && nameMatches.value && !op.running.value && !finished.value &&
+  (!needsConfirmation(removedObjects.value) || deletesConfirmed.value))
 
 function resourceText(r: HelmResource): string {
   return `${r.kind} ${r.namespace ? `${r.namespace}/` : ''}${r.name}`
@@ -65,7 +75,8 @@ function resourceText(r: HelmResource): string {
 
 async function confirm() {
   if (!canConfirm.value) return
-  await op.run(props.target, 'uninstall', 0, keepHistory.value, '', props.signal)
+  await op.run(props.target, 'uninstall', 0, keepHistory.value, '', props.signal,
+    { expectedRevision: op.plan.value?.currentRevision })
   props.onDone?.()
 }
 
@@ -99,14 +110,13 @@ const { dialogRef } = useDialogKeyboard({
       </DialogDescription>
 
       <div v-if="op.plan.value" class="flex flex-col gap-2 text-sm">
-        <div>
-          <p class="text-muted-foreground">
-            Will be deleted, where this release owns them ({{ op.plan.value.removed.length }}):
-          </p>
-          <ul class="mt-1 ml-5 list-disc max-h-32 overflow-y-auto text-xs" data-testid="helm-uninstall-removed">
-            <li v-for="r in op.plan.value.removed" :key="resourceText(r)">{{ resourceText(r) }}</li>
-          </ul>
-        </div>
+        <HelmRemovedObjects
+          v-model="deletesConfirmed" :objects="removedObjects" :disabled="op.running.value || finished"
+          :title="`Will be deleted, where this release owns them (${removedObjects.length}):`"
+        />
+        <p v-if="!removedObjects.length" class="text-muted-foreground" data-testid="helm-uninstall-nothing">
+          Nothing of it is left in the cluster to delete.
+        </p>
         <div v-if="op.plan.value.kept.length">
           <p class="text-muted-foreground">Stays (resource policy keep):</p>
           <ul class="mt-1 ml-5 list-disc max-h-24 overflow-y-auto text-xs" data-testid="helm-uninstall-kept">

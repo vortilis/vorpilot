@@ -5,10 +5,11 @@
  * needs it.
  */
 import type { Component } from 'vue'
-import { CircleArrowUp, Sparkles, SquareSplitHorizontal, TriangleAlert } from 'lucide-vue-next'
+import { CircleArrowUp, FilePlus2, Sparkles, SquareSplitHorizontal, TriangleAlert } from 'lucide-vue-next'
 
 export const WHATS_NEW_ICONS = {
   CircleArrowUp,
+  FilePlus2,
   Sparkles,
   SquareSplitHorizontal,
 } satisfies Record<string, Component>

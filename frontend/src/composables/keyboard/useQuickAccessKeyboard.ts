@@ -69,23 +69,24 @@ export function useQuickAccessKeyboard(options: UseQuickAccessKeyboardOptions = 
   }
 
   /**
-   * Reset namespace to All
+   * Reset namespace to All. A list, an object's page and its tabs open the
+   * kind's list without ?ns=. Any other page (a report, Deploy, the create
+   * page) does what "All namespaces" in the sidebar does: the same address
+   * without ?ns=, where ?ns= is that page's filter. The route's own
+   * parameters say which: the first path segment is not always a resource
+   * type (/c/x/create/…, /c/x/reports/…).
    */
   function resetNamespace(): boolean {
     const cluster = contextStore.cluster
     if (!cluster) return false
 
-    // Get current resource type from route
-    const currentPath = router.currentRoute.value.path
-    const match = currentPath.match(/^\/c\/[^/]+\/([^/?]+)/)
-
-    if (match) {
-      const resourceType = match[1]
-      // Navigate to same resource without namespace
-      router.push(`/c/${encodeURIComponent(cluster)}/${resourceType}`)
+    const route = router.currentRoute.value
+    const resourceType = route.params.resourceType
+    if (typeof resourceType === 'string' && route.name !== 'cluster-create') {
+      router.push(`/c/${encodeURIComponent(cluster)}/${encodeURIComponent(resourceType)}`)
     } else {
-      // Just clear namespace in store
       contextStore.setNamespace(null)
+      router.push({ path: route.path, query: { ...route.query, ns: undefined } })
     }
 
     return true

@@ -39,11 +39,13 @@ import (
 	logpkg "vortilis.com/vorpilot/pkg/logger"
 )
 
-// GuardedRelease is what a guard learns of the release an operation targets.
+// GuardedRelease is what a guard learns of the release an operation targets,
+// and of the operation.
 type GuardedRelease struct {
 	Namespace string
 	Name      string
 	Chart     string // the chart's name in the latest revision
+	Operation pbv1.HelmOperationKind
 }
 
 // ReleaseGuard refuses operations on releases an extension protects (it
@@ -74,11 +76,23 @@ func (s *HelmService) AddReleaseGuard(guard ReleaseGuard) {
 	s.ops.guards = append(s.ops.guards, guard)
 }
 
-// blockedReason is why the operation on latest (the release's latest record)
-// is refused outright, "" when it is not.
-func (s *HelmService) blockedReason(ctx context.Context, reader *helm.Reader, clusterID, namespace, name string, latest *helm.Release) string {
+// blockedReason is why operation kind on latest (the release's latest
+// record) is refused outright, "" when it is not.
+func (s *HelmService) blockedReason(ctx context.Context, reader *helm.Reader, clusterID, namespace, name string, latest *helm.Release,
+	kind pbv1.HelmOperationKind) string {
 	hostsSelf := reader.HostsSelf(ctx, s.ops.self, namespace, latest)
-	return s.refusal(ctx, clusterID, GuardedRelease{Namespace: namespace, Name: name, Chart: latest.Chart.Metadata.Name}, hostsSelf)
+	return s.refusal(ctx, clusterID, GuardedRelease{Namespace: namespace, Name: name, Chart: latest.Chart.Metadata.Name, Operation: kind}, hostsSelf)
+}
+
+// firstReason is the first non-empty reason: this server's and the
+// extensions' guards come before what the release's records say.
+func firstReason(reasons ...string) string {
+	for _, reason := range reasons {
+		if reason != "" {
+			return reason
+		}
+	}
+	return ""
 }
 
 // refusal decides from what blockedReason learned: this server's own
@@ -104,7 +118,12 @@ func (s *HelmService) PlanHelmOperation(ctx context.Context, req *pbv1.PlanHelmO
 	if err != nil {
 		return nil, err
 	}
-	resp, err := reader.Plan(ctx, req.GetNamespace(), req.GetName(), req.GetKind(), int(req.GetRevision()))
+	var resp *pbv1.PlanHelmOperationResponse
+	if req.GetKind() == pbv1.HelmOperationKind_HELM_OPERATION_KIND_MAP_APIS {
+		resp, err = s.planMapAPIs(ctx, reader, req.GetNamespace(), req.GetName())
+	} else {
+		resp, err = reader.Plan(ctx, req.GetNamespace(), req.GetName(), req.GetKind(), int(req.GetRevision()))
+	}
 	if err != nil {
 		return nil, helmError(err, req.GetClusterId(), "failed to plan helm operation")
 	}
@@ -112,7 +131,9 @@ func (s *HelmService) PlanHelmOperation(ctx context.Context, req *pbv1.PlanHelmO
 	if err != nil {
 		return nil, helmError(err, req.GetClusterId(), "failed to plan helm operation")
 	}
-	resp.BlockedReason = s.blockedReason(ctx, reader, req.GetClusterId(), req.GetNamespace(), req.GetName(), latest)
+	resp.BlockedReason = firstReason(
+		s.blockedReason(ctx, reader, req.GetClusterId(), req.GetNamespace(), req.GetName(), latest, req.GetKind()), resp.BlockedReason,
+		s.apisRefusal(ctx, reader, req.GetKind(), req.GetNamespace(), req.GetName(), int(req.GetRevision())))
 	resp.TimeoutSeconds = int32(s.ops.timeout / time.Second)
 	if req.GetKind() == pbv1.HelmOperationKind_HELM_OPERATION_KIND_UPGRADE_VALUES && len(helm.Subcharts(latest.Chart)) > 0 {
 		_, _, resp.FullRenderUnavailable = s.fullRenderPlan(latest)
@@ -178,16 +199,24 @@ func kindRequest(req *pbv1.RunHelmOperationRequest, out *ops.Request) error {
 		if err := oneOrigin(req.GetSource(), req.GetArtifactHubRepository()); err != nil {
 			return err
 		}
+	case ops.MapAPIs:
+		mapAPIsRequest(req, out)
 	}
 	if out.Kind != ops.Install && (req.GetArtifactHubRepository() != "" || req.GetChart() != "" || req.GetCreateNamespace()) {
 		return status.Error(codes.InvalidArgument, "artifact_hub_repository, chart and create_namespace are for an install only")
 	}
-	if out.Kind == ops.Rollback || out.Kind == ops.Uninstall {
+	if !takesValues(out.Kind) {
 		return nil
 	}
 	values, err := parseValues(req.GetValuesYaml())
 	out.Values = values
 	return err
+}
+
+// takesValues: kind renders the chart with values (a rollback, an uninstall
+// and a mapping render nothing).
+func takesValues(kind ops.Kind) bool {
+	return kind != ops.Rollback && kind != ops.Uninstall && kind != ops.MapAPIs
 }
 
 // operationKinds maps the API's kinds to the core's.
@@ -197,14 +226,18 @@ var operationKinds = map[pbv1.HelmOperationKind]ops.Kind{
 	pbv1.HelmOperationKind_HELM_OPERATION_KIND_UPGRADE_VALUES: ops.UpgradeValues,
 	pbv1.HelmOperationKind_HELM_OPERATION_KIND_UPGRADE_CHART:  ops.UpgradeChart,
 	pbv1.HelmOperationKind_HELM_OPERATION_KIND_INSTALL:        ops.Install,
+	pbv1.HelmOperationKind_HELM_OPERATION_KIND_MAP_APIS:       ops.MapAPIs,
 }
 
 // prepareUpgrade completes an upgrade's request with what it renders — the
 // fetched subcharts of a full render, the chart of a chart upgrade — and
 // refuses it when the release or an archive is no longer what the preview
-// showed. Other kinds pass through.
+// showed. A rollback or an uninstall is refused when the release changed
+// since its plan: what it deletes was listed for the revision the plan saw.
 func (s *HelmService) prepareUpgrade(ctx context.Context, req *pbv1.RunHelmOperationRequest, opReq *ops.Request, latest *helm.Release) error {
 	switch opReq.Kind {
+	case ops.Rollback, ops.Uninstall:
+		return unchangedSincePreview(latest, req.GetExpectedRevision(), "", "", "")
 	case ops.UpgradeValues:
 		if err := unchangedSincePreview(latest, req.GetExpectedRevision(), "", "", ""); err != nil {
 			return err
@@ -249,8 +282,16 @@ func (s *HelmService) prepareOperation(ctx context.Context, req *pbv1.RunHelmOpe
 	if err != nil {
 		return helmError(err, clusterID, "failed to check helm release")
 	}
-	if reason := s.blockedReason(ctx, reader, clusterID, opReq.Namespace, opReq.Release, latest); reason != "" {
+	reason := firstReason(s.blockedReason(ctx, reader, clusterID, opReq.Namespace, opReq.Release, latest, req.GetKind()),
+		s.apisRefusal(ctx, reader, req.GetKind(), opReq.Namespace, opReq.Release, opReq.Revision))
+	if reason != "" {
 		return status.Error(codes.FailedPrecondition, reason)
+	}
+	if opReq.Kind == ops.MapAPIs {
+		if err := mappingUnchanged(ctx, reader, opReq.Namespace, opReq.Release, latest, req); err != nil {
+			return helmError(err, clusterID, "failed to check helm release")
+		}
+		return nil
 	}
 	return s.prepareUpgrade(ctx, req, opReq, latest)
 }
@@ -312,7 +353,7 @@ func (s *HelmService) RunHelmOperation(req *pbv1.RunHelmOperationRequest, stream
 		if opReq.Kind == ops.Install {
 			origin = chartOrigin(req.GetSource(), req.GetArtifactHubRepository())
 		}
-		s.logOperation(user, clusterID, origin, opReq, result, time.Since(started))
+		s.logOperation(user, clusterID, origin, opReq, res, result, time.Since(started))
 		done <- result
 	}()
 
@@ -360,6 +401,9 @@ func (s *HelmService) PreviewHelmValues(ctx context.Context, req *pbv1.PreviewHe
 	if err != nil {
 		return nil, helmError(err, clusterID, "failed to check helm values")
 	}
+	if err := upgradeRefusal(ctx, reader, namespace, name); err != nil {
+		return nil, err
+	}
 	resp := &pbv1.PreviewHelmValuesResponse{Revision: int32(latest.Version)}
 	var subcharts []*chart.Chart
 	if req.GetFullRender() {
@@ -393,11 +437,14 @@ func (s *HelmService) PreviewHelmValues(ctx context.Context, req *pbv1.PreviewHe
 	}
 	resp.Manifest = res.Manifest
 	resp.Hooks = helm.HookMessages(res.Hooks, namespace)
+	base, current, err := reader.UpgradeBaseOrLatest(ctx, namespace, name)
+	if err != nil {
+		return nil, helmError(err, clusterID, "failed to check helm release")
+	}
+	resp.RemovedObjects = reader.UpgradeRemovals(ctx, namespace, base, res.Manifest)
 	// Helm's render touches the cluster only to look up: the permission review
 	// and the per-object dry run are what tell whether applying would work.
-	if resp.Denied, resp.PermissionsUnknown, err = reader.ReviewManifest(ctx, namespace, name, res.Manifest, res.Hooks); err != nil {
-		return nil, helmError(err, clusterID, "failed to review helm values")
-	}
+	resp.Denied, resp.PermissionsUnknown = reader.ReviewManifest(ctx, namespace, current, res.Manifest, res.Hooks)
 	if resp.ApplyErrors, err = ops.DryRunApply(ctx, config, namespace, res.Manifest, res.Hooks, latest.ServerSideApply()); err != nil {
 		return nil, previewError(err, clusterID)
 	}
@@ -430,8 +477,9 @@ func errorClass(message string) string {
 
 // logOperation records an operation for the audit trail: no values, ever.
 // source is where a chart upgrade's or an install's chart came from (a
-// source's name, "artifacthub:<repository>"; "" otherwise).
-func (s *HelmService) logOperation(user, clusterID, source string, req ops.Request, result *pbv1.HelmOperationResult, took time.Duration) {
+// source's name, "artifacthub:<repository>"; "" otherwise); res is what the
+// core reported (a mapping's count of moved objects).
+func (s *HelmService) logOperation(user, clusterID, source string, req ops.Request, res ops.Result, result *pbv1.HelmOperationResult, took time.Duration) {
 	fields := map[string]any{
 		"audit": "helm", "user": user, "cluster": clusterID, "namespace": req.Namespace,
 		"release": req.Release, "operation": req.Kind.String(), "success": result.Success,
@@ -452,6 +500,9 @@ func (s *HelmService) logOperation(user, clusterID, source string, req ops.Reque
 		fields["chart_version"] = req.Chart.Metadata.Version
 		fields["source"] = source
 		fields["create_namespace"] = req.CreateNamespace
+	case ops.MapAPIs:
+		fields["expected_revision"] = req.ExpectedRevision
+		fields["mapped"] = res.Mapped
 	}
 	entry := s.logger.TypedWithFields(logpkg.LogTypeGRPC, fields)
 	if result.Success {

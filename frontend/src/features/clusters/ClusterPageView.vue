@@ -2,7 +2,8 @@
 /**
  * ClusterPageView — the page of one cluster (Desktop, /clusters/:context):
  * what the kubeconfig says of it (identity, connection, sign-in), what is
- * wrong and how to fix it when it does not serve, what it says of itself when
+ * wrong and how to fix it when it does not serve (with a sign-in through the
+ * cloud's CLI when it can, ClusterCloudSignIn), what it says of itself when
  * it does (nodes, location, age, add-ons, access — unary reads), and its
  * reports.
  *
@@ -29,6 +30,8 @@ import { clusterLabel } from '@/lib/clusterDisplay'
 import { contextsById } from './lib/kubeconfigContexts'
 import { useClusterDiagnosis } from './useClusterDiagnosis'
 import { useClusterPageFacts } from './useClusterPageFacts'
+import { refreshCloudIdentity, useCloudSignInState } from './useCloudContextSignIn'
+import ClusterCloudSignIn from './components/ClusterCloudSignIn.vue'
 import ClusterProblemBlock from './components/ClusterProblemBlock.vue'
 import ClusterIdentityBlock from './components/ClusterIdentityBlock.vue'
 import ClusterLiveFacts from './components/ClusterLiveFacts.vue'
@@ -46,6 +49,7 @@ const { view, reload: reloadKubeconfig } = useKubeconfigView()
 const context = computed(() => (route.params.context as string | undefined) ?? '')
 const kubeById = computed(() => contextsById(view.value))
 const { cluster, kube, provider, probing, problem, warnings } = useClusterDiagnosis(() => context.value, () => kubeById.value)
+const { cloudSignIn, cloudSignInHint, signInBusy, signInError } = useCloudSignInState(() => context.value, problem)
 const healthy = computed(() => cluster.value?.status === 'CLUSTER_STATUS_HEALTHY')
 const facts = useClusterPageFacts(() => context.value, () => healthy.value)
 const title = computed(() => (cluster.value ? clusterLabel(cluster.value) : context.value))
@@ -65,6 +69,7 @@ async function readLastCheck(): Promise<void> {
 watch([context, () => cluster.value?.status], () => { void readLastCheck() }, { immediate: true })
 
 function retry(): void {
+  refreshCloudIdentity(context.value)
   void clustersStore.probeCluster(context.value)
 }
 
@@ -99,10 +104,11 @@ function openReport(id: string): void {
         <ClusterProviderIcon :provider="provider" size="sm" />
       </template>
       <template #actions>
-        <ClusterStatusBadge v-if="cluster" :cluster="cluster" :probing="probing" class="mr-2" />
-        <Button v-if="problem" size="sm" variant="outline" :disabled="probing" data-testid="cluster-retry" @click="retry">
+        <ClusterStatusBadge v-if="cluster" :cluster="cluster" :probing="probing" :refused="problem?.refused" class="mr-2" />
+        <ClusterCloudSignIn v-if="cloudSignIn" :key="context" :context="context" :probing="probing" />
+        <Button v-if="problem" size="sm" variant="outline" :disabled="probing || signInBusy" data-testid="cluster-retry" @click="retry">
           <RefreshCw class="size-4" :class="{ 'animate-spin': probing }" />
-          {{ problem.signIn ? 'Sign in' : 'Retry' }}
+          {{ problem.signIn && !cloudSignIn ? 'Sign in' : 'Retry' }}
         </Button>
         <Button v-if="cluster" size="sm" variant="outline" data-testid="cluster-open" @click="open">
           <ExternalLink class="size-4" />
@@ -128,8 +134,16 @@ function openReport(id: string): void {
           <section v-if="problem" class="space-y-3" data-testid="cluster-page-problem">
             <div class="space-y-1">
               <h2 class="text-base font-semibold">{{ problem.title }}</h2>
-              <p class="text-sm text-muted-foreground">{{ problem.cause }}</p>
-              <p v-if="problem.signIn && !probing" class="text-xs text-muted-foreground">Sign in may open a browser.</p>
+              <p
+                class="text-sm"
+                :class="problem.refused ? 'font-medium text-status-error' : 'text-muted-foreground'"
+                data-testid="cluster-page-cause"
+              >
+                {{ problem.cause }}
+              </p>
+              <p v-if="problem.signIn && !cloudSignIn && !probing" class="text-xs text-muted-foreground">Sign in may open a browser.</p>
+              <p v-else-if="cloudSignIn" class="text-xs text-muted-foreground" data-testid="cluster-cloud-sign-in-hint">{{ cloudSignInHint }}</p>
+              <p v-if="cloudSignIn && signInError" class="text-sm text-status-error" data-testid="cluster-cloud-sign-in-error">{{ signInError }}</p>
             </div>
             <ClusterProblemBlock :problem="problem" :raw-error="cluster.errorMessage" />
           </section>

@@ -97,8 +97,12 @@ func TestDescribeExecFound(t *testing.T) {
 	if len(issues) != 0 {
 		t.Errorf("issues = %v", issueCodes(issues))
 	}
-	if view.Path != plugin || view.Interaction != "unknown" || !reflect.DeepEqual(view.Env, []string{"A", "B"}) {
+	if view.Path != plugin || view.Interaction != "unknown" || !reflect.DeepEqual(view.Env, []string{"A", "B"}) || view.CloudSignIn != "" {
 		t.Errorf("view = %+v", view)
+	}
+	eks, _ := describeExec(&clientcmdapi.ExecConfig{Command: "aws", Args: []string{"eks", "get-token", "--cluster-name", "x"}})
+	if eks.CloudSignIn != awsProvider {
+		t.Errorf("aws eks get-token: CloudSignIn = %q", eks.CloudSignIn)
 	}
 }
 

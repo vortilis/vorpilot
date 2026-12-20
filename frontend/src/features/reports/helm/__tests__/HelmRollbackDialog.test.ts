@@ -18,13 +18,17 @@ vi.mock('@/services/scoutClient', () => ({
   useScoutClient: () => ({ planHelmOperation, runHelmOperation, getHelmRelease }),
 }))
 vi.mock('@/composables/keyboard/useDialogKeyboard', () => ({ useDialogKeyboard: () => ({ dialogRef: ref(null) }) }))
+vi.mock('@/composables/useResourceNavigation', () => ({ useResourceNavigation: () => ({ navigateToByKindKey: vi.fn() }) }))
 // Monaco does not run under jsdom.
 vi.mock('@/components/ReadOnlyDiff.vue', () => ({
   default: defineComponent({ props: ['original', 'modified'], template: '<pre data-testid="diff">{{ modified }}</pre>' }),
 }))
 
 function plan(overrides: Partial<HelmOperationPlan> = {}): HelmOperationPlan {
-  return { currentRevision: 3, denied: [], permissionsUnknown: false, blockedReason: '', gitopsOwner: '', removed: [], kept: [], timeoutSeconds: 300, fullRenderUnavailable: '', ...overrides }
+  return {
+    currentRevision: 3, denied: [], permissionsUnknown: false, blockedReason: '', gitopsOwner: '', removed: [], kept: [], timeoutSeconds: 300,
+    fullRenderUnavailable: '', removedObjects: [], mappedApis: [], mappingDigest: '', ...overrides,
+  }
 }
 
 const target = { cluster: 'c1', namespace: 'apps', name: 'web' }
@@ -111,6 +115,32 @@ describe('HelmRollbackDialog', () => {
     expect(document.querySelector('[data-testid="helm-op-failed"]')?.textContent).toContain('timed out')
     expect(onDone).toHaveBeenCalledTimes(1)
     expect(document.body.textContent).toContain('--timeout 300s')
+    wrapper.unmount()
+  })
+
+  it('waits for the checkbox before a grave delete, and runs with the revision the plan saw', async () => {
+    const crd = {
+      resource: {
+        apiVersion: 'apiextensions.k8s.io/v1', kind: 'CustomResourceDefinition', namespace: '', name: 'certificates.cert-manager.io',
+        source: '', subchart: '', resourceType: '',
+      },
+      unreadable: false, crdObjects: 90, crdObjectsAtLeast: false, crdObjectsUnknown: false,
+      namespacePods: 0, namespacePvcs: 0, namespaceUnknown: false, releaseNamespace: false, volumeLoss: '' as const,
+    }
+    planHelmOperation.mockResolvedValueOnce(plan({ removedObjects: [crd] }))
+    getHelmRelease.mockResolvedValueOnce({ manifest: 'kind: B' })
+    runHelmOperation.mockResolvedValueOnce({ success: true, error: '', kept: [] })
+    const wrapper = mountDialog(1)
+    await flushPromises()
+    expect(document.querySelector('[data-testid="helm-removed-cascade"]')?.textContent).toContain('deletes its 90 objects')
+    expect(confirmButton().disabled).toBe(true)
+    const box = document.querySelector('[data-testid="helm-removed-confirm"] button') as HTMLButtonElement
+    box.click()
+    await flushPromises()
+    expect(confirmButton().disabled).toBe(false)
+    confirmButton().click()
+    await flushPromises()
+    expect(runHelmOperation.mock.calls[0][0]).toMatchObject({ kind: 'rollback', revision: 1, expectedRevision: 3 })
     wrapper.unmount()
   })
 })

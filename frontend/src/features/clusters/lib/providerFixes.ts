@@ -40,6 +40,21 @@ export interface FixContext {
   command: CommandContext
   /** First file of the app's KUBECONFIG ("" with the default files). */
   firstKubeconfigFile: string
+  /**
+   * How a cloud CLI plugin's identity signs in, when the Desktop asked
+   * (CloudSignInKind): 'keys' (an AWS profile with keys or a role) and
+   * 'service' (a Google service account) get their own first step.
+   */
+  signInKind?: string
+  /** What a cluster maps the plugin's identity as, when the Desktop read it (CloudSignInState). */
+  principal?: CloudPrincipal
+}
+
+/** An identity as a cluster maps it: an AWS role or user ARN, a Google account. */
+export interface CloudPrincipal {
+  name: string
+  /** 'role', 'user', 'account'. */
+  kind: string
 }
 
 const cmd = (fc: FixContext, words: Word[], kubeconfig = false): BuiltCommand => buildCommand(words, fc.command, kubeconfig)
@@ -95,10 +110,13 @@ function gkeClearCacheStep(fc: FixContext): FixStep {
 function gkeSteps(fc: FixContext): FixStep[] {
   const adc = hasArg(fc.exec?.args, '--use_application_default_credentials')
   const parsed = parseGkeContext(fc.context)
+  const signIn: FixStep = adc
+    ? { label: 'Sign in to Google Cloud (application default credentials)', command: cmd(fc, ['gcloud', 'auth', 'application-default', 'login']) }
+    : fc.signInKind === 'service'
+      ? { label: 'Sign in the service account with its key', command: cmd(fc, ['gcloud', 'auth', 'activate-service-account', '--key-file', { placeholder: 'key-file' }]) }
+      : { label: 'Sign in to Google Cloud', command: cmd(fc, ['gcloud', 'auth', 'login']), text: 'Without a browser on this computer, add --no-launch-browser.' }
   return [
-    adc
-      ? { label: 'Sign in to Google Cloud (application default credentials)', command: cmd(fc, ['gcloud', 'auth', 'application-default', 'login']) }
-      : { label: 'Sign in to Google Cloud', command: cmd(fc, ['gcloud', 'auth', 'login']), text: 'Without a browser on this computer, add --no-launch-browser.' },
+    signIn,
     gkeClearCacheStep(fc),
     {
       label: 'If that does not help, get the cluster credentials again',
@@ -134,6 +152,17 @@ function eksUpdateKubeconfigStep(fc: FixContext): FixStep {
 }
 
 function eksSteps(fc: FixContext): FixStep[] {
+  if (fc.signInKind === 'keys') {
+    return [
+      {
+        label: 'Check the profile\'s access keys',
+        command: cmd(fc, ['aws', 'sts', 'get-caller-identity', ...awsProfile(fc)]),
+        text: 'The profile signs in with access keys or a role, not with AWS IAM Identity Center (SSO): no sign-in renews them. '
+          + 'If this answers, the keys work and the cluster does not let this identity in.',
+      },
+      eksUpdateKubeconfigStep(fc),
+    ]
+  }
   return [
     {
       label: 'Sign in to AWS',
@@ -141,6 +170,55 @@ function eksSteps(fc: FixContext): FixStep[] {
       text: 'For AWS IAM Identity Center (SSO); add --use-device-code without a browser. With access keys instead, check them with: aws sts get-caller-identity',
     },
     eksUpdateKubeconfigStep(fc),
+  ]
+}
+
+/**
+ * What to give a cluster's administrator, for a cluster that refuses an
+ * identity the cloud signs in.
+ *
+ * EKS, with the identity read: the aws-auth entry itself, in the section its
+ * kind goes to — a role under mapRoles as rolearn, a user under mapUsers as
+ * userarn; the other section ignores it without a word — then the check of
+ * who the cluster sees. Without it: how to find the ARN, asked in the
+ * entry's region (a profile's own region may not be enabled for its
+ * account, and the call then fails). GKE: the account to grant.
+ */
+export function identityToMapSteps(fc: FixContext): FixStep[] {
+  const principal = fc.principal
+  if (fc.provider.id === 'gke' && principal) {
+    return [{
+      label: 'Give the administrator this account',
+      text: `The cluster sees you as ${principal.name}: it needs an IAM role on the project, such as Kubernetes Engine Developer, `
+        + 'or an RBAC binding in the cluster.',
+    }]
+  }
+  if (fc.provider.id !== 'eks') return []
+  if (!principal || (principal.kind !== 'role' && principal.kind !== 'user')) {
+    const region = argValue(fc.exec?.args, ['--region'])
+    return [{
+      label: 'Find the identity to give the administrator',
+      command: cmd(fc, ['aws', 'sts', 'get-caller-identity', ...awsProfile(fc), ...(region ? ['--region', { value: region }] : [])]),
+      text: 'Its Arn is what aws-auth maps. For an assumed role (AWS IAM Identity Center among them) that is the role: '
+        + 'arn:aws:iam::<account>:role/<name>, without the role\'s path and without the session after it.',
+    }]
+  }
+  const role = principal.kind === 'role'
+  const entry = role
+    ? `- rolearn: ${principal.name}\n  username: {{SessionName}}\n  groups:\n    - <group>`
+    : `- userarn: ${principal.name}\n  username: ${principal.name.slice(principal.name.lastIndexOf('/') + 1)}\n  groups:\n    - <group>`
+  return [
+    {
+      label: `Give the administrator this aws-auth entry, for ${role ? 'mapRoles' : 'mapUsers'}`,
+      command: { text: entry, placeholders: ['group'] },
+      text: `The cluster sees you as ${principal.name}. In the aws-auth ConfigMap (kube-system) it goes under `
+        + `${role ? 'mapRoles' : 'mapUsers'}: under ${role ? 'mapUsers' : 'mapRoles'} it is ignored. `
+        + 'The group decides what you may do: system:masters is the whole cluster.',
+    },
+    {
+      label: 'Then check who the cluster sees, and click Retry here',
+      command: cmd(fc, ['kubectl', '--context', { value: fc.context }, 'auth', 'whoami'], true),
+    },
   ]
 }
 

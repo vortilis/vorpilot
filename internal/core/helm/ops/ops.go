@@ -14,7 +14,8 @@
 // history limit as a rollback does; its dry run is the preview. A chart
 // upgrade renders another version of the chart, downloaded by the caller,
 // whole — its subcharts come vendored in the archive — with the user's values
-// whole, as `helm upgrade --reset-values -f` does.
+// whole, as `helm upgrade --reset-values -f` does. MapAPIs rewrites the
+// release's records for APIs the cluster no longer serves (mapapis.go).
 package ops
 
 import (
@@ -30,9 +31,11 @@ import (
 	chart "helm.sh/helm/v4/pkg/chart/v2"
 	"helm.sh/helm/v4/pkg/kube"
 	release "helm.sh/helm/v4/pkg/release/v1"
+	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/rest"
 
 	"vortilis.com/vorpilot/internal/core/helm"
+	"vortilis.com/vorpilot/internal/core/helm/mapapis"
 )
 
 // Kind is the operation.
@@ -52,6 +55,9 @@ const (
 	UpgradeChart
 	// Install installs Request.Chart as a new release (install.go).
 	Install
+	// MapAPIs rewrites the release's records for APIs the cluster no longer
+	// serves, as helm mapkubeapis does (mapapis.go).
+	MapAPIs
 )
 
 func (k Kind) String() string {
@@ -66,6 +72,8 @@ func (k Kind) String() string {
 		return "upgrade-chart"
 	case Install:
 		return "install"
+	case MapAPIs:
+		return "map-apis"
 	}
 	return fmt.Sprintf("kind(%d)", int(k))
 }
@@ -105,6 +113,12 @@ type Request struct {
 	// try the result (dryrun.go, installcheck.go). Nothing is stored or
 	// applied.
 	DryRun bool
+	// MapAPIs: the latest revision and the mapping's digest the plan showed,
+	// which the operation must find unchanged.
+	ExpectedRevision int
+	MappingDigest    string
+	// served stands for the cluster's discovery in tests (nil: the cluster's).
+	served mapapis.Served
 }
 
 // Validate reports a request the SDK must not see. A chart upgrade's chart is
@@ -116,20 +130,24 @@ func (r Request) Validate() error {
 		return errors.New("namespace and release are required")
 	case r.Kind == Rollback && r.Revision <= 0:
 		return errors.New("a rollback needs a revision")
-	case r.Kind != Rollback && r.Kind != Uninstall && !renders:
+	case r.Kind != Rollback && r.Kind != Uninstall && r.Kind != MapAPIs && !renders:
 		return fmt.Errorf("unknown operation %v", r.Kind)
 	case r.DryRun && !renders:
 		return errors.New("only an upgrade or an install has a dry run")
 	case r.Subcharts != nil && r.Kind != UpgradeValues:
 		return errors.New("only a values upgrade renders fetched subcharts")
 	}
-	return r.validateInstall()
+	return r.validateOwn()
 }
 
-// validateInstall refuses an install's own options on other operations.
-func (r Request) validateInstall() error {
+// validateOwn refuses an install's own options on other operations, and a
+// map without what its plan showed.
+func (r Request) validateOwn() error {
 	if r.CreateNamespace && r.Kind != Install {
 		return errors.New("only an install creates its namespace")
+	}
+	if r.Kind == MapAPIs && (r.ExpectedRevision <= 0 || r.MappingDigest == "") {
+		return errors.New("mapping the APIs needs the revision and the mapping its plan showed")
 	}
 	return nil
 }
@@ -148,6 +166,8 @@ type Result struct {
 	// ChartValues are the chart's values as that revision stores them: Helm
 	// merges the enabled subcharts' defaults in before storing the chart.
 	ChartValues map[string]any
+	// Mapped counts the objects MapAPIs moved or removed.
+	Mapped int
 }
 
 // Progress receives the SDK's own account of the operation, a line at a time.
@@ -164,6 +184,16 @@ func Run(_ context.Context, config *rest.Config, req Request, progress Progress)
 	cfg := action.NewConfiguration(action.ConfigurationSetLogger(progressHandler{progress: progress}))
 	if err := cfg.Init(newRESTGetter(bounded, req.Namespace), req.Namespace, "secret"); err != nil {
 		return Result{}, err
+	}
+	if req.Kind == MapAPIs {
+		// An uncached client, as the plan's: the getter's cached one answers
+		// an unserved group/version with its own error, not NotFound, and
+		// reads the whole discovery to do it.
+		client, err := discovery.NewDiscoveryClientForConfig(bounded)
+		if err != nil {
+			return Result{}, err
+		}
+		req.served = mapapis.NewDiscovery(context.Background(), client)
 	}
 	return runWith(cfg, req)
 }
@@ -186,6 +216,11 @@ func runWith(cfg *action.Configuration, req Request) (Result, error) {
 		return upgradeChart(cfg, req, timeout)
 	case Install:
 		return install(cfg, req, timeout)
+	case MapAPIs:
+		if req.served == nil {
+			return Result{}, errors.New("no discovery to read the cluster's APIs")
+		}
+		return mapAPIs(cfg, req, req.served, time.Now())
 	default:
 		un := action.NewUninstall(cfg)
 		un.KeepHistory = req.KeepHistory

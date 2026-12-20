@@ -1,7 +1,8 @@
 /**
  * helm_ops.go - VorP backend wrapper for the HelmService operations: the plan
  * of an operation and the values and chart-upgrade previews (unary) and the
- * operation itself (rollback, uninstall, values or chart upgrade), streamed as
+ * operation itself (rollback, uninstall, values or chart upgrade, the mapping
+ * of APIs the cluster no longer serves), streamed as
  * Wails events
  * keyed by the caller's session id:
  *   - "helm-operation-progress:{sessionId}": one progress line (string)
@@ -43,6 +44,76 @@ type HelmOperationPlan struct {
 	TimeoutSeconds     int32               `json:"timeoutSeconds"`
 	// FullRenderUnavailable: why a values upgrade cannot fetch the subcharts ("" when it can)
 	FullRenderUnavailable string `json:"fullRenderUnavailable"`
+	// RemovedObjects: what a rollback or an uninstall deletes, with what goes with each
+	RemovedObjects []HelmRemovedObject `json:"removedObjects"`
+	// map-apis: the objects whose API moves, and their digest for the run
+	MappedAPIs    []HelmAPIMapping `json:"mappedApis"`
+	MappingDigest string           `json:"mappingDigest"`
+}
+
+// HelmRemovedObject - one object an operation deletes, and what goes with it
+type HelmRemovedObject struct {
+	Resource          HelmResource `json:"resource"`
+	Unreadable        bool         `json:"unreadable"`
+	CrdObjects        int32        `json:"crdObjects"`
+	CrdObjectsAtLeast bool         `json:"crdObjectsAtLeast"`
+	CrdObjectsUnknown bool         `json:"crdObjectsUnknown"`
+	NamespacePods     int32        `json:"namespacePods"`
+	NamespacePvcs     int32        `json:"namespacePvcs"`
+	NamespaceUnknown  bool         `json:"namespaceUnknown"`
+	ReleaseNamespace  bool         `json:"releaseNamespace"`
+	VolumeLoss        string       `json:"volumeLoss"` // "" | "deletes" | "may-delete"
+}
+
+// HelmChangedDefault - a chart default a new version changes for a value the user does not set
+type HelmChangedDefault struct {
+	Path string `json:"path"`
+	From string `json:"from"`
+	To   string `json:"to"`
+}
+
+// HelmAPIMapping - one object whose API the cluster no longer serves, and where it moves ("" removed)
+type HelmAPIMapping struct {
+	Resource       HelmResource `json:"resource"`
+	FromAPIVersion string       `json:"fromApiVersion"`
+	ToAPIVersion   string       `json:"toApiVersion"`
+	Hook           bool         `json:"hook"`
+}
+
+func helmRemovedObjects(in []*scoutv1.HelmRemovedObject) []HelmRemovedObject {
+	out := make([]HelmRemovedObject, 0, len(in))
+	for _, r := range in {
+		loss := ""
+		switch r.VolumeLoss {
+		case scoutv1.HelmVolumeLoss_HELM_VOLUME_LOSS_DELETES:
+			loss = "deletes"
+		case scoutv1.HelmVolumeLoss_HELM_VOLUME_LOSS_MAY_DELETE:
+			loss = "may-delete"
+		}
+		out = append(out, HelmRemovedObject{
+			Resource: helmResource(r.Resource), Unreadable: r.Unreadable,
+			CrdObjects: r.CrdObjects, CrdObjectsAtLeast: r.CrdObjectsAtLeast, CrdObjectsUnknown: r.CrdObjectsUnknown,
+			NamespacePods: r.NamespacePods, NamespacePvcs: r.NamespacePvcs, NamespaceUnknown: r.NamespaceUnknown,
+			ReleaseNamespace: r.ReleaseNamespace, VolumeLoss: loss,
+		})
+	}
+	return out
+}
+
+func helmChangedDefaults(in []*scoutv1.HelmChangedDefault) []HelmChangedDefault {
+	out := make([]HelmChangedDefault, 0, len(in))
+	for _, c := range in {
+		out = append(out, HelmChangedDefault{Path: c.Path, From: c.From, To: c.To})
+	}
+	return out
+}
+
+func helmAPIMappings(in []*scoutv1.HelmAPIMapping) []HelmAPIMapping {
+	out := make([]HelmAPIMapping, 0, len(in))
+	for _, m := range in {
+		out = append(out, HelmAPIMapping{Resource: helmResource(m.Resource), FromAPIVersion: m.FromApiVersion, ToAPIVersion: m.ToApiVersion, Hook: m.Hook})
+	}
+	return out
 }
 
 // HelmSubchartVersion - the version of a subchart a full render fetches
@@ -63,7 +134,7 @@ type HelmOperationRequest struct {
 	ClusterID    string `json:"clusterId"`
 	Namespace    string `json:"namespace"`
 	Name         string `json:"name"`
-	Kind         string `json:"kind"` // "rollback" | "uninstall" | "upgrade-values" | "upgrade-chart" | "install"
+	Kind         string `json:"kind"` // "rollback" | "uninstall" | "upgrade-values" | "upgrade-chart" | "install" | "map-apis"
 	Revision     int32  `json:"revision"`
 	KeepHistory  bool   `json:"keepHistory"`
 	ValuesYAML   string `json:"valuesYaml"`
@@ -72,10 +143,11 @@ type HelmOperationRequest struct {
 	// upgrade-values rendered in full, with the confirmed versions of unlocked subcharts
 	FullRender       bool              `json:"fullRender"`
 	SubchartVersions map[string]string `json:"subchartVersions"`
-	// an upgrade: what the preview showed, which the run must still find
+	// what the preview or the plan showed, which the run must still find
 	ExpectedRevision int32             `json:"expectedRevision"`
 	ChartDigest      string            `json:"chartDigest"`
 	SubchartDigests  map[string]string `json:"subchartDigests"`
+	MappingDigest    string            `json:"mappingDigest"` // map-apis
 	// install: the chart's name, whether to create the namespace, and the
 	// Artifact Hub repository it comes from (instead of a source)
 	Chart                 string `json:"chart"`
@@ -99,17 +171,20 @@ type HelmInstallPreview struct {
 
 // HelmChartUpgradePreview - what an upgrade to another chart version would apply
 type HelmChartUpgradePreview struct {
-	Manifest           string              `json:"manifest"`
-	DefaultValuesFrom  string              `json:"defaultValuesFrom"`
-	DefaultValuesTo    string              `json:"defaultValuesTo"`
-	DroppedValues      []string            `json:"droppedValues"`
-	AppVersion         string              `json:"appVersion"`
-	Denied             []HelmPermissionGap `json:"denied"`
-	PermissionsUnknown bool                `json:"permissionsUnknown"`
-	ApplyErrors        []string            `json:"applyErrors"`
-	Hooks              []HelmHook          `json:"hooks"`
-	ChartDigest        string              `json:"chartDigest"`
-	Revision           int32               `json:"revision"`
+	Manifest            string               `json:"manifest"`
+	DefaultValuesFrom   string               `json:"defaultValuesFrom"`
+	DefaultValuesTo     string               `json:"defaultValuesTo"`
+	DroppedValues       []string             `json:"droppedValues"`
+	AppVersion          string               `json:"appVersion"`
+	Denied              []HelmPermissionGap  `json:"denied"`
+	PermissionsUnknown  bool                 `json:"permissionsUnknown"`
+	ApplyErrors         []string             `json:"applyErrors"`
+	Hooks               []HelmHook           `json:"hooks"`
+	ChartDigest         string               `json:"chartDigest"`
+	Revision            int32                `json:"revision"`
+	RemovedObjects      []HelmRemovedObject  `json:"removedObjects"`
+	ChangedDefaults     []HelmChangedDefault `json:"changedDefaults"`
+	MoreChangedDefaults int32                `json:"moreChangedDefaults"`
 }
 
 // HelmValuesPreview - what new values would apply
@@ -124,6 +199,7 @@ type HelmValuesPreview struct {
 	SubchartVersions   []HelmSubchartVersion `json:"subchartVersions"`
 	DisabledSubcharts  []string              `json:"disabledSubcharts"`
 	Revision           int32                 `json:"revision"`
+	RemovedObjects     []HelmRemovedObject   `json:"removedObjects"`
 }
 
 func helmGaps(in []*scoutv1.HelmPermissionGap) []HelmPermissionGap {
@@ -153,6 +229,8 @@ func helmOperationKind(kind string) (scoutv1.HelmOperationKind, error) {
 		return scoutv1.HelmOperationKind_HELM_OPERATION_KIND_UPGRADE_CHART, nil
 	case "install":
 		return scoutv1.HelmOperationKind_HELM_OPERATION_KIND_INSTALL, nil
+	case "map-apis":
+		return scoutv1.HelmOperationKind_HELM_OPERATION_KIND_MAP_APIS, nil
 	}
 	return 0, fmt.Errorf("unknown helm operation %q", kind)
 }
@@ -173,6 +251,8 @@ func (b *ScoutBackend) PlanHelmOperation(clusterId, namespace, name, kind string
 		CurrentRevision: resp.CurrentRevision, PermissionsUnknown: resp.PermissionsUnknown,
 		BlockedReason: resp.BlockedReason, GitopsOwner: resp.GitopsOwner, TimeoutSeconds: resp.TimeoutSeconds,
 		Denied: helmGaps(resp.Denied), FullRenderUnavailable: resp.FullRenderUnavailable,
+		RemovedObjects: helmRemovedObjects(resp.RemovedObjects),
+		MappedAPIs:     helmAPIMappings(resp.MappedApis), MappingDigest: resp.MappingDigest,
 	}
 	for _, r := range resp.Removed {
 		plan.Removed = append(plan.Removed, helmResource(r))
@@ -196,6 +276,7 @@ func (b *ScoutBackend) PreviewHelmValues(clusterId, namespace, name, valuesYAML 
 		Manifest: resp.Manifest, ParentOnly: resp.ParentOnly, GlobalChanges: resp.GlobalChanges,
 		Denied: helmGaps(resp.Denied), PermissionsUnknown: resp.PermissionsUnknown, ApplyErrors: resp.ApplyErrors,
 		Hooks: helmHooks(resp.Hooks), DisabledSubcharts: resp.DisabledSubcharts, Revision: resp.Revision,
+		RemovedObjects: helmRemovedObjects(resp.RemovedObjects),
 	}
 	for _, v := range resp.SubchartVersions {
 		preview.SubchartVersions = append(preview.SubchartVersions, HelmSubchartVersion{
@@ -221,6 +302,8 @@ func (b *ScoutBackend) PreviewHelmChartUpgrade(clusterId, namespace, name, sourc
 		DroppedValues: resp.DroppedValues, AppVersion: resp.AppVersion,
 		Denied: helmGaps(resp.Denied), PermissionsUnknown: resp.PermissionsUnknown, ApplyErrors: resp.ApplyErrors,
 		Hooks: helmHooks(resp.Hooks), ChartDigest: resp.ChartDigest, Revision: resp.Revision,
+		RemovedObjects: helmRemovedObjects(resp.RemovedObjects), ChangedDefaults: helmChangedDefaults(resp.ChangedDefaults),
+		MoreChangedDefaults: resp.MoreChangedDefaults,
 	}, nil
 }
 
@@ -263,6 +346,7 @@ func (b *ScoutBackend) RunHelmOperation(req HelmOperationRequest) error {
 		FullRender: req.FullRender, SubchartVersions: req.SubchartVersions,
 		ExpectedRevision: req.ExpectedRevision, ChartDigest: req.ChartDigest, SubchartDigests: req.SubchartDigests,
 		Chart: req.Chart, CreateNamespace: req.CreateNamespace, ArtifactHubRepository: req.ArtifactHubRepository,
+		MappingDigest: req.MappingDigest,
 	})
 	if err != nil {
 		runtime.EventsEmit(b.wailsCtx, errorEvent, err.Error())

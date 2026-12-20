@@ -1,7 +1,8 @@
 <!--
   HelmValuesDialog — new values for the latest revision, in three steps:
-  edit (with a diff to the previous values), preview (the manifest change from
-  Scout's server dry run), apply (progress and result). A chart with
+  edit (with a diff to the previous values), preview (what it deletes — a
+  grave delete waits for a checkbox, reset by each preview — and the manifest
+  change from Scout's server dry run), apply (progress and result). A chart with
   subcharts renders the parent only by default (with its warning; values
   aimed at a subchart are refused here before the preview, and by Scout
   whatever the client does), or in full when Scout can fetch the subcharts:
@@ -35,7 +36,9 @@ import { helmErrorMessage, type HelmReleaseDetail, type HelmValuesPreview } from
 import HelmOperationStatus from './HelmOperationStatus.vue'
 import HelmPreviewHooks from './HelmPreviewHooks.vue'
 import HelmPreviewProblems from './HelmPreviewProblems.vue'
+import HelmRemovedObjects from './HelmRemovedObjects.vue'
 import HelmSubchartVersions from './HelmSubchartVersions.vue'
+import { needsConfirmation } from './removedObjects'
 import { parseValuesYaml, PREVIEW_SIZE, subchartValueChanges } from './helmView'
 import { useHelmOperation } from './useHelmOperation'
 import type { HelmReleaseRef } from './useHelmRelease'
@@ -69,6 +72,9 @@ const previewing = ref(false)
 /** Render the whole chart, subcharts fetched (only with subcharts). */
 const full = ref(false)
 const rangesConfirmed = ref(false)
+const deletesConfirmed = ref(false)
+// A confirmation is for the deletes it was given for: going back drops it.
+watch(step, () => { deletesConfirmed.value = false })
 
 watch(() => props.open, open => {
   if (!open) return
@@ -111,8 +117,9 @@ const previewBlocks = computed(() => !!preview.value && (preview.value.denied.le
 const pins = computed(() => Object.fromEntries((preview.value?.subchartVersions ?? [])
   .filter(v => v.fromRange).map(v => [v.valuesKey, v.version])))
 const rangesOk = computed(() => Object.keys(pins.value).length === 0 || rangesConfirmed.value)
+const deletesOk = computed(() => !needsConfirmation(preview.value?.removedObjects ?? []) || deletesConfirmed.value)
 const canApply = computed(() => step.value === 'preview' && !!preview.value && !previewBlocks.value && rangesOk.value &&
-  op.allowed.value && !op.running.value && !finished.value)
+  deletesOk.value && op.allowed.value && !op.running.value && !finished.value)
 
 const desktop = isDesktopMode()
 const helmCommand = computed(() => [helmUpgradeValuesCommand(
@@ -126,6 +133,7 @@ async function toPreview() {
   previewError.value = ''
   preview.value = null
   rangesConfirmed.value = false
+  deletesConfirmed.value = false
   step.value = 'preview'
   try {
     const t = props.target
@@ -245,6 +253,9 @@ const { dialogRef } = useDialogKeyboard({
         <p v-if="previewing" class="text-sm text-muted-foreground">Rendering…</p>
         <p v-else-if="previewError" class="text-sm text-status-error" data-testid="helm-values-preview-error">{{ previewError }}</p>
         <div v-else-if="preview" class="flex-1 min-h-0 flex flex-col gap-2">
+          <HelmRemovedObjects
+            v-model="deletesConfirmed" :objects="preview.removedObjects" :disabled="op.running.value || finished"
+          />
           <div
             v-if="preview.parentOnly"
             class="flex items-start gap-2 rounded-sm bg-status-warning/10 p-2 text-sm text-status-warning"

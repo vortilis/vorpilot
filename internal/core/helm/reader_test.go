@@ -39,12 +39,26 @@ func (fakeResolver) ResolveKindContext(_ context.Context, _, _, kind string) (st
 		return "namespaces", nil
 	case "Job":
 		return "jobs", nil
+	case "CustomResourceDefinition":
+		return "customresourcedefinitions", nil
+	case "PersistentVolumeClaim":
+		return "persistentvolumeclaims", nil
 	}
 	return "", fmt.Errorf("unknown kind %s", kind)
 }
 
 func (fakeResolver) IsNamespacedContext(_ context.Context, _, resource string) (bool, error) {
-	return resource != "namespaces", nil
+	return resource != "namespaces" && resource != "apiextensions.k8s.io.customresourcedefinitions", nil
+}
+
+// ParseGVRContext serves every resource ("group.plural", "plural" in the
+// core group) at v1.
+func (fakeResolver) ParseGVRContext(_ context.Context, _, resource string) (schema.GroupVersionResource, error) {
+	group, plural := "", resource
+	if dot := strings.LastIndex(resource, "."); dot >= 0 {
+		group, plural = resource[:dot], resource[dot+1:]
+	}
+	return schema.GroupVersionResource{Group: group, Version: "v1", Resource: plural}, nil
 }
 
 // fixture is one release revision: its labels and its record.

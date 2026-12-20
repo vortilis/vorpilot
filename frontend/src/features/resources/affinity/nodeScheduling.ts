@@ -169,12 +169,19 @@ export function summarizeNodes(nodes: readonly NodeInfo[]): NodeSuggestions {
   return { labels: sorted, taints: [...taints.values()].sort((a, b) => b.count - a.count || a.key.localeCompare(b.key)), topologyKeys }
 }
 
-/** Suggestion items: the nodes' label keys, each with how many nodes have it. */
-export function labelKeyItems(labels: Map<string, Map<string, number>> | undefined) {
-  return [...(labels?.entries() ?? [])].map(([key, values]) => ({ value: key, label: key, count: [...values.values()].reduce((a, b) => a + b, 0) }))
+/**
+ * Suggestion items: label keys, each with how many nodes have it. counted
+ * false: suggestions that count nothing (a namespace's name), no count shown.
+ */
+export function labelKeyItems(labels: Map<string, Map<string, number>> | undefined, counted = true) {
+  return [...(labels?.entries() ?? [])].map(([key, values]) => ({
+    value: key, label: key, count: counted ? [...values.values()].reduce((a, b) => a + b, 0) : undefined,
+  }))
 }
 
-/** Suggestion items: the values of one label key on the nodes. */
-export function labelValueItems(labels: Map<string, Map<string, number>> | undefined, key: string) {
-  return [...(labels?.get(key.trim())?.entries() ?? [])].map(([value, count]) => ({ value, label: value || '(empty)', count }))
+/** Suggestion items: the values of one label key (with their node count when counted). */
+export function labelValueItems(labels: Map<string, Map<string, number>> | undefined, key: string, counted = true) {
+  return [...(labels?.get(key.trim())?.entries() ?? [])].map(([value, count]) => ({
+    value, label: value || '(empty)', count: counted ? count : undefined,
+  }))
 }

@@ -4,7 +4,8 @@
  * linked; a selected row's card (a context's app state, Open straight away
  * for a healthy cluster and through the probe for one needing sign-in, a
  * user's exec plugin); a problem selecting its row; search; the banner of a
- * file that does not load and the state with no file.
+ * file that does not load and the state with no file; Sync cloud clusters
+ * offered only when there is something to sync.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { reactive, ref } from 'vue'
@@ -14,11 +15,13 @@ import KubeconfigView from '../KubeconfigView.vue'
 import { FIRST, kubeconfigFixture } from './kubeconfigFixture'
 import type { backend } from '../../../../wailsjs/go/models'
 
+const GetCloudSyncAvailable = vi.fn().mockResolvedValue(false)
 const GetKubeconfigView = vi.fn()
 const EditKubeconfig = vi.fn()
 const UndoKubeconfigEdit = vi.fn()
 const PreviewKubeconfigDelete = vi.fn()
 vi.mock('../../../../wailsjs/go/backend/ScoutBackend', () => ({
+  GetCloudSyncAvailable: () => GetCloudSyncAvailable(),
   GetKubeconfigView: () => GetKubeconfigView(),
   EditKubeconfig: (req: unknown) => EditKubeconfig(req),
   UndoKubeconfigEdit: (id: string) => UndoKubeconfigEdit(id),
@@ -299,6 +302,15 @@ describe('KubeconfigView', () => {
     await flushPromises()
     expect(UndoKubeconfigEdit).toHaveBeenCalledWith('e1')
     expect(wrapper.find('[data-testid="kubeconfig-saved"]').exists()).toBe(false)
+  })
+
+  it('offers a cloud sync only when there is something to sync', async () => {
+    const without = await mountPage()
+    expect(without.find('[data-testid="kubeconfig-sync-cloud"]').exists()).toBe(false)
+    GetCloudSyncAvailable.mockResolvedValueOnce(true)
+    const withSync = await mountPage()
+    await withSync.find('[data-testid="kubeconfig-sync-cloud"]').trigger('click')
+    expect(push).toHaveBeenCalledWith({ path: '/kubeconfig/cloud', query: { mode: 'sync' } })
   })
 
   it('warns when a file does not load', async () => {

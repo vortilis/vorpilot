@@ -1,7 +1,9 @@
 // kubeconfig_edit.go — the kubeconfig page's structural edits of the user's
 // kubeconfig files (Desktop): rename, namespace, re-point, use as current, new
 // context, delete a selection with what hangs on it; and Undo of the last
-// one. Field edits (server, certificates, credentials) are not offered.
+// one. Field edits (server, certificates, credentials) are not offered. The
+// add-from-cloud wizard's additions go through the same writing and Undo
+// (kubeconfig_edit_cloud.go).
 //
 // An edit reads the files once (kubeconfig_edit_set.go), decides on that
 // model what changes (kubeconfig_edit_plan.go), refuses a file the page saw
@@ -99,12 +101,22 @@ func (b *ScoutBackend) DeleteKubeconfigBackups() error {
 func (e *kubeconfigEditor) edit(req KubeconfigEditRequest) (KubeconfigEditResult, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	return e.applyPlanLocked(e.paths(), req.Hashes, func(set *kubeconfigEditSet) (*editPlan, error) {
+		return planEdit(set, req)
+	})
+}
+
+// applyPlanLocked reads paths, refuses when a file differs from hashes, has
+// planner decide the changes on that model, and writes them (backup, atomic
+// replace) as one edit Undo can take back. The page's edits and the
+// add-from-cloud wizard's both come here. Holds e.mu.
+func (e *kubeconfigEditor) applyPlanLocked(paths []string, hashes map[string]string, planner func(*kubeconfigEditSet) (*editPlan, error)) (KubeconfigEditResult, error) {
 	now := e.now()
-	set := readKubeconfigEditSet(e.paths(), now)
-	if err := set.checkHashes(req.Hashes); err != nil {
+	set := readKubeconfigEditSet(paths, now)
+	if err := set.checkHashes(hashes); err != nil {
 		return KubeconfigEditResult{}, err
 	}
-	plan, err := planEdit(set, req)
+	plan, err := planner(set)
 	if err != nil {
 		return KubeconfigEditResult{}, err
 	}

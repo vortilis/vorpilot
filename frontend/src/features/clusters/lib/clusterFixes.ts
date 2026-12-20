@@ -10,7 +10,9 @@
  *   auth-provider user on a 401, an anonymous 403 or a plugin killed by its
  *   timeout, with a fixed text: for a plugin that signs in silently the steps
  *   are the provider's own sign-in, the terminal (MFA, a code) and a hint that
- *   the identity may not be mapped to the cluster;
+ *   the identity may not be mapped to the cluster. On the Desktop a cloud
+ *   CLI's identity whose session holds (the page asked) makes it access
+ *   refused instead: the cluster does not let the identity in;
  * - UNHEALTHY with no text → the API server does not answer (Scout's
  *   reachability check found it unreachable);
  * - UNHEALTHY with text → the classifier's id picks the steps.
@@ -27,8 +29,8 @@ import { execBase, type ProviderInfo } from './clusterProvider'
 import { buildCommand, valueOr, type CommandContext } from './commandLine'
 import type { ContextKubeconfig } from './kubeconfigContexts'
 import {
-  classifiedSteps, clientCertificateSteps, installPluginStep, providerSignInSteps,
-  serverCertificateSteps, terminalSignInStep, type FixContext, type FixStep,
+  classifiedSteps, clientCertificateSteps, identityToMapSteps, installPluginStep, providerSignInSteps,
+  serverCertificateSteps, terminalSignInStep, type CloudPrincipal, type FixContext, type FixStep,
 } from './providerFixes'
 
 export type { FixStep } from './providerFixes'
@@ -47,6 +49,18 @@ export interface ClusterProblem {
    * ask, or an auth-provider): the action says "Sign in".
    */
   signIn: boolean
+  /**
+   * The sign-in is what is wrong and the plugin is a cloud CLI's own
+   * (`aws eks get-token`, the GKE plugin): the Desktop signs in through that
+   * CLI (useCloudContextSignIn), since the plugin cannot ask by itself.
+   */
+  cloudSignIn?: boolean
+  /**
+   * The cluster rejects an identity whose cloud session holds: it does not
+   * let the identity in, no sign-in will change that. The page says it as an
+   * error and the status as "Access refused".
+   */
+  refused?: boolean
 }
 
 /** How the context's user signs in, from the kubeconfig model. */
@@ -66,6 +80,15 @@ export interface DiagnoseInput {
   firstKubeconfigFile: string
   /** Now, in ms (dates certificates and tokens). */
   now: number
+  /**
+   * How the identity of a cloud CLI's plugin signs in (Desktop,
+   * CloudSignInState): 'browser', 'keys', 'service'; '' or absent when not known.
+   */
+  cloudSignInKind?: string
+  /** Whether that identity's cloud session holds: 'valid', 'expired', 'unknown'; '' or absent when not known. */
+  cloudSession?: string
+  /** What a cluster maps that identity as, when its session holds (CloudSignInState). */
+  cloudPrincipal?: CloudPrincipal
 }
 
 export function signInKind(kube: ContextKubeconfig | undefined): SignInKind {
@@ -215,16 +238,67 @@ function userName(input: DiagnoseInput): string {
 
 /**
  * The problem of a cluster that does not serve, or null for a HEALTHY or
- * DEGRADED one (it serves).
+ * DEGRADED one (it serves). For a cloud CLI's plugin whose sign-in is what
+ * fails: refused when the identity's cloud session holds (the cluster does
+ * not let it in), else cloudSignIn when the identity signs in in the browser.
  */
 export function diagnoseCluster(input: DiagnoseInput): ClusterProblem | null {
+  const problem = diagnoseProblem(input)
+  if (!problem || !input.kube?.user?.exec?.cloudSignIn) return problem
+  const signInFails = problem.kind === 'sign-in-expired'
+    || (problem.kind === 'failed' && SIGN_IN_ERRORS.has(problem.classified?.id ?? ''))
+  if (!signInFails) return problem
+  if (input.cloudSession === 'valid') return refusedProblem(input, problem)
+  problem.cloudSignIn = input.cloudSignInKind === 'browser'
+  return problem
+}
+
+/**
+ * A cluster that rejects an identity the cloud signs in: what most likely
+ * keeps it out (the cluster's own mapping of identities), and who can change
+ * it. The cloud's steps follow, should the session end meanwhile.
+ */
+function refusedProblem(input: DiagnoseInput, problem: ClusterProblem): ClusterProblem {
+  const label = clusterLabel(input.cluster)
+  const where = input.provider.id === 'eks'
+    ? { cloud: 'AWS', what: 'its aws-auth ConfigMap or its access entries do not map this identity' }
+    : input.provider.id === 'gke'
+      ? { cloud: 'Google Cloud', what: 'this account lacks an IAM role on the project, or RBAC in the cluster' }
+      : { cloud: 'the cloud', what: 'the cluster does not map this identity' }
+  return {
+    ...problem,
+    kind: 'sign-in-expired',
+    title: `Access refused for ${label}`,
+    cause: `Signed in to ${where.cloud}, but the cluster does not let this identity in. `
+      + `Most likely ${where.what}: ask the cluster's administrator.`,
+    steps: [accessStep(false), ...identityToMapSteps(fixContextOf(input))],
+    signIn: false,
+    cloudSignIn: false,
+    refused: true,
+  }
+}
+
+function fixContextOf(input: DiagnoseInput): FixContext {
+  const { cluster, kube } = input
+  return {
+    context: cluster.context, provider: input.provider, exec: kube?.user?.exec, authProvider: kube?.user?.authProvider?.name,
+    command: input.command, firstKubeconfigFile: input.firstKubeconfigFile, signInKind: input.cloudSignInKind,
+    principal: input.cloudPrincipal,
+  }
+}
+
+/**
+ * The classifier's ids a new sign-in may cure. Not a denied role or invalid
+ * access keys (aws-sts-denied, aws-token-invalid): a sign-in leaves those as
+ * they are.
+ */
+const SIGN_IN_ERRORS = new Set(['aws-sso-expired', 'aws-no-credentials', 'gcloud-reauth', 'exec-failed', 'token-expired', 'unauthorized'])
+
+function diagnoseProblem(input: DiagnoseInput): ClusterProblem | null {
   const { cluster, kube } = input
   const label = clusterLabel(cluster)
   const kind = signInKind(kube)
-  const fc: FixContext = {
-    context: cluster.context, provider: input.provider, exec: kube?.user?.exec, authProvider: kube?.user?.authProvider?.name,
-    command: input.command, firstKubeconfigFile: input.firstKubeconfigFile,
-  }
+  const fc = fixContextOf(input)
   // Without the model an UNVERIFIED or NEEDS_AUTH cluster is an exec sign-in.
   const asks = kind === 'interactive' || kind === 'unknown' || kind === 'auth-provider'
   const status = cluster.status
@@ -258,16 +332,8 @@ export function diagnoseCluster(input: DiagnoseInput): ClusterProblem | null {
     if (kind === 'silent') {
       return {
         kind: 'sign-in-expired', title: `Sign-in rejected for ${label}`, signIn: false,
-        cause: `${programName(kube)} could not sign in, or the cluster rejected the credentials it returned.`,
-        steps: [
-          ...providerSignInSteps(fc),
-          terminalSignInStep(fc),
-          {
-            label: 'Still rejected? Check that your identity may use the cluster',
-            text: 'The cloud may sign you in while the cluster does not know your identity: an EKS access entry or aws-auth mapping, '
-              + 'GKE IAM, AKS role assignments. Ask the cluster\'s administrator.',
-          },
-        ].filter(uniqueTerminal()),
+        cause: rejectedCause(input, programName(kube)),
+        steps: rejectedSteps(fc).filter(uniqueTerminal()),
       }
     }
     return {
@@ -290,6 +356,32 @@ export function diagnoseCluster(input: DiagnoseInput): ClusterProblem | null {
     cause: classified.id === 'unknown' ? 'The connection failed; the full error is below.' : `${classified.shortMessage}.`,
     steps: stepsFor(classified, input, fc, kind).filter(uniqueTerminal()),
   }
+}
+
+/**
+ * Why a cluster rejects what a silent plugin returned, as far as the app
+ * knows (a valid session makes it a refusal instead, refusedProblem).
+ */
+function rejectedCause(input: DiagnoseInput, program: string): string {
+  if (input.cloudSignInKind === 'keys') {
+    return `${program} signs in with the profile's access keys or role, and the cluster rejected the credentials it returned.`
+  }
+  return `${program} could not sign in, or the cluster rejected the credentials it returned.`
+}
+
+/** The step about the cluster's own mapping of identities; last, it says "Still rejected?". */
+function accessStep(last: boolean): FixStep {
+  const label = 'Check that your identity may use the cluster'
+  return {
+    label: last ? `Still rejected? ${label}` : label,
+    text: 'The cloud may sign you in while the cluster does not know your identity: an EKS access entry or aws-auth mapping, '
+      + 'GKE IAM, AKS role assignments. Ask the cluster\'s administrator.',
+  }
+}
+
+/** The steps for a rejected silent plugin: the cloud's sign-in, the terminal, then the cluster's access. */
+function rejectedSteps(fc: FixContext): FixStep[] {
+  return [...providerSignInSteps(fc), terminalSignInStep(fc), accessStep(true)]
 }
 
 /** Keeps the first terminal sign-in step: provider steps may already hold one. */

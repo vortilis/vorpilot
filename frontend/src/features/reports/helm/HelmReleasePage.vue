@@ -7,7 +7,8 @@
  * it has one). The page shows the latest revision unless History
  * picked another. Upgrade (another chart version), Edit values, Redeploy and
  * Uninstall act on the latest; a release stuck in
- * pending-* offers a rollback to its last good revision. Read and changed with
+ * pending-* offers a rollback to its last good revision; one whose records
+ * name APIs the cluster no longer serves offers to map them. Read and changed with
  * the user's own permissions; without access to Secrets the page says so and
  * nothing else.
  */
@@ -29,6 +30,7 @@ import HelmSubchartsTab from './HelmSubchartsTab.vue'
 import HelmResourcesTab from './HelmResourcesTab.vue'
 import HelmRollbackDialog from './HelmRollbackDialog.vue'
 import HelmUninstallDialog from './HelmUninstallDialog.vue'
+import HelmMapAPIsDialog from './HelmMapAPIsDialog.vue'
 import HelmValuesDialog from './HelmValuesDialog.vue'
 import HelmChartUpgradeDialog from './HelmChartUpgradeDialog.vue'
 import { useHelmRelease, type HelmReleaseRef } from './useHelmRelease'
@@ -120,6 +122,11 @@ function openUpgrade(source?: string, version?: string) {
 const rollbackOpen = ref(false)
 const rollbackRevision = ref(0)
 const uninstallOpen = ref(false)
+
+// The APIs of the revision Helm upgrades from that the cluster no longer
+// serves: Scout reports them with the latest revision only.
+const unservedApis = computed(() => (latestShown.value ? detail.value!.unservedApis : []))
+const mapOpen = ref(false)
 
 function openRollback(rev: number) {
   rollbackRevision.value = rev
@@ -223,6 +230,23 @@ onUnmounted(() => pageLife.abort())
           Roll back to revision {{ goodRevision }}
         </Button>
       </div>
+      <div
+        v-if="unservedApis.length > 0"
+        class="mx-4 mt-2 flex items-center gap-2 rounded-sm bg-status-error/10 px-3 py-2 text-sm text-status-error"
+        data-testid="helm-unserved-banner"
+      >
+        <AlertTriangle class="size-4 shrink-0" />
+        <span class="flex-1">
+          The release uses APIs this cluster no longer serves ({{ unservedApis.join(', ') }}): Helm cannot upgrade it
+          until they are mapped.
+        </span>
+        <Button
+          v-if="operationsSupported" size="sm" variant="outline" data-testid="helm-map-apis"
+          @click="mapOpen = true"
+        >
+          Map removed APIs
+        </Button>
+      </div>
       <div class="px-4 pt-2 border-b border-border">
         <Tabs :model-value="tab" @update:model-value="(v) => (tab = v as Tab)">
           <TabsList class="h-8">
@@ -292,6 +316,10 @@ onUnmounted(() => pageLife.abort())
     />
     <HelmUninstallDialog
       v-if="uninstallOpen" v-model:open="uninstallOpen" :target="target" :on-done="afterOperation" :signal="pageLife.signal"
+    />
+    <HelmMapAPIsDialog
+      v-if="mapOpen" v-model:open="mapOpen" :target="target" :latest-status="latestStatus"
+      :on-done="afterOperation" :signal="pageLife.signal"
     />
     <HelmValuesDialog
       v-if="valuesOpen && valuesDetail" v-model:open="valuesOpen" :target="target" :detail="valuesDetail"

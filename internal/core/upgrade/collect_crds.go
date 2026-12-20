@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -36,9 +37,7 @@ type crdItem struct {
 		Name          string            `json:"name"`
 		Labels        map[string]string `json:"labels"`
 		Annotations   map[string]string `json:"annotations"`
-		ManagedFields []struct {
-			Manager string `json:"manager"`
-		} `json:"managedFields"`
+		ManagedFields []managedField    `json:"managedFields"`
 	} `json:"metadata"`
 	Spec struct {
 		Group string `json:"group"`
@@ -59,6 +58,7 @@ type crdItem struct {
 					Service *struct {
 						Namespace string `json:"namespace"`
 						Name      string `json:"name"`
+						Port      int32  `json:"port"`
 					} `json:"service"`
 				} `json:"clientConfig"`
 			} `json:"webhook"`
@@ -121,6 +121,7 @@ func conversionOf(item *crdItem) (ConversionFacts, bool) {
 	facts := ConversionFacts{CRD: item.Metadata.Name}
 	if service := conversion.Webhook.ClientConfig.Service; service != nil {
 		facts.Service = service.Namespace + "/" + service.Name
+		facts.Port = service.Port
 	}
 	return facts, true
 }
@@ -156,6 +157,10 @@ func crdFactsOf(item *crdItem, platform Platform) (CRDFacts, bool) {
 // (serviceattachments.networking.gke.io) without the add-on manager's label.
 const managerGKEIngress = "glbc"
 
+// managerEKS is EKS's add-on manager, the field manager of what it installs
+// and keeps.
+const managerEKS = "eks"
+
 // addonManagerReconcile: the add-on manager keeps the object as its manifest
 // says ("EnsureExists" only creates it once).
 const addonManagerReconcile = "Reconcile"
@@ -166,18 +171,32 @@ const addonManagerReconcile = "Reconcile"
 // Elsewhere the add-on manager's label is a copied manifest's, not a
 // provider's.
 func providerCRD(item *crdItem, platform Platform) bool {
+	return providerObject(item.Metadata.Labels, managersOf(item.Metadata.ManagedFields), platform)
+}
+
+// managedField is the part of an object's managedFields entry the check
+// reads, from a raw list.
+type managedField struct {
+	Manager string `json:"manager"`
+}
+
+// managersOf are the field managers of fields.
+func managersOf(fields []managedField) []string {
+	managers := make([]string, 0, len(fields))
+	for _, field := range fields {
+		managers = append(managers, field.Manager)
+	}
+	return managers
+}
+
+// providerObject: on GKE or AKS, the provider installed the object with these
+// labels and field managers and keeps it updated (providerCRD says how).
+func providerObject(labels map[string]string, managers []string, platform Platform) bool {
 	switch platform {
 	case PlatformAKS:
-		return item.Metadata.Labels[labelAKSManagedBy] == "aks" || item.Metadata.Labels[labelAddonManager] == addonManagerReconcile
+		return labels[labelAKSManagedBy] == "aks" || labels[labelAddonManager] == addonManagerReconcile
 	case PlatformGKE:
-		if item.Metadata.Labels[labelAddonManager] == addonManagerReconcile {
-			return true
-		}
-		for _, field := range item.Metadata.ManagedFields {
-			if field.Manager == managerGKEIngress {
-				return true
-			}
-		}
+		return labels[labelAddonManager] == addonManagerReconcile || slices.Contains(managers, managerGKEIngress)
 	}
 	return false
 }

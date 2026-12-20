@@ -35,7 +35,7 @@ import { useResourceTableLifecycle } from './composables/useResourceTableLifecyc
 import { useTableCopy } from './composables/useTableCopy'
 import { useTableCompare } from './composables/useTableCompare'
 import { useCreateButton } from './composables/useCreateAccess'
-import { CREATE_RESOURCE_DIALOG, type CreateResourceContext } from './createForm/dialogContext'
+import { createPageLocation } from './createForm/createTargets'
 import { useContextStore } from '@/stores/contextStore'
 import { useFilterStore } from '@/stores/filterStore'
 import { useLabelFilterStore } from '@/stores/labelFilterStore'
@@ -390,7 +390,7 @@ function openDeploy() {
   router.push(`/c/${encodeURIComponent(props.clusterId)}/deploy`)
 }
 
-// Create one object of this table's kind from a form.
+// Create one object of this table's kind on its create page (its own form, or the generic one).
 const {
   target: createTarget,
   visible: createVisible,
@@ -405,9 +405,7 @@ const {
 
 function openCreate(): void {
   const target = createTarget.value
-  if (!target) return
-  const context: CreateResourceContext = { clusterId: props.clusterId, target, namespace: namespace.value }
-  void actionDialogsStore.showCustomDialog(CREATE_RESOURCE_DIALOG, context)
+  if (target) void router.push(createPageLocation(props.clusterId, target, namespace.value))
 }
 
 // =============================================================================
@@ -586,7 +584,7 @@ defineExpose({
       <!-- Spacer -->
       <div class="toolbar-spacer" />
 
-      <!-- Create button — left of the macros; kinds discovery serves with "create"; not in embedded tables -->
+      <!-- Create button — left of the macros; kinds people create by hand (createTargets.isCreatable); not in embedded tables -->
       <ToolbarButton
         v-if="createVisible && createTarget"
         :icon="Plus"

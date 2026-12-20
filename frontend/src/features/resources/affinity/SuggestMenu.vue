@@ -1,10 +1,11 @@
 <script setup lang="ts">
 /**
- * SuggestMenu — "pick from the nodes" next to a field of the Affinity dialog:
- * a small button opening the values the cluster's nodes have (label keys,
- * values, taints, topology keys), each with how many nodes have it. Picking
- * one emits it; typing in the field stays possible. Hidden when there is
- * nothing to suggest.
+ * SuggestMenu — "pick a suggestion" next to a field: a small button opening
+ * the values the field may take — in the Affinity dialog what the cluster's
+ * nodes have (label keys, values, taints, topology keys), each with how many
+ * nodes have it; in a NetworkPolicy's namespace selector the namespaces'
+ * names, with no count. Picking one emits it; typing in the field stays
+ * possible. Hidden when there is nothing to suggest.
  */
 import { Sparkles } from 'lucide-vue-next'
 import {

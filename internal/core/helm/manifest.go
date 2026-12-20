@@ -53,6 +53,29 @@ type objectHead struct {
 		Annotations map[string]string `json:"annotations"`
 		Labels      map[string]string `json:"labels"`
 	} `json:"metadata"`
+	// Items: a list's objects (kind List, or a typed list).
+	Items []objectHead `json:"items"`
+}
+
+// IsListKind: a document of kind is a list of objects — List, or a typed
+// list (ConfigMapList) holding items. Helm applies its items, never the list:
+// discovery names no List resource.
+func IsListKind(kind string, items int) bool {
+	return kind == "List" || strings.HasSuffix(kind, "List") && items > 0
+}
+
+// objectsOf are a document's objects: the document itself, or a list's items.
+func objectsOf(head objectHead) []objectHead {
+	if IsListKind(head.Kind, len(head.Items)) {
+		var out []objectHead
+		for _, item := range head.Items {
+			if item.Kind != "" {
+				out = append(out, item)
+			}
+		}
+		return out
+	}
+	return []objectHead{head}
 }
 
 func fluxOwnerOf(labels map[string]string) string {
@@ -65,8 +88,9 @@ func fluxOwnerOf(labels map[string]string) string {
 
 const sourcePrefix = "# Source: "
 
-// SplitManifest returns the objects of manifest in order. Documents that are
-// empty, comments only, or not a Kubernetes object (no kind) are skipped.
+// SplitManifest returns the objects of manifest in order, a list's items in
+// its place (as Helm applies them). Documents that are empty, comments only,
+// or not a Kubernetes object (no kind) are skipped.
 func SplitManifest(manifest string) []ManifestObject {
 	var objects []ManifestObject
 	for _, doc := range SplitDocuments(manifest) {
@@ -81,19 +105,37 @@ func SplitManifest(manifest string) []ManifestObject {
 		if err := yaml.Unmarshal([]byte(doc), &head); err != nil || head.Kind == "" {
 			continue
 		}
-		objects = append(objects, ManifestObject{
-			APIVersion: head.APIVersion,
-			Kind:       head.Kind,
-			Namespace:  head.Metadata.Namespace,
-			Name:       head.Metadata.Name,
-			Source:     source,
-			Subchart:   SubchartOf(source),
-			Keep:       strings.ToLower(strings.TrimSpace(head.Metadata.Annotations[ResourcePolicyAnnotation])) == ResourcePolicyKeep,
-			FluxOwner:  fluxOwnerOf(head.Metadata.Labels),
-			ChartLabel: head.Metadata.Labels[ChartLabel],
-		})
+		for _, object := range objectsOf(head) {
+			objects = append(objects, ManifestObject{
+				APIVersion: object.APIVersion,
+				Kind:       object.Kind,
+				Namespace:  object.Metadata.Namespace,
+				Name:       object.Metadata.Name,
+				Source:     source,
+				Subchart:   SubchartOf(source),
+				Keep:       strings.ToLower(strings.TrimSpace(object.Metadata.Annotations[ResourcePolicyAnnotation])) == ResourcePolicyKeep,
+				FluxOwner:  fluxOwnerOf(object.Metadata.Labels),
+				ChartLabel: object.Metadata.Labels[ChartLabel],
+			})
+		}
 	}
 	return objects
+}
+
+// WithoutKept is manifest less its objects annotated
+// helm.sh/resource-policy: keep — what an uninstall builds: Helm sets those
+// aside unread (the annotation lower-cased and trimmed, as Helm reads it).
+func WithoutKept(manifest string) string {
+	var out []string
+	for _, doc := range SplitDocuments(manifest) {
+		var head objectHead
+		if yaml.Unmarshal([]byte(doc), &head) == nil &&
+			strings.ToLower(strings.TrimSpace(head.Metadata.Annotations[ResourcePolicyAnnotation])) == ResourcePolicyKeep {
+			continue
+		}
+		out = append(out, doc)
+	}
+	return strings.Join(out, "\n---\n")
 }
 
 // SplitDocuments splits YAML at "---" lines (each document trimmed, empty

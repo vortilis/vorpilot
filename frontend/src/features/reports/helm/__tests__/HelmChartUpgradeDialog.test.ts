@@ -2,7 +2,8 @@
  * HelmChartUpgradeDialog.test.ts — the chart upgrade dialog: it starts on
  * the version asked for, previews it with the dropped values and the chart
  * defaults' change, applies the upgrade with the source and version, shows
- * the helm commands (repo add for a server source), and says when no source
+ * the helm commands (repo add for a server source), waits for the checkbox
+ * on a grave delete and lists the changed defaults, and says when no source
  * holds the chart.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -22,6 +23,7 @@ vi.mock('@/services/scoutClient', () => ({
   useScoutClient: () => ({ planHelmOperation, runHelmOperation, previewHelmChartUpgrade, listHelmSources, getHelmChartVersions }),
 }))
 vi.mock('@/composables/keyboard/useDialogKeyboard', () => ({ useDialogKeyboard: () => ({ dialogRef: ref(null) }) }))
+vi.mock('@/composables/useResourceNavigation', () => ({ useResourceNavigation: () => ({ navigateToByKindKey: vi.fn() }) }))
 vi.mock('@/components/CodeEditor.vue', () => ({
   default: defineComponent({
     props: ['modelValue'], emits: ['update:modelValue'],
@@ -72,7 +74,7 @@ describe('HelmChartUpgradeDialog', () => {
         name: 'startupapicheck', kind: 'Job', namespace: 'apps', path: '', events: ['post-install', 'post-upgrade'],
         weight: 1, deletePolicies: [], lastRun: { started: '', completed: '', phase: '' },
       }],
-      chartDigest: 'sha256:abc', revision: 4,
+      chartDigest: 'sha256:abc', revision: 4, removedObjects: [], changedDefaults: [], moreChangedDefaults: 0,
     })
     runHelmOperation.mockResolvedValueOnce({ success: true, error: '', kept: [] })
     const wrapper = mount(HelmChartUpgradeDialog, {
@@ -113,6 +115,7 @@ describe('HelmChartUpgradeDialog', () => {
     previewHelmChartUpgrade.mockResolvedValueOnce({
       manifest: 'kind: B', defaultValuesFrom: '', defaultValuesTo: '', droppedValues: [], appVersion: '',
       denied: [], permissionsUnknown: false, applyErrors: ['CustomResourceDefinition certificates: forbidden'], hooks: [],
+      removedObjects: [], changedDefaults: [], moreChangedDefaults: 0,
     })
     const wrapper = mount(HelmChartUpgradeDialog, { props: { open: true, target, detail }, attachTo: document.body })
     await flushPromises()
@@ -121,6 +124,32 @@ describe('HelmChartUpgradeDialog', () => {
     expect(previewHelmChartUpgrade.mock.calls[0][4]).toBe('v1.21.3')
     expect(document.querySelector('[data-testid="helm-preview-blocked"]')?.textContent).toContain('forbidden')
     expect(button('helm-upgrade-apply').disabled).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('waits for the checkbox on a grave delete and lists the changed defaults', async () => {
+    const ns = { apiVersion: 'v1', kind: 'Namespace', namespace: '', name: 'extra', source: '', subchart: '', resourceType: 'namespaces' }
+    previewHelmChartUpgrade.mockResolvedValueOnce({
+      manifest: 'kind: B', defaultValuesFrom: '', defaultValuesTo: '', droppedValues: [], appVersion: '',
+      denied: [], permissionsUnknown: false, applyErrors: [], hooks: [], chartDigest: 'sha256:abc', revision: 4,
+      removedObjects: [{
+        resource: ns, unreadable: false, crdObjects: 0, crdObjectsAtLeast: false, crdObjectsUnknown: false,
+        namespacePods: 1, namespacePvcs: 0, namespaceUnknown: false, releaseNamespace: false, volumeLoss: '',
+      }],
+      changedDefaults: [{ path: 'extra.enabled', from: 'true', to: 'false' }], moreChangedDefaults: 2,
+    })
+    const wrapper = mount(HelmChartUpgradeDialog, { props: { open: true, target, detail }, attachTo: document.body })
+    await flushPromises()
+    button('helm-upgrade-preview').click()
+    await flushPromises()
+    const defaults = document.querySelector('[data-testid="helm-changed-defaults"]')?.textContent ?? ''
+    expect(defaults).toContain('extra.enabled')
+    expect(defaults).toContain('2')
+    expect(document.querySelector('[data-testid="helm-removed-cascade"]')?.textContent).toContain('1 pod')
+    expect(button('helm-upgrade-apply').disabled).toBe(true)
+    ;(document.querySelector('[data-testid="helm-removed-confirm"] button') as HTMLButtonElement).click()
+    await flushPromises()
+    expect(button('helm-upgrade-apply').disabled).toBe(false)
     wrapper.unmount()
   })
 

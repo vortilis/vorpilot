@@ -1,7 +1,10 @@
 // current.go reads every release's current revision — the one `helm upgrade`
 // builds the release's current objects from — for checks over all releases
 // (the upgrade-readiness check). Only the manifest, the chart's metadata and
-// the status are decoded; values, config, hooks and files are skipped.
+// the status are decoded; values, config, hooks and files are skipped. For one
+// release it reads, whole, the revision an operation starts from: the upgrade
+// base (UpgradeBase, what an upgrade or a mapping builds on) or a rollback's
+// target (Revision).
 package helm
 
 import (
@@ -127,38 +130,22 @@ func (r *Reader) readManifestRecord(ctx context.Context, namespace, release stri
 // A release whose last revision is pending, or with no revision to start
 // from, is skipped (helm upgrade refuses it). Sorted by namespace and name.
 func currentRevisions(metas []revisionMeta) ([]revisionMeta, int) {
-	type history struct {
-		last, deployed revisionMeta
-		hasDeployed    bool
-	}
-	releases := map[string]*history{}
+	releases := map[string]*releaseHistory{}
 	for _, meta := range metas {
 		key := meta.namespace + "/" + meta.release
 		h := releases[key]
 		if h == nil {
-			h = &history{last: meta}
+			h = &releaseHistory{last: meta}
 			releases[key] = h
 		}
-		if meta.revision > h.last.revision {
-			h.last = meta
-		}
-		if meta.status == statusDeployed && (!h.hasDeployed || meta.revision > h.deployed.revision) {
-			h.deployed, h.hasDeployed = meta, true
-		}
+		h.add(meta)
 	}
 	current := make([]revisionMeta, 0, len(releases))
 	skipped := 0
 	for _, h := range releases {
-		switch {
-		case h.last.status == statusDeployed:
-			current = append(current, h.last)
-		case isPendingStatus(h.last.status):
-			skipped++
-		case h.hasDeployed:
-			current = append(current, h.deployed)
-		case h.last.status == statusFailed || h.last.status == statusSuperseded:
-			current = append(current, h.last)
-		default:
+		if base, ok := h.upgradeBase(); ok {
+			current = append(current, base)
+		} else {
 			skipped++
 		}
 	}
@@ -169,6 +156,105 @@ func currentRevisions(metas []revisionMeta) ([]revisionMeta, int) {
 		return current[i].release < current[j].release
 	})
 	return current, skipped
+}
+
+// releaseHistory is what picking one release's upgrade base needs of its
+// revisions: the last one, and the newest deployed one.
+type releaseHistory struct {
+	last, deployed revisionMeta
+	hasDeployed    bool
+}
+
+func (h *releaseHistory) add(meta revisionMeta) {
+	if meta.revision > h.last.revision {
+		h.last = meta
+	}
+	if meta.status == statusDeployed && (!h.hasDeployed || meta.revision > h.deployed.revision) {
+		h.deployed, h.hasDeployed = meta, true
+	}
+}
+
+// upgradeBase is the revision `helm upgrade` builds the current objects from;
+// ok=false when it refuses (the last revision pending) or has none.
+func (h *releaseHistory) upgradeBase() (revisionMeta, bool) {
+	switch {
+	case h.last.status == statusDeployed:
+		return h.last, true
+	case isPendingStatus(h.last.status):
+		return revisionMeta{}, false
+	case h.hasDeployed:
+		return h.deployed, true
+	case h.last.status == statusFailed || h.last.status == statusSuperseded:
+		return h.last, true
+	}
+	return revisionMeta{}, false
+}
+
+// UpgradeBase is one release's upgrade base (currentRevisions' rule) and its
+// last revision.
+type UpgradeBase struct {
+	// Revision and Status are the base's; Release is its record (nil when
+	// there is no base).
+	Revision int
+	Status   string
+	Release  *Release
+	// LastRevision and LastStatus are the release's latest revision's.
+	LastRevision int
+	LastStatus   string
+}
+
+// OK: Helm has a revision to upgrade from.
+func (b UpgradeBase) OK() bool { return b.Release != nil }
+
+// Revision returns revision's record of release name (0: the latest) — a
+// rollback's target, which the operation builds.
+func (r *Reader) Revision(ctx context.Context, namespace, name string, revision int) (*Release, error) {
+	_, release, err := r.record(ctx, namespace, name, revision)
+	return release, err
+}
+
+// UpgradeBase reads release name's upgrade base — the revision `helm
+// upgrade` builds its current objects from and deletes what it drops from —
+// with its latest revision's number and status. Without a base (the latest
+// pending, or nothing to start from) Release is nil and the error nil.
+func (r *Reader) UpgradeBase(ctx context.Context, namespace, name string) (UpgradeBase, error) {
+	metas, err := r.revisions(ctx, namespace, name)
+	if err != nil {
+		return UpgradeBase{}, err
+	}
+	history := &releaseHistory{last: metas[0]}
+	for _, meta := range metas {
+		history.add(meta)
+	}
+	out := UpgradeBase{LastRevision: history.last.revision, LastStatus: history.last.status}
+	base, ok := history.upgradeBase()
+	if !ok {
+		return out, nil
+	}
+	_, release, err := r.record(ctx, namespace, name, base.revision)
+	if err != nil {
+		return UpgradeBase{}, err
+	}
+	out.Revision, out.Status, out.Release = base.revision, base.status, release
+	return out, nil
+}
+
+// MapBase reads the revision a mapping of release name's records starts
+// from: the upgrade base, or — while the latest is pending, where Helm
+// upgrades from nothing — the pending latest itself, as helm mapkubeapis
+// does: its mapped copy becomes the deployed revision and ends the stuck
+// operation.
+func (r *Reader) MapBase(ctx context.Context, namespace, name string) (UpgradeBase, error) {
+	base, err := r.UpgradeBase(ctx, namespace, name)
+	if err != nil || base.OK() || !isPendingStatus(base.LastStatus) {
+		return base, err
+	}
+	_, latest, err := r.record(ctx, namespace, name, base.LastRevision)
+	if err != nil {
+		return UpgradeBase{}, err
+	}
+	base.Revision, base.Status, base.Release = base.LastRevision, base.LastStatus, latest
+	return base, nil
 }
 
 // isPendingStatus: Helm's pending-install, pending-upgrade, pending-rollback.

@@ -7,6 +7,8 @@ import type { Client } from '@connectrpc/connect'
 import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt'
 import {
   HelmOperationKind as PbHelmOperationKind,
+  HelmVolumeLoss as PbHelmVolumeLoss,
+  type HelmRemovedObject as PbHelmRemovedObject,
   type HelmHook as PbHelmHook,
   type HelmPermissionGap as PbHelmPermissionGap,
   type HelmReleaseSummary as PbHelmReleaseSummary,
@@ -14,6 +16,7 @@ import {
   type HelmService,
 } from '@/gen/scout/v1/helm_pb.js'
 import type {
+  HelmRemovedObject,
   HelmChartProject,
   HelmChartUpgradePreview,
   HelmHook,
@@ -87,6 +90,21 @@ function mapResource(r: PbHelmResource | undefined): HelmResource {
   }
 }
 
+function mapRemoved(r: PbHelmRemovedObject): HelmRemovedObject {
+  return {
+    resource: mapResource(r.resource),
+    unreadable: r.unreadable,
+    crdObjects: r.crdObjects,
+    crdObjectsAtLeast: r.crdObjectsAtLeast,
+    crdObjectsUnknown: r.crdObjectsUnknown,
+    namespacePods: r.namespacePods,
+    namespacePvcs: r.namespacePvcs,
+    namespaceUnknown: r.namespaceUnknown,
+    releaseNamespace: r.releaseNamespace,
+    volumeLoss: r.volumeLoss === PbHelmVolumeLoss.DELETES ? 'deletes' : r.volumeLoss === PbHelmVolumeLoss.MAY_DELETE ? 'may-delete' : '',
+  }
+}
+
 export async function listHelmReleases(
   client: Client<typeof HelmService>, clusterId: string, namespace = '', labelsOnly = false,
 ): Promise<HelmReleaseList> {
@@ -139,6 +157,7 @@ export async function getHelmRelease(
     hooks: resp.hooks.map(mapHook),
     resources: resp.resources.map(mapResource),
     readme: resp.readme,
+    unservedApis: [...resp.unservedApis],
   }
 }
 
@@ -171,6 +190,7 @@ const OPERATION_KINDS: Record<HelmOperationKind, PbHelmOperationKind> = {
   'upgrade-values': PbHelmOperationKind.UPGRADE_VALUES,
   'upgrade-chart': PbHelmOperationKind.UPGRADE_CHART,
   install: PbHelmOperationKind.INSTALL,
+  'map-apis': PbHelmOperationKind.MAP_APIS,
 }
 
 export async function searchHelmCharts(client: Client<typeof HelmService>, query: string, signal?: AbortSignal): Promise<HelmChartSearch> {
@@ -224,6 +244,9 @@ export async function previewHelmChartUpgrade(
     denied: resp.denied.map(mapGap), permissionsUnknown: resp.permissionsUnknown, applyErrors: [...resp.applyErrors],
     hooks: resp.hooks.map(mapHook),
     chartDigest: resp.chartDigest, revision: resp.revision,
+    removedObjects: resp.removedObjects.map(mapRemoved),
+    changedDefaults: resp.changedDefaults.map(c => ({ path: c.path, from: c.from, to: c.to })),
+    moreChangedDefaults: resp.moreChangedDefaults,
   }
 }
 
@@ -241,6 +264,7 @@ export async function previewHelmValues(
     })),
     disabledSubcharts: [...resp.disabledSubcharts],
     revision: resp.revision,
+    removedObjects: resp.removedObjects.map(mapRemoved),
   }
 }
 
@@ -258,6 +282,11 @@ export async function planHelmOperation(
     gitopsOwner: resp.gitopsOwner,
     timeoutSeconds: resp.timeoutSeconds,
     fullRenderUnavailable: resp.fullRenderUnavailable,
+    removedObjects: resp.removedObjects.map(mapRemoved),
+    mappedApis: resp.mappedApis.map(m => ({
+      resource: mapResource(m.resource), fromApiVersion: m.fromApiVersion, toApiVersion: m.toApiVersion, hook: m.hook,
+    })),
+    mappingDigest: resp.mappingDigest,
   }
 }
 
@@ -312,6 +341,7 @@ export async function runHelmOperation(
     fullRender: req.fullRender ?? false, subchartVersions: req.subchartVersions ?? {},
     expectedRevision: req.expectedRevision ?? 0, chartDigest: req.chartDigest ?? '', subchartDigests: req.subchartDigests ?? {},
     chart: req.chart ?? '', createNamespace: req.createNamespace ?? false, artifactHubRepository: req.artifactHubRepository ?? '',
+    mappingDigest: req.mappingDigest ?? '',
   }, { signal })
   for await (const update of stream) {
     if (update.update.case === 'progress') onProgress?.(update.update.value)

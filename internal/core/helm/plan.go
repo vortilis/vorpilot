@@ -1,7 +1,11 @@
 // plan.go checks an operation before the user confirms it, from the release
 // records alone (no Helm SDK): the permissions it needs that the caller lacks
 // (SelfSubjectAccessReview per resource kind, verb and namespace), what an
-// uninstall removes and keeps, and whether Flux manages the release.
+// uninstall removes and keeps, what a rollback or an uninstall deletes and
+// what goes with it (manifest_diff.go, cascade.go), and whether Flux manages
+// the release. A mapping of the records (MAP_APIS) touches no object: only
+// the records' permissions are reviewed (RecordsGaps), and the caller's
+// discovery says which APIs the cluster serves (Discovery).
 //
 // Needed permissions, as Helm uses them:
 //   - rollback: patch and create every object of the target manifest; create
@@ -22,6 +26,8 @@ import (
 
 	authorizationv1 "k8s.io/api/authorization/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/discovery"
 
 	scoutv1 "vortilis.com/vorpilot/gen/go/scout/v1"
 )
@@ -90,6 +96,13 @@ func (r *Reader) Plan(ctx context.Context, namespace, name string, kind scoutv1.
 	} else {
 		needed = r.applyNeeds(ctx, objects, SplitManifest(current.Manifest), namespace)
 	}
+	switch kind {
+	case scoutv1.HelmOperationKind_HELM_OPERATION_KIND_ROLLBACK:
+		// A rollback starts from the latest revision (Helm's rollback.go).
+		resp.RemovedObjects = r.Removals(ctx, namespace, SplitManifest(current.Manifest), objects)
+	case scoutv1.HelmOperationKind_HELM_OPERATION_KIND_UNINSTALL:
+		resp.RemovedObjects = r.UninstallRemovals(ctx, name, namespace, objects)
+	}
 	needed = append(needed, r.hookNeeds(ctx, subject.Hooks, operationHookEvents[kind], namespace)...)
 	for _, verb := range secretVerbs(kind) {
 		needed = append(needed, permission{verb, "", "secrets", namespace})
@@ -98,23 +111,34 @@ func (r *Reader) Plan(ctx context.Context, namespace, name string, kind scoutv1.
 	return resp, nil
 }
 
-// ReviewManifest reviews an upgrade to manifest and hooks (a rendered one)
-// over the latest revision of release name: the permissions applying it and
-// running its upgrade hooks need that the caller lacks, and whether some
-// could not be reviewed.
-func (r *Reader) ReviewManifest(ctx context.Context, namespace, name, manifest string, hooks []Hook) ([]*scoutv1.HelmPermissionGap, bool, error) {
-	_, current, err := r.record(ctx, namespace, name, 0)
-	if err != nil {
-		return nil, false, err
-	}
+// ReviewManifest reviews an upgrade of a release of namespace from current
+// (the revision Helm upgrades from, its latest when it has none:
+// UpgradeBaseOrLatest) to manifest and hooks (a rendered one): the
+// permissions applying it and running its upgrade hooks need that the
+// caller lacks, and whether some could not be reviewed.
+func (r *Reader) ReviewManifest(ctx context.Context, namespace string, current *Release, manifest string, hooks []Hook) ([]*scoutv1.HelmPermissionGap, bool) {
 	needed := r.applyNeeds(ctx, SplitManifest(manifest), SplitManifest(current.Manifest), namespace)
 	needed = append(needed, r.hookNeeds(ctx, hooks, UpgradeHookEvents, namespace)...)
 	for _, verb := range secretVerbs(scoutv1.HelmOperationKind_HELM_OPERATION_KIND_UPGRADE_VALUES) {
 		needed = append(needed, permission{verb, "", "secrets", namespace})
 	}
-	denied, unknown := r.review(ctx, needed)
-	return denied, unknown, nil
+	return r.review(ctx, needed)
 }
+
+// RecordsGaps reviews what writing release records for kind takes in
+// namespace (secretVerbs) and nothing else: an operation that only rewrites
+// the records (MAP_APIS) touches no object.
+func (r *Reader) RecordsGaps(ctx context.Context, namespace string, kind scoutv1.HelmOperationKind) ([]*scoutv1.HelmPermissionGap, bool) {
+	var needed []permission
+	for _, verb := range secretVerbs(kind) {
+		needed = append(needed, permission{verb, "", "secrets", namespace})
+	}
+	return r.review(ctx, needed)
+}
+
+// Discovery is the caller's discovery client of the cluster: which APIs it
+// serves, for a mapping of the release's records (the mapapis package).
+func (r *Reader) Discovery() discovery.DiscoveryInterface { return r.core.Discovery() }
 
 // applyNeeds is what applying target over current takes: patch or create
 // every target object, read and watch it (Helm reads it before the update
@@ -140,8 +164,15 @@ func (r *Reader) applyNeeds(ctx context.Context, target, current []ManifestObjec
 	return needed
 }
 
+// objectKey identifies object as Helm matches objects across manifests —
+// group, kind, namespace, name: the same object at a new version of its API
+// is updated, not deleted.
 func objectKey(object ManifestObject, namespace string) string {
-	return object.APIVersion + "/" + object.Kind + "/" + namespace + "/" + object.Name
+	group := ""
+	if gv, err := schema.ParseGroupVersion(object.APIVersion); err == nil {
+		group = gv.Group
+	}
+	return group + "/" + object.Kind + "/" + namespace + "/" + object.Name
 }
 
 // secretVerbs are the release records' needs: a new record and the old one

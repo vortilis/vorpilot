@@ -80,6 +80,14 @@ watch(() => filterState.search, () => {
   filterItems()
 })
 
+// Items that mount after the search was typed (a list read meanwhile) are
+// filtered too: otherwise their group stays hidden until the next keystroke.
+// Batched by the watcher: once per tick, and filterItems returns at once
+// without a search.
+watch(() => allItems.value.size, () => {
+  filterItems()
+})
+
 provideCommandContext({
   allItems,
   allGroups,

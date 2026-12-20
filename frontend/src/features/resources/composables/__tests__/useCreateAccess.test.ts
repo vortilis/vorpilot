@@ -1,7 +1,8 @@
 /**
  * useCreateAccess.test.ts — the table's create button: shown only for
- * a kind the current cluster's discovery serves with "create", never in
- * embedded tables nor for kinds the cluster creates itself (nodes, events);
+ * a kind the current cluster's discovery serves with "create" and "get",
+ * never in embedded tables nor for kinds the cluster creates itself (nodes,
+ * events), nor for kinds that are only ever created (TokenReview, bindings);
  * asks CheckCreateAccess for the filter's namespace only while
  * active, not for "all namespaces"; a denial disables it, an error or a missing
  * method does not; a superseded answer is dropped; answers are dropped on an
@@ -64,8 +65,14 @@ describe('useCreateButton', () => {
     discovery.resources.set('apps.readonly', { ...deployments, name: 'readonly', verbs: ['get', 'list'] })
   })
 
-  it('is hidden without create, in embedded tables and for another cluster', () => {
+  it('is hidden without create or without get, in embedded tables and for another cluster', () => {
     expect(setup({ resourceType: 'apps.readonly' }).button.visible.value).toBe(false)
+    discovery.resources.set('authentication.k8s.io.tokenreviews', {
+      group: 'authentication.k8s.io', version: 'v1', kind: 'TokenReview', name: 'tokenreviews', namespaced: false, verbs: ['create'],
+    })
+    discovery.resources.set('bindings', { group: '', version: 'v1', kind: 'Binding', name: 'bindings', namespaced: true, verbs: ['create'] })
+    expect(setup({ resourceType: 'authentication.k8s.io.tokenreviews' }).button.visible.value).toBe(false)
+    expect(setup({ resourceType: 'bindings' }).button.visible.value).toBe(false)
     expect(setup({ embedded: true }).button.visible.value).toBe(false)
     discovery.currentClusterId = 'other'
     expect(setup().button.visible.value).toBe(false)

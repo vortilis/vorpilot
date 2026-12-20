@@ -194,19 +194,22 @@ func (c *installChecker) crds() {
 	}
 }
 
-// objects checks every object of manifest; hook objects are recreated by
-// their delete policy, so an existing one is no conflict when it replaces it.
+// objects checks every object of manifest, a list's items in its place (as
+// Helm creates them); hook objects are recreated by their delete policy, so
+// an existing one is no conflict when it replaces it.
 func (c *installChecker) objects(manifest string, hooks bool) error {
 	for _, doc := range helm.SplitDocuments(manifest) {
 		var fields map[string]any
 		if err := yaml.Unmarshal([]byte(doc), &fields); err != nil {
 			return fmt.Errorf("rendered manifest: %w", err)
 		}
-		object := &unstructured.Unstructured{Object: fields}
-		if len(fields) == 0 || object.GetKind() == "" {
-			continue
+		for _, item := range documentObjects(fields) {
+			object := &unstructured.Unstructured{Object: item}
+			if len(item) == 0 || object.GetKind() == "" {
+				continue
+			}
+			c.object(object, hooks)
 		}
-		c.object(object, hooks)
 	}
 	return nil
 }

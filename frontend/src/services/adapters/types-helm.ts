@@ -114,6 +114,43 @@ export interface HelmReleaseDetail {
   resources: HelmResource[]
   /** The chart's README.md as stored with the release; '' when it has none. */
   readme: string
+  /** The latest revision: APIs the release uses that the cluster no longer serves ("group/version Kind"); helm upgrade fails until they are mapped. */
+  unservedApis: string[]
+}
+
+/** What deleting a claim does to its volume: '' it stays (or none is bound). */
+export type HelmVolumeLoss = '' | 'deletes' | 'may-delete'
+
+/** One object an operation deletes, and what goes with it. */
+export interface HelmRemovedObject {
+  resource: HelmResource
+  /** It could not be read, so Helm leaves it. */
+  unreadable: boolean
+  /** A CRD: the objects of its kind, deleted with it. */
+  crdObjects: number
+  crdObjectsAtLeast: boolean
+  crdObjectsUnknown: boolean
+  /** A Namespace: what it holds, deleted with it; releaseNamespace when it is the release's own. */
+  namespacePods: number
+  namespacePvcs: number
+  namespaceUnknown: boolean
+  releaseNamespace: boolean
+  volumeLoss: HelmVolumeLoss
+}
+
+/** A chart default the new version changes for a value the user does not set ('' not declared). */
+export interface HelmChangedDefault {
+  path: string
+  from: string
+  to: string
+}
+
+/** An object whose API the cluster no longer serves, and the version it moves to ('' removed from the records). */
+export interface HelmAPIMapping {
+  resource: HelmResource
+  fromApiVersion: string
+  toApiVersion: string
+  hook: boolean
 }
 
 export type HelmResourceStateName = 'READY' | 'NOT_READY' | 'MISSING' | 'FORBIDDEN' | 'UNKNOWN'
@@ -137,7 +174,7 @@ export interface HelmReleaseFailure {
   truncated: boolean
 }
 
-export type HelmOperationKind = 'rollback' | 'uninstall' | 'upgrade-values' | 'upgrade-chart' | 'install'
+export type HelmOperationKind = 'rollback' | 'uninstall' | 'upgrade-values' | 'upgrade-chart' | 'install' | 'map-apis'
 
 /** One chart a search found (SearchHelmCharts). */
 export interface HelmChartSearchResult {
@@ -236,6 +273,11 @@ export interface HelmChartUpgradePreview {
   /** The archive previewed and the latest revision previewed against: the run expects both unchanged. */
   chartDigest: string
   revision: number
+  /** What the upgrade deletes, with what goes with each. */
+  removedObjects: HelmRemovedObject[]
+  /** Defaults the new version changes for values the user does not set, switches first; moreChangedDefaults beyond the list. */
+  changedDefaults: HelmChangedDefault[]
+  moreChangedDefaults: number
 }
 
 /** What new values would apply (PreviewHelmValues, a server dry run). */
@@ -257,6 +299,8 @@ export interface HelmValuesPreview {
   disabledSubcharts: string[]
   /** The latest revision previewed against, which the run expects. */
   revision: number
+  /** What the upgrade deletes, with what goes with each. */
+  removedObjects: HelmRemovedObject[]
 }
 
 /** The version of a subchart a full render fetches. */
@@ -301,6 +345,11 @@ export interface HelmOperationPlan {
   timeoutSeconds: number
   /** A values upgrade of a chart with subcharts: why they cannot be fetched for a full render ('' when they can). */
   fullRenderUnavailable: string
+  /** A rollback or an uninstall: what it deletes, with what goes with each. */
+  removedObjects: HelmRemovedObject[]
+  /** map-apis: the objects whose API moves, and their digest, which the run sends back. */
+  mappedApis: HelmAPIMapping[]
+  mappingDigest: string
 }
 
 export interface HelmOperationRequest {
@@ -319,10 +368,12 @@ export interface HelmOperationRequest {
   /** upgrade-values rendered in full, with the confirmed versions of unlocked subcharts (values key → version). */
   fullRender?: boolean
   subchartVersions?: Record<string, string>
-  /** An upgrade: what the preview showed, which the run must still find (the server refuses otherwise). */
+  /** What the preview or the plan showed, which the run must still find (the server refuses otherwise). */
   expectedRevision?: number
   chartDigest?: string
   subchartDigests?: Record<string, string>
+  /** map-apis: the plan's mappingDigest. */
+  mappingDigest?: string
   /** install: the chart's name (with source and chartVersion), and whether to create the namespace. */
   chart?: string
   createNamespace?: boolean

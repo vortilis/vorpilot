@@ -1,13 +1,14 @@
 /**
  * HelmUninstallDialog.test.ts — the uninstall dialog: the plan's lists, the
- * name to type before Uninstall is enabled, a refused plan keeping it
- * disabled, and the run with its result.
+ * name to type before Uninstall is enabled, a grave delete's checkbox on top,
+ * nothing left to delete, a refused plan keeping it disabled, and the run
+ * with the revision its plan saw and its result.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import type { HelmOperationPlan } from '@/services/adapters/types-helm'
+import type { HelmOperationPlan, HelmRemovedObject, HelmResource } from '@/services/adapters/types-helm'
 import HelmUninstallDialog from '../HelmUninstallDialog.vue'
 
 const onDone = vi.fn()
@@ -17,12 +18,23 @@ vi.mock('@/services/scoutClient', () => ({
   useScoutClient: () => ({ planHelmOperation, runHelmOperation }),
 }))
 vi.mock('@/composables/keyboard/useDialogKeyboard', () => ({ useDialogKeyboard: () => ({ dialogRef: ref(null) }) }))
+vi.mock('@/composables/useResourceNavigation', () => ({ useResourceNavigation: () => ({ navigateToByKindKey: vi.fn() }) }))
+
+const deployment = { apiVersion: 'apps/v1', kind: 'Deployment', namespace: 'apps', name: 'web', source: '', subchart: '', resourceType: 'apps.deployments' }
+
+function removedObject(resource: HelmResource, over: Partial<HelmRemovedObject> = {}): HelmRemovedObject {
+  return {
+    resource, unreadable: false, crdObjects: 0, crdObjectsAtLeast: false, crdObjectsUnknown: false,
+    namespacePods: 0, namespacePvcs: 0, namespaceUnknown: false, releaseNamespace: false, volumeLoss: '', ...over,
+  }
+}
 
 function plan(overrides: Partial<HelmOperationPlan> = {}): HelmOperationPlan {
   return {
     currentRevision: 2, denied: [], permissionsUnknown: false, blockedReason: '', gitopsOwner: '', timeoutSeconds: 300,
-    fullRenderUnavailable: '',
-    removed: [{ apiVersion: 'apps/v1', kind: 'Deployment', namespace: 'apps', name: 'web', source: '', subchart: '', resourceType: 'apps.deployments' }],
+    fullRenderUnavailable: '', mappedApis: [], mappingDigest: '',
+    removed: [deployment],
+    removedObjects: [removedObject(deployment)],
     kept: [{ apiVersion: 'v1', kind: 'ConfigMap', namespace: 'apps', name: 'settings', source: '', subchart: '', resourceType: 'configmaps' }],
     ...overrides,
   }
@@ -58,7 +70,9 @@ describe('HelmUninstallDialog', () => {
     const wrapper = mountDialog()
     await flushPromises()
     expect(planHelmOperation).toHaveBeenCalledWith('c1', 'apps', 'web', 'uninstall', 0)
-    expect(document.querySelector('[data-testid="helm-uninstall-removed"]')?.textContent).toContain('Deployment apps/web')
+    const removed = document.querySelector('[data-testid="helm-removed-objects"]')?.textContent ?? ''
+    expect(removed).toContain('where this release owns them (1)')
+    expect(removed).toContain('web')
     expect(document.querySelector('[data-testid="helm-uninstall-kept"]')?.textContent).toContain('ConfigMap apps/settings')
     expect(confirmButton().disabled).toBe(true)
     await typeName('we')
@@ -78,6 +92,30 @@ describe('HelmUninstallDialog', () => {
     wrapper.unmount()
   })
 
+  it('wants the checkbox for a grave delete too, and says what it takes', async () => {
+    const ns = { apiVersion: 'v1', kind: 'Namespace', namespace: '', name: 'extra', source: '', subchart: '', resourceType: 'namespaces' }
+    planHelmOperation.mockResolvedValueOnce(plan({ removedObjects: [removedObject(deployment), removedObject(ns, { namespacePods: 2 })] }))
+    const wrapper = mountDialog()
+    await flushPromises()
+    expect(document.querySelector('[data-testid="helm-removed-cascade"]')?.textContent).toContain('2 pods')
+    await typeName('web')
+    expect(confirmButton().disabled).toBe(true)
+    const box = document.querySelector('[data-testid="helm-removed-confirm"] button') as HTMLButtonElement
+    box.click()
+    await flushPromises()
+    expect(confirmButton().disabled).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('says when nothing is left to delete', async () => {
+    planHelmOperation.mockResolvedValueOnce(plan({ removedObjects: [] }))
+    const wrapper = mountDialog()
+    await flushPromises()
+    expect(document.querySelector('[data-testid="helm-removed-objects"]')).toBeNull()
+    expect(document.querySelector('[data-testid="helm-uninstall-nothing"]')).not.toBeNull()
+    wrapper.unmount()
+  })
+
   it('runs and shows the result with what was kept', async () => {
     planHelmOperation.mockResolvedValueOnce(plan())
     runHelmOperation.mockResolvedValueOnce({ success: true, error: '', kept: ['ConfigMap/settings'] })
@@ -86,7 +124,7 @@ describe('HelmUninstallDialog', () => {
     await typeName('web')
     confirmButton().click()
     await flushPromises()
-    expect(runHelmOperation.mock.calls[0][0]).toMatchObject({ kind: 'uninstall', keepHistory: false, name: 'web' })
+    expect(runHelmOperation.mock.calls[0][0]).toMatchObject({ kind: 'uninstall', keepHistory: false, name: 'web', expectedRevision: 2 })
     expect(document.querySelector('[data-testid="helm-op-success"]')).not.toBeNull()
     expect(document.body.textContent).toContain('ConfigMap/settings')
     expect(onDone).toHaveBeenCalledTimes(1)

@@ -50,9 +50,12 @@ const (
 var secretsGVR = schema.GroupVersionResource{Version: "v1", Resource: "secrets"}
 
 // Resolver resolves the resource of a manifest object (ClusterManager).
+// ParseGVRContext gives the version the cluster serves a resource at, which a
+// read of the live object needs (a manifest may name an older one).
 type Resolver interface {
 	ResolveKindContext(ctx context.Context, clusterID, group, kind string) (string, error)
 	IsNamespacedContext(ctx context.Context, clusterID, resourceType string) (bool, error)
+	ParseGVRContext(ctx context.Context, clusterID, resourceType string) (schema.GroupVersionResource, error)
 }
 
 // ReadableNamespaces lists the namespaces where the caller may read Secrets;

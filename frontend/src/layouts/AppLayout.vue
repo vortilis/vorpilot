@@ -45,6 +45,7 @@ import { useClusterSubscriptionGate } from '@/composables/useClusterSubscription
 import { dataViewEpoch } from '@/composables/useIdentityChange'
 import { routeViewKey } from '@/lib/routeViewKey'
 import ExtensionBanners from '@/components/layout/ExtensionBanners.vue'
+import ShellEnvBanner from '@/components/layout/ShellEnvBanner.vue'
 import { useClustersStore } from '@/stores/clustersStore'
 import { isDesktopMode } from '@/composables/usePlatform'
 import { showsUnavailableBody } from '@/features/clusters/lib/unavailableBody'
@@ -109,6 +110,8 @@ const viewKey = computed(() => routeViewKey(route, dataViewEpoch.value))
       <!-- An extension's banners: in-flow inside SidebarInset so they never
            overlay the fixed Sidebar (cluster selector at the top). -->
       <ExtensionBanners />
+      <!-- Desktop: the app started without the PATH the shell's startup files set. -->
+      <ShellEnvBanner />
       <!-- The routed cluster's state over frozen data (sign-in expired,
            unreachable). Mounted at the banners' level (ABOVE the header) so it
            is visible on EVERY cluster-scoped view, not only the resource table. -->

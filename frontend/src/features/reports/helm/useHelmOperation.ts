@@ -59,15 +59,15 @@ export function useHelmOperation() {
    * signal stops listening (the page went away); the operation runs on in
    * Scout. extra carries an upgrade's or an install's own fields: the source,
    * chart and version, a full render and its confirmed subchart versions,
-   * whether to create the namespace, and what the preview showed (revision,
-   * digests), which the run must still find.
+   * whether to create the namespace, and what the preview or the plan showed
+   * (revision, digests, a mapping's digest), which the run must still find.
    */
   async function run(
     target: HelmReleaseRef, kind: HelmOperationKind, revision: number, keepHistory = false, valuesYaml = '',
     signal?: AbortSignal,
     extra?: Pick<HelmOperationRequest,
       'source' | 'chartVersion' | 'fullRender' | 'subchartVersions' | 'expectedRevision' | 'chartDigest' | 'subchartDigests' |
-      'chart' | 'createNamespace' | 'artifactHubRepository'>,
+      'chart' | 'createNamespace' | 'artifactHubRepository' | 'mappingDigest'>,
   ) {
     if (!client.runHelmOperation || running.value) return
     running.value = true

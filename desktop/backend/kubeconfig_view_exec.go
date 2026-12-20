@@ -72,6 +72,9 @@ type KubeconfigViewExec struct {
 	// Interaction: "silent" (returns a token without asking), "interactive"
 	// (prompts or opens a browser) or "unknown" (may do either).
 	Interaction string `json:"interaction"`
+	// CloudSignIn is the cloud whose CLI signs this plugin in on the Desktop
+	// (CloudSignInContext): "aws", "gcp", or "" for none.
+	CloudSignIn string `json:"cloudSignIn"`
 }
 
 // describeExec summarises e and returns its problems.
@@ -85,6 +88,7 @@ func describeExec(e *clientcmdapi.ExecConfig) (KubeconfigViewExec, []credentialI
 		Env:         make([]string, 0, len(e.Env)),
 		InstallHint: e.InstallHint,
 		Interaction: execInteraction(e),
+		CloudSignIn: execCloudProvider(e),
 	}
 	for _, variable := range e.Env {
 		view.Env = append(view.Env, variable.Name)
@@ -98,7 +102,7 @@ func describeExec(e *clientcmdapi.ExecConfig) (KubeconfigViewExec, []credentialI
 		return view, append(issues, credentialIssue{problemError, "exec-command-empty", "exec plugin has no command."})
 	}
 	// LookPath, as the plugin's start does: on Windows it honours PATHEXT, on
-	// Unix the execute bit. PATH is the login shell's (BootstrapPATH at start).
+	// Unix the execute bit. PATH is the login shell's (ReadShellEnv at start).
 	path, err := exec.LookPath(e.Command)
 	if err != nil {
 		return view, append(issues, credentialIssue{problemError, "exec-not-found", fmt.Sprintf("exec command %q is not found.", e.Command)})

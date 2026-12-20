@@ -1,12 +1,13 @@
 /**
  * helmEquivalent.test.ts — the helm commands of the Helm release dialogs:
  * rollback with --wait, uninstall with or without --keep-history, install with
- * the values file only for overrides, the context on Desktop only, and quoting.
+ * the values file only for overrides, the mapping plugin, the context on
+ * Desktop only, and quoting.
  */
 import { describe, expect, it } from 'vitest'
 import { contextOfPlatform } from '../kubectlEquivalent'
 import {
-  helmChartRef, helmInstallCommand, helmRepoAddCommand, helmRollbackCommand, helmUninstallCommand, helmUpgradeValuesCommand,
+  helmChartRef, helmInstallCommand, helmMapAPIsCommands, helmRepoAddCommand, helmRollbackCommand, helmUninstallCommand, helmUpgradeValuesCommand,
 } from '../helmEquivalent'
 
 const target = { clusterId: 'kind-dev', namespace: 'apps', name: 'web' }
@@ -42,6 +43,14 @@ describe('helmEquivalent', () => {
       .toBe('helm install web jetstack/cert-manager --version v1.21.3 -n apps --create-namespace -f values.yaml --wait --timeout 300s')
     expect(helmInstallCommand(target, 'nginx', '1.0.0', { createNamespace: false, overrides: false }, contextOfPlatform(false)))
       .toBe('helm install web nginx --version 1.0.0 -n apps --wait')
+  })
+
+  it('maps removed APIs with the plugin, installed first', () => {
+    expect(helmMapAPIsCommands(target, contextOfPlatform(false))).toEqual([
+      'helm plugin install https://github.com/helm/helm-mapkubeapis  # Helm 4: add --verify=false (the plugin is not signed)',
+      'helm mapkubeapis web --namespace apps',
+    ])
+    expect(helmMapAPIsCommands(target, contextOfPlatform(true))[1]).toBe('helm mapkubeapis web --namespace apps --kube-context kind-dev')
   })
 
   it('quotes a context that needs it', () => {

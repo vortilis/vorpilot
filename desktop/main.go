@@ -96,18 +96,18 @@ func main() {
 	backend.StartupProbe("B1", "logging-ready")
 	backend.FlushStartupProbes()
 
-	// Merge user's login-shell PATH into process env. Required so GUI-launched
-	// builds can find kubectl/helm/etc that live in /opt/homebrew, ~/.local/bin,
-	// ~/go/bin, asdf/mise shims, etc. — none of which macOS provides to apps
-	// opened from Finder/Dock. Non-fatal if it fails; default PATH still works
-	// for tools in /usr/bin. See backend/pathbootstrap.go.
-	if err := backend.BootstrapPATH(); err != nil {
-		log.Printf("Warning: %v", err)
-	}
+	// The user's login-shell environment: PATH in the terminal's order, so exec
+	// plugins and tools in /opt/homebrew, ~/.local/bin, the gcloud SDK, asdf or
+	// mise shims are found by an app opened from the Finder or the Dock, and
+	// the cloud variables of the add-from-cloud wizard. Before Scout is built:
+	// Scout looks plugins up in this process's PATH. Waits at most 5 s for an
+	// interactive shell, then 2 s for a login one; a later answer is taken in
+	// the background. See backend/shellenv.go.
+	backend.ReadShellEnv()
 	// B2 — spawning a login shell is a macOS/Linux cost; on Windows this returns
-	// immediately (pathbootstrap.go). The probe is what proves that rather than
+	// immediately (shellenv.go). The probe is what proves that rather than
 	// assuming it.
-	backend.StartupProbe("B2", "after-bootstrap-path")
+	backend.StartupProbe("B2", "after-shell-env")
 
 	// Load persistent app configuration and apply kubeconfig override (if any).
 	// Must run before NewScoutBackend() so Scout picks up the correct $KUBECONFIG.
@@ -227,6 +227,8 @@ func main() {
 		// TODO: Consider adding ForceShutdown() to Scout embedded API for explicit fast cleanup.
 		// CloseFileLogging only closes file handles (sub-millisecond), safe here.
 		OnShutdown: func(ctx context.Context) {
+			backend.StopCloudCommands(scoutBackend) // the wizard's CLIs must not outlive the app
+			backend.StopShellEnv()                  // nor a login shell still awaited
 			backend.CloseFileLogging()
 		},
 		Bind: []interface{}{

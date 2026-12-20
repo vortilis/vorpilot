@@ -248,7 +248,11 @@ const ERROR_PATTERNS: ErrorPattern[] = [
   },
   {
     id: 'net-timeout',
-    pattern: /i\/o timeout/i,
+    // Go's HTTP client words one timeout several ways, by when it struck: an
+    // i/o timeout, a dial still waiting ("request canceled while waiting for
+    // connection"), the TLS handshake, or its Client.Timeout (alone, or after
+    // "context deadline exceeded"). All are the network's, before net-deadline.
+    pattern: /i\/o timeout|request canceled while waiting for connection|TLS handshake timeout|Client\.Timeout exceeded/i,
     category: 'network',
     shortMessage: 'Connection timeout',
     solution: 'Check network connectivity, firewall rules, or VPN connection',

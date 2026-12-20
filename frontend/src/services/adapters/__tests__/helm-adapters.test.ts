@@ -12,6 +12,7 @@ import {
   GetHelmReleaseResponseSchema,
   GetHelmReleaseSummariesResponseSchema,
   HelmOperationKind,
+  HelmVolumeLoss,
   HelmOperationUpdateSchema,
   HelmReleaseSummarySchema,
   ListHelmReleasesResponseSchema,
@@ -101,6 +102,9 @@ describe('grpcWeb-helm mapping', () => {
         denied: [{ verb: 'delete', resource: 'deployments', group: 'apps', namespace: 'apps' }],
         kept: [{ kind: 'ConfigMap', name: 'settings' }],
         gitopsOwner: 'Flux HelmRelease flux-system/web',
+        removedObjects: [{ resource: { kind: 'CustomResourceDefinition', name: 'widgets.example.com' }, crdObjects: 90 }],
+        mappedApis: [{ resource: { kind: 'HorizontalPodAutoscaler', name: 'web' }, fromApiVersion: 'autoscaling/v2beta2', toApiVersion: 'autoscaling/v2' }],
+        mappingDigest: 'sha256:m',
       })),
     }
     const plan = await planHelmOperation(client as never, 'c1', 'apps', 'web', 'uninstall')
@@ -111,6 +115,9 @@ describe('grpcWeb-helm mapping', () => {
       currentRevision: 4, blockedReason: '', permissionsUnknown: false, removed: [],
       denied: [{ verb: 'delete', resource: 'deployments' }], kept: [{ kind: 'ConfigMap', name: 'settings' }],
       gitopsOwner: 'Flux HelmRelease flux-system/web',
+      removedObjects: [{ resource: { kind: 'CustomResourceDefinition', name: 'widgets.example.com' }, crdObjects: 90, volumeLoss: '' }],
+      mappedApis: [{ resource: { kind: 'HorizontalPodAutoscaler' }, fromApiVersion: 'autoscaling/v2beta2', toApiVersion: 'autoscaling/v2', hook: false }],
+      mappingDigest: 'sha256:m',
     })
   })
 
@@ -143,6 +150,7 @@ describe('grpcWeb-helm mapping', () => {
     const client = {
       previewHelmValues: vi.fn().mockResolvedValue(create(PreviewHelmValuesResponseSchema, {
         manifest: 'kind: ConfigMap', parentOnly: true, globalChanges: ['global.region'],
+        removedObjects: [{ resource: { kind: 'PersistentVolumeClaim', name: 'data' }, volumeLoss: HelmVolumeLoss.DELETES }],
       })),
     }
     const preview = await previewHelmValues(client as never, 'c1', 'apps', 'web', 'message: hi\n')
@@ -153,6 +161,11 @@ describe('grpcWeb-helm mapping', () => {
       manifest: 'kind: ConfigMap', parentOnly: true, globalChanges: ['global.region'],
       denied: [], permissionsUnknown: false, applyErrors: [], hooks: [], subchartVersions: [], disabledSubcharts: [],
       revision: 0,
+      removedObjects: [{
+        resource: { apiVersion: '', kind: 'PersistentVolumeClaim', namespace: '', name: 'data', source: '', subchart: '', resourceType: '' },
+        unreadable: false, crdObjects: 0, crdObjectsAtLeast: false, crdObjectsUnknown: false,
+        namespacePods: 0, namespacePvcs: 0, namespaceUnknown: false, releaseNamespace: false, volumeLoss: 'deletes',
+      }],
     })
   })
 
@@ -161,6 +174,7 @@ describe('grpcWeb-helm mapping', () => {
       previewHelmChartUpgrade: vi.fn().mockResolvedValue(create(PreviewHelmChartUpgradeResponseSchema, {
         manifest: 'kind: B', defaultValuesFromYaml: 'a: 1\n', defaultValuesToYaml: 'b: 1\n', droppedValues: ['a'], appVersion: '2.0',
         chartDigest: 'sha256:abc', revision: 4,
+        changedDefaults: [{ path: 'crds.enabled', from: 'true', to: 'false' }], moreChangedDefaults: 2,
       })),
       runHelmOperation: vi.fn().mockReturnValue((async function* () {
         yield create(HelmOperationUpdateSchema, { update: { case: 'result', value: { success: true, kept: [] } } })
@@ -173,6 +187,7 @@ describe('grpcWeb-helm mapping', () => {
     expect(preview).toEqual({
       manifest: 'kind: B', defaultValuesFrom: 'a: 1\n', defaultValuesTo: 'b: 1\n', droppedValues: ['a'], appVersion: '2.0',
       denied: [], permissionsUnknown: false, applyErrors: [], hooks: [], chartDigest: 'sha256:abc', revision: 4,
+      removedObjects: [], changedDefaults: [{ path: 'crds.enabled', from: 'true', to: 'false' }], moreChangedDefaults: 2,
     })
     await runHelmOperation(client as never, {
       clusterId: 'c1', namespace: 'apps', name: 'web', kind: 'upgrade-chart', revision: 0, keepHistory: false,

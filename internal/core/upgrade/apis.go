@@ -101,6 +101,13 @@ func (t *apiTable) lookup(gvk schema.GroupVersionKind) (APIVersion, bool) {
 	return entry, ok
 }
 
+// LookupAPIVersion is the lifecycle of gvk from the table: for a caller
+// outside the check that needs what replaces a removed version (mapping a
+// Helm release's records).
+func LookupAPIVersion(gvk schema.GroupVersionKind) (APIVersion, bool) {
+	return lifecycle().lookup(gvk)
+}
+
 // TargetGroupKind is where the objects of a versioned kind live in a cluster
 // that no longer serves it: its replacement's group and kind, else the same
 // group and kind (a newer version of the group serves it).

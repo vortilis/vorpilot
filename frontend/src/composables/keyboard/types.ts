@@ -297,7 +297,7 @@ export interface DialogKeyboardOptions {
   /**
    * Enter on a focused plain button: 'confirm' (default) runs onConfirm like
    * anywhere else; 'click' lets the browser press that button — for dialogs
-   * whose body has buttons of its own (the create form's Add / Remove).
+   * whose body has buttons of its own (Affinity's Add / Remove).
    */
   enterOnFocusedButton?: 'confirm' | 'click'
 }

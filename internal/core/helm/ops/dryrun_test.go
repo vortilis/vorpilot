@@ -1,8 +1,8 @@
 // dryrun_test.go pins the preview's dry run: every manifest object goes out
 // as a forced server-side apply with dryRun=All under Helm's field manager, in
-// the release namespace when it names none, hook objects as dry-run creates
-// (an existing one is fine when the hook replaces it), and refusals come back
-// per object.
+// the release namespace when it names none, a list as its items, hook
+// objects as dry-run creates (an existing one is fine when the hook replaces
+// it), and refusals come back per object.
 package ops
 
 import (
@@ -69,6 +69,30 @@ metadata:
 	}
 	if len(refused) != 2 || !strings.Contains(refused[0], "ClusterRole reader: forbidden") || !strings.Contains(refused[1], "Widget w: the cluster does not serve") {
 		t.Fatalf("refused %v", refused)
+	}
+}
+
+// A List goes out as its items, as Helm applies it; an empty one sends nothing.
+func TestDryRunApply_ListItems(t *testing.T) {
+	mapper := meta.NewDefaultRESTMapper(nil)
+	mapper.Add(schema.GroupVersionKind{Version: "v1", Kind: "Service"}, meta.RESTScopeNamespace)
+	client := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
+	var seen []string
+	client.PrependReactor("patch", "*", func(action k8stesting.Action) (bool, runtime.Object, error) {
+		patch := action.(k8stesting.PatchActionImpl)
+		seen = append(seen, patch.GetResource().Resource+"/"+patch.GetName()+"@"+patch.GetNamespace())
+		return true, nil, nil
+	})
+	manifest := "apiVersion: v1\nkind: List\nmetadata:\n  name: am-serviceperreplica\nitems:\n" +
+		"  - apiVersion: v1\n    kind: Service\n    metadata:\n      name: am-0\n" +
+		"  - apiVersion: v1\n    kind: Service\n    metadata:\n      name: am-1\n      namespace: mon\n" +
+		"---\napiVersion: v1\nkind: List\nitems: []\n"
+	refused, err := dryRunApply(t.Context(), client, mapper, "apps", manifest, nil, false)
+	if err != nil || len(refused) != 0 {
+		t.Fatalf("refused %v err %v", refused, err)
+	}
+	if strings.Join(seen, ",") != "services/am-0@apps,services/am-1@mon" {
+		t.Fatalf("seen %v", seen)
 	}
 }
 
