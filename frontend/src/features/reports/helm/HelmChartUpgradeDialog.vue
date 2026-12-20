@@ -2,7 +2,9 @@
   HelmChartUpgradeDialog — upgrade the latest revision to another version of
   its chart from a chart source, in three steps: choose (the source and the
   version, the values to apply, prefilled with the current ones), preview
-  (Scout downloads the version and dry-runs it: the manifest change, the
+  (Scout downloads the version and dry-runs it: what it deletes — a grave
+  delete waits for a checkbox, reset by each preview —, the manifest change,
+  the defaults it changes for values the user does not set and the whole
   change of the chart's own defaults, the user's values the new version no
   longer declares, the upgrade hooks it would run, what would stop the
   apply), apply (progress and result).
@@ -37,8 +39,11 @@ import {
   type HelmReleaseDetail,
   type HelmSource,
 } from '@/services/adapters/types-helm'
+import HelmChangedDefaults from './HelmChangedDefaults.vue'
 import HelmOperationStatus from './HelmOperationStatus.vue'
 import HelmPicker from './HelmPicker.vue'
+import HelmRemovedObjects from './HelmRemovedObjects.vue'
+import { needsConfirmation } from './removedObjects'
 import HelmPreviewHooks from './HelmPreviewHooks.vue'
 import HelmPreviewProblems from './HelmPreviewProblems.vue'
 import { defaultChartVersion, parseValuesYaml, PREVIEW_SIZE } from './helmView'
@@ -76,6 +81,7 @@ const showChanges = ref(false)
 const preview = shallowRef<HelmChartUpgradePreview | null>(null)
 const previewError = ref('')
 const previewing = ref(false)
+const deletesConfirmed = ref(false)
 const view = ref<'manifest' | 'defaults'>('manifest')
 /** Sources that could not be read ("name (reason)"): shown only when no source holds the chart. */
 const sourceErrors = ref<string[]>([])
@@ -128,6 +134,8 @@ watch([sourceName, version], () => {
   preview.value = null
   previewError.value = ''
 })
+// A confirmation is for the deletes it was given for: going back drops it.
+watch(step, () => { deletesConfirmed.value = false })
 // A source switch picks that source's own default version.
 function pickSource(name: string) {
   if (name === sourceName.value) return
@@ -152,7 +160,8 @@ const validation = computed(() => {
 const finished = computed(() => !!op.result.value || !!op.runError.value)
 const canPreview = computed(() => !!version.value && !validation.value && !previewing.value)
 const previewBlocks = computed(() => !!preview.value && (preview.value.denied.length > 0 || preview.value.applyErrors.length > 0))
-const canApply = computed(() => step.value === 'preview' && !!preview.value && !previewBlocks.value &&
+const deletesOk = computed(() => !needsConfirmation(preview.value?.removedObjects ?? []) || deletesConfirmed.value)
+const canApply = computed(() => step.value === 'preview' && !!preview.value && !previewBlocks.value && deletesOk.value &&
   op.allowed.value && !op.running.value && !finished.value)
 
 const desktop = isDesktopMode()
@@ -171,6 +180,7 @@ async function toPreview() {
   previewing.value = true
   previewError.value = ''
   preview.value = null
+  deletesConfirmed.value = false
   view.value = 'manifest'
   step.value = 'preview'
   try {
@@ -275,6 +285,10 @@ const { dialogRef } = useDialogKeyboard({
         <p v-if="previewing" class="text-sm text-muted-foreground">Downloading and rendering…</p>
         <p v-else-if="previewError" class="text-sm text-status-error" data-testid="helm-upgrade-preview-error">{{ previewError }}</p>
         <div v-else-if="preview" class="flex-1 min-h-0 flex flex-col gap-2">
+          <HelmRemovedObjects
+            v-model="deletesConfirmed" :objects="preview.removedObjects" :disabled="op.running.value || finished"
+          />
+          <HelmChangedDefaults :changes="preview.changedDefaults" :more="preview.moreChangedDefaults" />
           <div
             v-if="preview.droppedValues.length"
             class="flex items-start gap-2 rounded-sm bg-status-warning/10 p-2 text-sm text-status-warning"

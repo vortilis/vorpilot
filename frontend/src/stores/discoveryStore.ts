@@ -633,6 +633,21 @@ export const useDiscoveryStore = defineStore('discovery', () => {
   }
 
   /**
+   * The kind an address names for the create page, which must not guess:
+   * a full key is that kind; a bare plural is the one group serving it, or
+   * every candidate when several do (CRDs: Istio's and Gateway API's
+   * gateways) — resolveResourceKey would take the first. Read from the
+   * current resources, so it never holds another cluster's names.
+   */
+  function resolveCreateKey(resourceType: string): ApiResource | { ambiguous: ApiResource[] } | null {
+    const direct = resources.value.get(resourceType)
+    if (direct) return direct
+    const candidates = [...resources.value.values()].filter(resource => resource.name === resourceType)
+    if (candidates.length === 0) return null
+    return candidates.length === 1 ? candidates[0] : { ambiguous: candidates }
+  }
+
+  /**
    * Get GVR (Group, Version, Resource) for a resource type
    * Returns memoized object to avoid creating new references on every call
    *
@@ -757,5 +772,6 @@ export const useDiscoveryStore = defineStore('discovery', () => {
     hasVerb,
     hasCollision,
     resolveResourceKey,
+    resolveCreateKey,
   }
 })

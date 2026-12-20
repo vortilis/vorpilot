@@ -24,6 +24,28 @@ app tells its users after an update is not this file but its own notes,
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-20
+
+### Desktop and Server CE — added
+
+- Create opens a page for the kind instead of a dialog: Deployments, StatefulSets, DaemonSets, Jobs and CronJobs with containers, probes, hooks, security, scheduling and volumes; ConfigMaps and Secrets; Services and Ingresses; PersistentVolumeClaims and HorizontalPodAutoscalers; NetworkPolicies and PodDisruptionBudgets; Roles, ClusterRoles and their bindings. Any other kind gets a page built from its OpenAPI schema. A page previews the manifest and checks it with a dry run before it creates.
+- Helm: a release whose records use APIs the cluster no longer serves can be mapped to served ones, as `helm mapkubeapis` does, a release stuck pending included.
+- Helm: the upgrade, values, rollback and uninstall dialogs list what the operation deletes and what goes with it (a CRD's objects, a namespace's contents, a volume's data); a chart upgrade lists the defaults it changes.
+- Upgrade tab: webhooks, APIs and conversions whose backend runs but serves nothing.
+
+### Desktop and Server CE — fixed
+
+- Helm: a chart that renders a List (per-replica Services or Ingresses) is no longer refused.
+
+### Desktop — added
+
+- Add from cloud: the GKE and EKS clusters your gcloud and aws identities can see, added to your kubeconfig. An identity remembered for sync lets Sync cloud clusters add new clusters, update changed addresses and certificates and offer to remove deleted ones, with Undo.
+- A cluster's page signs in through its cloud's CLI when the session has expired, and says when the cluster refuses an identity whose session is valid, with what to give the administrator.
+
+### Desktop — fixed
+
+- The login shell is read once at start with a deadline; a slow or broken startup file is named in a banner instead of cloud CLIs not being found.
+
 ## [0.15.0] - 2026-12-14
 
 ### Desktop and Server CE — added

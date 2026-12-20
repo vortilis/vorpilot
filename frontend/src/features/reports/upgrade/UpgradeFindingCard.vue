@@ -2,12 +2,14 @@
   UpgradeFindingCard — one finding of the upgrade check. Folded, it is one
   line: severity, title and how many objects it names; open, it adds the
   detail, the action and when it is due, what was seen (evidence), and the
-  objects (links to their pages when the cluster serves the kind; the first
+  objects (links to their pages when the cluster serves the kind, a Helm
+  release's to the release's page; the first
   few shown, the rest behind a toggle, and a count past what Scout listed).
   The section above it owns whether it is open (UpgradeFindingSection).
 -->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ChevronRight, CircleAlert, Info, OctagonX } from 'lucide-vue-next'
 import { useResourceNavigation } from '@/composables/useResourceNavigation'
 import type { UpgradeFinding, UpgradeObject } from '@/services/adapters/types-upgrade'
@@ -17,8 +19,12 @@ const props = defineProps<{ finding: UpgradeFinding; open: boolean }>()
 defineEmits<{ toggle: [] }>()
 
 const SHOWN = 5
+// A Helm release is no Kubernetes resource: its link is the release's page.
+const HELM_RELEASE = 'helm-release'
 const expanded = ref(false)
 const { navigateToByKindKey } = useResourceNavigation()
+const route = useRoute()
+const router = useRouter()
 
 const icon = computed(() => ({ blocker: OctagonX, warning: CircleAlert, info: Info })[props.finding.severity])
 const tone = computed(() => ({
@@ -26,11 +32,21 @@ const tone = computed(() => ({
 })[props.finding.severity])
 const severityLabel = computed(() => SEVERITY_LABELS[props.finding.severity])
 
-const objectCount = computed(() => props.finding.objects.length + props.finding.moreObjects)
+// A Helm release named first is where the finding is fixed, not one of the
+// objects it counts.
+const objectCount = computed(() =>
+  props.finding.objects.filter(o => o.resourceType !== HELM_RELEASE).length + props.finding.moreObjects)
 const objects = computed(() => (expanded.value ? props.finding.objects : props.finding.objects.slice(0, SHOWN)))
 const hidden = computed(() => props.finding.objects.length - objects.value.length)
 
 function goTo(object: UpgradeObject) {
+  if (object.resourceType === HELM_RELEASE) {
+    void router.push({
+      name: 'helm-release',
+      params: { cluster: route.params.cluster as string, namespace: object.namespace, release: object.name },
+    })
+    return
+  }
   navigateToByKindKey(object.resourceType, object.name, { namespace: object.namespace || undefined })
 }
 </script>

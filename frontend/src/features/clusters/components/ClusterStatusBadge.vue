@@ -2,14 +2,17 @@
 /**
  * ClusterStatusBadge — a cluster's state as a dot and a word, the words of the
  * cluster page: Connected, Checking, Connecting, Sign-in needed, Sign-in
- * expired, Unreachable. Sign-in states are calm gray (they wait for the user,
- * as in the cluster switcher), a failure red.
+ * expired, Access refused, Unreachable. Sign-in states are calm gray (they
+ * wait for the user, as in the cluster switcher), a failure red. "Access
+ * refused" is the cluster page's own reading of a rejected sign-in (the
+ * cloud's session is valid, the cluster does not let the identity in): the
+ * page says so with `refused`.
  */
 import { computed } from 'vue'
 import type { ClusterInfo } from '@/services/adapters/types'
 import { isNeedsAuth } from '@/lib/clusterDisplay'
 
-const props = defineProps<{ cluster: ClusterInfo; probing?: boolean }>()
+const props = defineProps<{ cluster: ClusterInfo; probing?: boolean; refused?: boolean }>()
 
 const view = computed(() => {
   const { status } = props.cluster
@@ -18,6 +21,7 @@ const view = computed(() => {
   if (props.probing) return { label: 'Connecting', dot: 'bg-muted-foreground animate-pulse' }
   if (status === 'CLUSTER_STATUS_UNVERIFIED') return { label: 'Sign-in needed', dot: 'bg-muted-foreground' }
   if (status === 'CLUSTER_STATUS_UNHEALTHY') {
+    if (props.refused) return { label: 'Access refused', dot: 'bg-status-error' }
     return isNeedsAuth(props.cluster)
       ? { label: 'Sign-in expired', dot: 'bg-muted-foreground' }
       : { label: 'Unreachable', dot: 'bg-status-error' }

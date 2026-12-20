@@ -158,6 +158,53 @@ func TestRefusalOwnReleaseThenGuards(t *testing.T) {
 	}
 }
 
+// A guard sees the operation; this server's and the guards' reasons come
+// before the records'.
+func TestRefusalOperationAndOrder(t *testing.T) {
+	s := NewHelmService(nil, nil, nil)
+	s.AddReleaseGuard(func(_ context.Context, _ string, release GuardedRelease) string {
+		if release.Operation == pbv1.HelmOperationKind_HELM_OPERATION_KIND_UNINSTALL {
+			return "no uninstall"
+		}
+		return ""
+	})
+	web := GuardedRelease{Namespace: "apps", Name: "web", Chart: "web", Operation: pbv1.HelmOperationKind_HELM_OPERATION_KIND_UPGRADE_CHART}
+	if reason := s.refusal(t.Context(), "c", web, false); reason != "" {
+		t.Fatalf("upgrade: %q", reason)
+	}
+	web.Operation = pbv1.HelmOperationKind_HELM_OPERATION_KIND_UNINSTALL
+	if reason := s.refusal(t.Context(), "c", web, false); reason != "no uninstall" {
+		t.Fatalf("uninstall: %q", reason)
+	}
+	if got := firstReason("", "the records' reason"); got != "the records' reason" {
+		t.Fatalf("records only: %q", got)
+	}
+	if got := firstReason("a guard's reason", "the records' reason"); got != "a guard's reason" {
+		t.Fatalf("guard first: %q", got)
+	}
+}
+
+// A rollback or an uninstall run after the release changed since its plan is
+// refused: what it deletes was listed for another revision.
+func TestPrepareUpgrade_RollbackAndUninstallSincePlan(t *testing.T) {
+	s := NewHelmService(nil, nil, nil)
+	latest := &helm.Release{Version: 5}
+	for _, kind := range []ops.Kind{ops.Rollback, ops.Uninstall} {
+		req := &pbv1.RunHelmOperationRequest{ExpectedRevision: 4}
+		if err := s.prepareUpgrade(t.Context(), req, &ops.Request{Kind: kind}, latest); status.Code(err) != codes.FailedPrecondition {
+			t.Errorf("%v changed: %v", kind, err)
+		}
+		req.ExpectedRevision = 5
+		if err := s.prepareUpgrade(t.Context(), req, &ops.Request{Kind: kind}, latest); err != nil {
+			t.Errorf("%v unchanged: %v", kind, err)
+		}
+		req.ExpectedRevision = 0
+		if err := s.prepareUpgrade(t.Context(), req, &ops.Request{Kind: kind}, latest); err != nil {
+			t.Errorf("%v from an older client: %v", kind, err)
+		}
+	}
+}
+
 func TestOperationTimeoutOption(t *testing.T) {
 	if s := NewHelmService(nil, nil, nil); s.ops.timeout != ops.DefaultTimeout {
 		t.Fatalf("default %v", s.ops.timeout)

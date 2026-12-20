@@ -203,8 +203,14 @@ func TestEvaluate_HelmReleaseUsingGoneKinds(t *testing.T) {
 	require.Len(t, helm, 1)
 	require.True(t, helm[0].Step.IsZero(), "already broken, whatever the target")
 	require.Equal(t, SeverityBlocker, helm[0].Severity)
-	require.Len(t, helm[0].Objects, 1, "a group whose discovery failed is unknown, not gone")
+	require.Len(t, helm[0].Objects, 2, "a group whose discovery failed is unknown, not gone")
+	require.Equal(t, ObjectRef{Kind: "Helm release", ResourceType: HelmReleaseType, Namespace: "apps", Name: "web"}, helm[0].Objects[0],
+		"the release comes first, linking to its page")
+	require.Equal(t, "old", helm[0].Objects[1].Name)
 	require.Equal(t, 4, helm[0].MoreObjects, "the kind's objects past the cap are counted")
+
+	facts.Helm[0].Kinds = facts.Helm[0].Kinds[1:]
+	require.Empty(t, findings(Evaluate(facts, testSupport(t), testNow), CheckHelmAPIs), "only served or unknown kinds: no finding")
 	removed := findings(report, CheckRemovedAPIs)
 	require.Len(t, removed, 1)
 	require.Equal(t, "flowcontrol.apiserver.k8s.io.flowschemas", removed[0].Objects[0].ResourceType)

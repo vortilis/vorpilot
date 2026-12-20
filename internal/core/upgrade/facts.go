@@ -35,9 +35,11 @@ type Facts struct {
 	ComponentsCoverage Coverage
 
 	// Unserved are the Services admission webhooks, aggregated APIs and CRD
-	// conversions call that do not exist or select no pods; OutsideBackends
-	// counts what is served from outside the cluster (an address, a Service
-	// without a selector: the provider's, usually), which is not followed.
+	// conversions call that nothing serves: gone, selecting no pods, with no
+	// pod ready, or that the API server cannot reach (BackendMissing);
+	// OutsideBackends counts what is served from outside the cluster (an
+	// address, a Service without a selector: the provider's, usually), which
+	// is not followed.
 	Unserved         []BackendFacts
 	OutsideBackends  int
 	BackendsCoverage Coverage
@@ -200,7 +202,22 @@ const (
 	MissingNone    BackendMissing = ""
 	MissingService BackendMissing = "service" // its Service does not exist
 	MissingPods    BackendMissing = "pods"    // its Service selects no pods
+	MissingReady   BackendMissing = "ready"   // its Service selects pods, none of them ready
+	// MissingUnreachable: the API server's calls to it fail, with no other
+	// cause found — an APIService it reports unavailable (its Service healthy,
+	// unread or without a selector), a webhook's or conversion's headless
+	// Service, or its port with nothing ready behind it.
+	MissingUnreachable BackendMissing = "unreachable"
 )
+
+// UnavailableAPI is an APIService the API server reports unavailable: the
+// condition's reason, and for a reason the check has no words for, its
+// message on one line, without addresses.
+type UnavailableAPI struct {
+	Name    string
+	Reason  string
+	Message string
+}
 
 // BackendFacts is a Service in the cluster that admission webhooks, an
 // aggregated API or CRDs' conversion call, of one kind and failure policy.
@@ -221,13 +238,25 @@ type BackendFacts struct {
 	Covers      []string
 	MoreCovered int
 	Missing     BackendMissing
+	// Unavailable are the APIServices among Names the API server reports
+	// unavailable (up to maxObjects; MoreUnavailable counts the rest).
+	Unavailable     []UnavailableAPI
+	MoreUnavailable int
+	// Unreachable says, for a webhook or conversion the API server cannot
+	// reach (MissingUnreachable), why: "the Service is headless".
+	Unreachable string
+	// Provider: the cloud provider manages these APIServices, so deleting
+	// them is no advice.
+	Provider bool
 }
 
 // ConversionFacts is a CRD whose versions a webhook converts: its Service
-// (namespace/name), "" when it calls an address.
+// (namespace/name), "" when it calls an address, and the Service port it
+// calls (0: the default, 443).
 type ConversionFacts struct {
 	CRD     string
 	Service string
+	Port    int32
 }
 
 // DeprecatedRequest is one series of apiserver_requested_deprecated_apis.

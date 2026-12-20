@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * ListEditor — a list of single-line strings for a create-form field (command,
- * arguments, container ports). Emits a new array on every change.
+ * arguments, a list drawn from a schema). Emits a new array on every change.
  */
 import { Plus, X } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'

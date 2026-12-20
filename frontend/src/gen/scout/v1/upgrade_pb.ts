@@ -384,7 +384,8 @@ export const UpgradeFindingSchema: GenMessage<UpgradeFinding> = /*@__PURE__*/
 
 /**
  * UpgradeObject is an object a finding names. resource_type is Scout's
- * resource key for links; "" when the cluster does not serve the kind.
+ * resource key for links; "" when the cluster does not serve the kind;
+ * "helm-release" for a Helm release (the link goes to the release's page).
  *
  * @generated from message scout.v1.UpgradeObject
  */

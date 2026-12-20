@@ -4,6 +4,7 @@
  * URL Structure:
  * - / → Home (no cluster context)
  * - /kubeconfig → the kubeconfig files' contexts, clusters and users (Desktop)
+ * - /kubeconfig/cloud?step=X → add clusters from a cloud through its CLI (Desktop)
  * - /clusters → every cluster as a card (Desktop)
  * - /clusters/:context → one cluster's page; does not select the cluster (Desktop)
  * - /c/:cluster/:resourceType → Resource list view (all namespaces)
@@ -36,6 +37,7 @@ import { buildEffectivePath } from '@/lib/parseViewFilters'
 import { consumeSavedRoute, isDesktopMode } from '@/composables/usePlatform'
 import { CLUSTER_HEALTH_TABS } from '@/features/reports/clusterHealthTabs'
 import AppLayout from '@/layouts/AppLayout.vue'
+import { trackPreviousRoute } from './previousRoute'
 
 // Augment vue-router's RouteMeta interface to include all keys consumed by
 // router code (`isReport`, `isDetail`, `hasBackNav`, …). Partial augmentation replaces the empty default
@@ -52,14 +54,20 @@ declare module 'vue-router' {
      */
     isDetail?: boolean
     /**
+     * A detail view whose query is not part of its target (the create page
+     * reads ?ns= once, as the namespace to start with): AppLayout keys it on
+     * its path alone, so a namespace switch in the sidebar never remounts it.
+     */
+    queryNotTarget?: boolean
+    /**
      * True for views that should respond to Backspace / Escape with
      * router.back() via the global keyboard layer. Consumed by
      * useGlobalKeyboard ('global.back' L99-106, 'global.escape' L143-146),
      * which triggers router.back() when `route.meta.isDetail OR
      * route.meta.hasBackNav` is true. Detail views activate via the
      * isDetail branch and do NOT set hasBackNav. Currently set on:
-     * /settings, /compare, /kubeconfig, /clusters, /clusters/:context and the
-     * /reports/* routes.
+     * /settings, /compare, /kubeconfig, /kubeconfig/cloud, /clusters,
+     * /clusters/:context and the /reports/* routes.
      */
     hasBackNav?: boolean
     /**
@@ -138,6 +146,18 @@ const routes: RouteRecordRaw[] = [
         path: 'kubeconfig',
         name: 'kubeconfig',
         component: () => import('@/features/kubeconfig/KubeconfigView.vue'),
+        meta: { hasBackNav: true },
+        beforeEnter: () => (isDesktopMode() ? undefined : '/'),
+      },
+
+      // Add from cloud (Desktop): the cloud CLIs on this machine list clusters
+      // and write their entries into a kubeconfig file. Its step is in the
+      // query (?step=); ?mode=sync syncs what it wrote. Off Desktop there are
+      // no such CLIs: it goes home.
+      {
+        path: 'kubeconfig/cloud',
+        name: 'kubeconfig-cloud',
+        component: () => import('@/features/cloud/CloudPage.vue'),
         meta: { hasBackNav: true },
         beforeEnter: () => (isDesktopMode() ? undefined : '/'),
       },
@@ -295,6 +315,15 @@ const routes: RouteRecordRaw[] = [
             children: CLUSTER_HEALTH_TABS.map((tab) => ({ path: tab.path, name: tab.routeName, component: tab.component })),
           },
 
+          // Create from a form: a kind's own form (createTargets.ts), or the generic page for any other kind.
+          // Matches: /c/:cluster/create/:resourceType?ns=<namespace to start with>, the type being the kind's key
+          {
+            path: 'create/:resourceType',
+            name: 'cluster-create',
+            component: () => import('@/features/resources/views/CreateView.vue'),
+            meta: { isDetail: true, queryNotTarget: true },
+          },
+
           // Deploy manifest view (MUST be before :resourceType catch-all)
           // Matches: /c/:cluster/deploy
           {
@@ -348,6 +377,9 @@ export const router = createRouter({
   history: createWebHashHistory(),
   routes,
 })
+
+// Where Back really goes, for the create page's Cancel (previousRoute.ts).
+trackPreviousRoute(router)
 
 // Carry plain-text filter across sidebar navigation.
 // Column terms (status:Running) stripped — they reference resource-specific columns.

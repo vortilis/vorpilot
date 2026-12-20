@@ -34,7 +34,7 @@ function release(readme: string): HelmReleaseDetail {
     },
     notes: '', firstDeployed: '', chartDescription: '', kubeVersion: '',
     userValuesYaml: '', defaultValuesYaml: '', computedValuesYaml: '', manifest: '',
-    subcharts: [], hooks: [], resources: [], readme,
+    subcharts: [], hooks: [], resources: [], readme, unservedApis: [],
   }
 }
 

@@ -66,9 +66,12 @@ PRODUCTS: dict[str, tuple[str, list[tuple[str, str, str]]]] = {
         ("eol", "End of Support", "Standard support"),
         ("eoes", "Extended Support", "Extended support"),
     ]),
+    # endoflife.date calls the end of GKE's 14-month window "Standard Support"
+    # (it said "Maintenance Support" until 2026-12; the dates did not change) and
+    # lists an Extended channel's end as "eoes", which this check does not use.
     "google-kubernetes-engine": ("GKE", [
         ("eoas", "Active Support", "Standard support"),
-        ("eol", "Maintenance Support", "Maintenance support"),
+        ("eol", "Standard Support", "Maintenance support"),
     ]),
     "azure-kubernetes-service": ("AKS", [
         ("eol", "Support", "Standard support"),

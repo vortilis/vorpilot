@@ -444,7 +444,7 @@ var unixShellNames = []string{"zsh", "bash", "sh", "fish"}
 // same basename (system vs Homebrew bash) are BOTH kept — the frontend
 // disambiguates them by their displayed path. Only existing, executable files
 // appear, so a non-existent shell can never be listed. PATH already carries the
-// Homebrew/asdf dirs here via BootstrapPATH (pathbootstrap.go).
+// login shell's Homebrew/asdf dirs here (ReadShellEnv at start, shellenv.go).
 func detectUnixShells() []ShellChoice {
 	seen := make(map[string]bool) // key: canonical (symlink-resolved) path
 	var out []ShellChoice

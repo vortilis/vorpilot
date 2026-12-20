@@ -198,6 +198,9 @@ func (s *HelmService) GetHelmRelease(ctx context.Context, req *pbv1.GetHelmRelea
 	if err != nil {
 		return nil, helmError(err, req.GetClusterId(), "failed to read helm release")
 	}
+	if req.GetRevision() == 0 {
+		resp.UnservedApis = unservedAPIs(ctx, reader, req.GetNamespace(), req.GetName())
+	}
 	return resp, nil
 }
 

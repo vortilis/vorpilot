@@ -4,7 +4,9 @@
 // permissions and dry-run applies each object, its upgrade hooks' included,
 // and compares the chart's defaults; RunHelmOperation (helm_ops.go) downloads
 // it again and runs the upgrade only if the release and the archive are still
-// the ones previewed (revision and digest). The chart is the release's own: a
+// the ones previewed (revision and digest). The preview also says what the
+// upgrade deletes and which defaults the new version changes for values the
+// user does not set, both from the revision Helm upgrades from. The chart is the release's own: a
 // source answering with another chart or version is refused. Archives live in
 // memory for one call.
 package service
@@ -94,6 +96,26 @@ func valuesYAML(values map[string]any) (string, error) {
 	return string(out), err
 }
 
+// compareDefaults fills resp's comparison of the chart's defaults: the
+// user's values the new version no longer declares, the defaults it changes
+// for the others, and both versions as YAML.
+func compareDefaults(resp *pbv1.PreviewHelmChartUpgradeResponse, values, oldDefaults, newDefaults map[string]any) error {
+	resp.DroppedValues = helm.DroppedValuePaths(values, oldDefaults, newDefaults)
+	changed, more := helm.ChangedDefaults(values, oldDefaults, newDefaults)
+	for _, c := range changed {
+		resp.ChangedDefaults = append(resp.ChangedDefaults, &pbv1.HelmChangedDefault{Path: c.Path, From: c.From, To: c.To})
+	}
+	resp.MoreChangedDefaults = int32(more)
+	var err error
+	if resp.DefaultValuesFromYaml, err = valuesYAML(oldDefaults); err != nil {
+		return status.Errorf(codes.Internal, "chart defaults: %v", err)
+	}
+	if resp.DefaultValuesToYaml, err = valuesYAML(newDefaults); err != nil {
+		return status.Errorf(codes.Internal, "chart defaults: %v", err)
+	}
+	return nil
+}
+
 // PreviewHelmChartUpgrade implements pbv1.HelmServiceServer.
 func (s *HelmService) PreviewHelmChartUpgrade(ctx context.Context, req *pbv1.PreviewHelmChartUpgradeRequest) (*pbv1.PreviewHelmChartUpgradeResponse, error) {
 	values, err := parseValues(req.GetValuesYaml())
@@ -114,6 +136,9 @@ func (s *HelmService) PreviewHelmChartUpgrade(ctx context.Context, req *pbv1.Pre
 	if err != nil {
 		return nil, helmError(err, clusterID, "failed to check helm release")
 	}
+	if err := upgradeRefusal(ctx, reader, namespace, name); err != nil {
+		return nil, err
+	}
 	target, digest, err := s.downloadChart(ctx, req.GetSource(), latest.Chart.Metadata.Name, req.GetChartVersion())
 	if err != nil {
 		return nil, err
@@ -130,28 +155,28 @@ func (s *HelmService) PreviewHelmChartUpgrade(ctx context.Context, req *pbv1.Pre
 		return nil, previewError(err, clusterID)
 	}
 	// Both sides as the release stores them: the chart's values with its
-	// enabled subcharts' defaults merged in (the latest revision's are so).
+	// enabled subcharts' defaults merged in. The old side is the revision Helm
+	// upgrades from (a failed latest revision is not what the cluster runs).
 	newDefaults := res.ChartValues
 	if newDefaults == nil {
 		newDefaults = target.Values
 	}
+	base, current, err := reader.UpgradeBaseOrLatest(ctx, namespace, name)
+	if err != nil {
+		return nil, helmError(err, clusterID, "failed to check helm release")
+	}
 	resp := &pbv1.PreviewHelmChartUpgradeResponse{
-		Manifest:      res.Manifest,
-		DroppedValues: helm.DroppedValuePaths(values, latest.Chart.Values, newDefaults),
-		AppVersion:    target.Metadata.AppVersion,
-		Hooks:         helm.HookMessages(res.Hooks, namespace),
-		ChartDigest:   digest,
-		Revision:      int32(latest.Version),
+		Manifest:    res.Manifest,
+		AppVersion:  target.Metadata.AppVersion,
+		Hooks:       helm.HookMessages(res.Hooks, namespace),
+		ChartDigest: digest,
+		Revision:    int32(latest.Version),
 	}
-	if resp.DefaultValuesFromYaml, err = valuesYAML(latest.Chart.Values); err != nil {
-		return nil, status.Errorf(codes.Internal, "chart defaults: %v", err)
+	if err := compareDefaults(resp, values, current.Chart.Values, newDefaults); err != nil {
+		return nil, err
 	}
-	if resp.DefaultValuesToYaml, err = valuesYAML(newDefaults); err != nil {
-		return nil, status.Errorf(codes.Internal, "chart defaults: %v", err)
-	}
-	if resp.Denied, resp.PermissionsUnknown, err = reader.ReviewManifest(ctx, namespace, name, res.Manifest, res.Hooks); err != nil {
-		return nil, helmError(err, clusterID, "failed to review helm chart upgrade")
-	}
+	resp.RemovedObjects = reader.UpgradeRemovals(ctx, namespace, base, res.Manifest)
+	resp.Denied, resp.PermissionsUnknown = reader.ReviewManifest(ctx, namespace, current, res.Manifest, res.Hooks)
 	if resp.ApplyErrors, err = ops.DryRunApply(ctx, config, namespace, res.Manifest, res.Hooks, latest.ServerSideApply()); err != nil {
 		return nil, previewError(err, clusterID)
 	}

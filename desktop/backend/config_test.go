@@ -11,6 +11,8 @@
 // - AddCustomKubeconfigPath: valid file, invalid file, duplicate
 // - RemoveCustomKubeconfigPath: remove existing, remove a selected one (the others stay selected)
 // - SetKubeconfigPaths preserves CustomPaths
+// - saveAppConfig replaces the file whole (no temporary left) and readable by
+//   its owner only; updateAppConfig writes nothing when its mutate reports no change
 // - GetKubeconfigSettings: the selection, a selected file missing from the list stays listed
 // - KubeconfigConflicts: names shared by files, in precedence order, unreadable files skipped
 // - KubeconfigLoadProblem: the files in use told without secrets, "" when they load
@@ -28,6 +30,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -530,6 +533,67 @@ func TestRemoveCustomKubeconfigPath_KeepsOtherSelected(t *testing.T) {
 	cfg := LoadAppConfigFrom(appConfigPath())
 	if !reflect.DeepEqual(cfg.KubeconfigPaths, []string{first, last}) {
 		t.Errorf("expected [%q %q], got %q", first, last, cfg.KubeconfigPaths)
+	}
+}
+
+// TestSaveAppConfig_AtomicReplace: the save replaces config.json whole and
+// leaves no temporary file next to it.
+func TestSaveAppConfig_AtomicReplace(t *testing.T) {
+	path := isolateAppConfig(t)
+	if err := saveAppConfig(AppConfig{KubeconfigPaths: []string{"/a"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := saveAppConfig(AppConfig{KubeconfigPaths: []string{"/b"}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := LoadAppConfigFrom(path).KubeconfigPaths; !reflect.DeepEqual(got, []string{"/b"}) {
+		t.Fatalf("paths = %q, want [/b]", got)
+	}
+	entries, err := os.ReadDir(filepath.Dir(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("config dir holds %d entries, want only config.json", len(entries))
+	}
+}
+
+// TestSaveAppConfig_OwnerOnly: the saved file is readable by its owner only,
+// an older one readable by others too included.
+func TestSaveAppConfig_OwnerOnly(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows keeps no Unix mode bits")
+	}
+	path := isolateAppConfig(t)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`{"customPaths":["/a"]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := updateAppConfig(func(cfg *AppConfig) bool {
+		cfg.KubeconfigPaths = []string{"/a"}
+		return true
+	}); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mode := info.Mode().Perm(); mode != 0o600 {
+		t.Fatalf("config.json mode = %o, want 600", mode)
+	}
+}
+
+// TestUpdateAppConfig_NoChangeNoWrite: a mutate that reports no change writes nothing.
+func TestUpdateAppConfig_NoChangeNoWrite(t *testing.T) {
+	path := isolateAppConfig(t)
+	if err := updateAppConfig(func(*AppConfig) bool { return false }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("config.json written without a change: %v", err)
 	}
 }
 

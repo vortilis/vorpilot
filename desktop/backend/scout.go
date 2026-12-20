@@ -54,6 +54,9 @@ type ScoutBackend struct {
 	// Local shell management (desktop only)
 	shellManager *ShellManager
 
+	// cloud — the add-from-cloud wizard (cloud_service.go).
+	cloud *cloudService
+
 	// Embedded mode optimizations (set during NewScoutBackend)
 	localDownloadEnabled bool // AllowLocalTargetPath — Scout writes to disk, VorP gets progress only
 
@@ -76,6 +79,9 @@ func NewScoutBackend() (*ScoutBackend, error) {
 	// second, but that is an inference from second-grained log timestamps
 	// rather than a measurement.
 	StartupProbe("B4a", "before-scout-new")
+	// The kubeconfig files Scout is about to watch: the wizard's write needs
+	// a restart for any other (cloud_selection.go).
+	recordWatchedKubeconfigs()
 	scoutApp, err := embedded.NewWithConfig(cfg)
 	if err != nil {
 		return nil, err
@@ -126,6 +132,8 @@ func NewScoutBackend() (*ScoutBackend, error) {
 		shellManager:         NewShellManager(),
 		localDownloadEnabled: cfg.Lifecycle.Download.AllowLocalTargetPath,
 	}
+
+	backend.cloud = newCloudService(cloudProviders(), kubeconfigEdits, backend.emitEvent)
 
 	// Layer 3: start TTL reaper bound to serverCtx. Exits cleanly
 	// on Shutdown when serverCancel fires.
@@ -256,6 +264,10 @@ func runEmbeddedScout(ctx context.Context, app *embedded.App) {
 func (b *ScoutBackend) SetContext(ctx context.Context) {
 	// Wails context is used for EventsEmit only (not for Scout server)
 	b.wailsCtx = ctx
+	// A late answer of the login shell (shellenv.go) reaches the page's banner.
+	// Registered here, after wailsCtx is set: the state's lock orders this write
+	// before the late answer's read of it.
+	startupShellEnv.setOnChange(func(status ShellEnvStatus) { b.emitEvent(shellEnvChangedEvent, status) })
 
 	// Initialize shell manager with Wails context for event emission
 	if b.shellManager != nil {

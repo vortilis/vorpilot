@@ -43,6 +43,32 @@ export interface ReleaseEntry {
 
 export const RELEASES: readonly ReleaseEntry[] = [
   {
+    version: '0.16.0',
+    items: [
+      {
+        title: 'Create from a form',
+        text: 'Create opens a page for the kind: workloads with their containers, Services and Ingresses, ConfigMaps and Secrets, storage, autoscalers, policies and RBAC, any other kind from its schema. Preview the manifest before you create.',
+        icon: 'FilePlus2',
+      },
+      {
+        title: 'Add clusters from your cloud',
+        text: 'Find the GKE and EKS clusters your gcloud and aws sign-ins can see, add them to your kubeconfig and keep them in sync.',
+        screen: 'kubeconfig',
+      },
+      {
+        title: 'Map a Helm release off removed APIs',
+        text: 'A release whose records use APIs the cluster no longer serves can be mapped to served ones, as helm mapkubeapis does.',
+        screen: 'helm-releases',
+      },
+    ],
+    also: [
+      'Helm dialogs list what an operation deletes and what goes with it',
+      'Upgrade tab: webhooks, APIs and conversions whose backend runs but serves nothing',
+      'A cluster\'s page signs in through its cloud\'s CLI when the session has expired',
+      'The login shell is read once at start; a slow startup file is named in a banner',
+    ],
+  },
+  {
     version: '0.15.0',
     items: [
       {

@@ -201,6 +201,16 @@ func TestCheckInstall(t *testing.T) {
 		t.Fatalf("%+v %v %v", check, err, *created)
 	}
 
+	// A List is checked as its items, as Helm creates them.
+	client, mapper, created = installClient(t)
+	list := "apiVersion: v1\nkind: List\nmetadata: {name: per-replica}\nitems:\n" +
+		"- {apiVersion: v1, kind: ConfigMap, metadata: {name: one, namespace: data}}\n" +
+		"- {apiVersion: v1, kind: ConfigMap, metadata: {name: two, namespace: data}}\n"
+	check, err = checkInstall(t.Context(), client, mapper, InstallTarget{Namespace: "apps", Release: "web", Manifest: list, CreateNamespace: true})
+	if err != nil || len(check.Refused) != 0 || strings.Join(*created, ",") != "namespaces/apps,configmaps/one,configmaps/two" {
+		t.Fatalf("%+v %v %v", check, err, *created)
+	}
+
 	// Without create namespace a missing namespace is a refusal.
 	client, mapper, _ = installClient(t)
 	check, err = checkInstall(t.Context(), client, mapper, InstallTarget{Namespace: "apps", Release: "web", Manifest: "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: web}\n"})

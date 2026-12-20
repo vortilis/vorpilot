@@ -108,6 +108,91 @@ describe('diagnoseCluster — NEEDS_AUTH', () => {
   })
 })
 
+describe('diagnoseCluster: sign-in through the cloud CLI', () => {
+  const eks = (cloud: string) => kube('prod', { exec: exec('aws', ['eks', 'get-token', '--cluster-name', 'prod'], { cloudSignIn: cloud }) })
+
+  const browser = { cloudSignInKind: 'browser' }
+
+  it('is offered when the sign-in is what is wrong and the identity signs in in the browser', () => {
+    expect(diagnoseCluster(input(cluster({ reason: 'CLUSTER_STATUS_REASON_NEEDS_AUTH' }), eks('aws'), browser))?.cloudSignIn).toBe(true)
+    const expired = diagnoseCluster(input(cluster({ errorMessage: 'Error loading SSO Token: Token for dev does not exist. Run aws sso login' }), eks('aws'), browser))
+    expect(expired?.kind).toBe('failed')
+    expect(expired?.cloudSignIn).toBe(true)
+    const gke = kube('gke', { exec: exec('gke-gcloud-auth-plugin', [], { cloudSignIn: 'gcp' }) })
+    expect(diagnoseCluster(input(cluster({ errorMessage: 'Reauthentication failed. cannot prompt during non-interactive execution.' }), gke, browser))?.cloudSignIn).toBe(true)
+    // Not before the kind is known.
+    expect(diagnoseCluster(input(cluster({ reason: 'CLUSTER_STATUS_REASON_NEEDS_AUTH' }), eks('aws')))?.cloudSignIn).toBeFalsy()
+  })
+
+  const keyed = kube('prod', { exec: exec('aws', ['eks', 'get-token', '--cluster-name', 'prod', '--profile', 'ua'], { cloudSignIn: 'aws' }) })
+
+  it('for a profile with keys whose session is not known to hold: its keys checked, no SSO sign-in', () => {
+    const p = diagnoseCluster(input(cluster({ context: 'prod', reason: 'CLUSTER_STATUS_REASON_NEEDS_AUTH' }), keyed, { cloudSignInKind: 'keys', cloudSession: 'unknown' }))
+    expect(p?.cloudSignIn).toBeFalsy()
+    expect(p?.refused).toBeFalsy()
+    expect(p?.cause).toMatch(/access keys or role/)
+    expect(commands(p)[0]).toBe('aws sts get-caller-identity --profile ua')
+    expect(commands(p).some(c => c?.includes('sso login'))).toBe(false)
+  })
+
+  it('when the session holds, the cluster refuses the identity: said so, its mapping suspected, no sign-in', () => {
+    for (const fields of [{ ...browser, cloudSession: 'valid' }, { cloudSignInKind: 'keys', cloudSession: 'valid' }]) {
+      const p = diagnoseCluster(input(cluster({ context: 'prod', reason: 'CLUSTER_STATUS_REASON_NEEDS_AUTH' }), keyed, fields))
+      expect(p?.refused).toBe(true)
+      expect(p?.cloudSignIn).toBe(false)
+      expect(p?.title).toBe('Access refused for prod')
+      expect(p?.cause).toMatch(/Signed in to AWS, but the cluster does not let this identity in\. Most likely its aws-auth ConfigMap/)
+      expect(p?.steps.map(s => s.label)).toEqual(['Check that your identity may use the cluster', 'Find the identity to give the administrator'])
+      expect(commands(p)).toEqual(['aws sts get-caller-identity --profile ua'])
+    }
+    const gke = kube('gke', { exec: exec('gke-gcloud-auth-plugin', [], { cloudSignIn: 'gcp' }) })
+    const p = diagnoseCluster(input(cluster({ context: 'gke_p_europe-west3_web', reason: 'CLUSTER_STATUS_REASON_NEEDS_AUTH' }), gke, { ...browser, cloudSession: 'valid' }))
+    expect(p?.cause).toMatch(/Signed in to Google Cloud.*IAM role/)
+  })
+
+  it('when the cluster sees a role, gives the aws-auth entry for mapRoles and the check of who it sees', () => {
+    const sso = kube('stg', { exec: exec('aws', ['--region', 'us-east-1', 'eks', 'get-token', '--cluster-name', 'stg', '--profile', 'admin'], { cloudSignIn: 'aws' }) })
+    const role = 'arn:aws:iam::210987654321:role/AWSReservedSSO_AdministratorAccess_0123456789abcdef'
+    const p = diagnoseCluster(input(cluster({ context: 'stg', reason: 'CLUSTER_STATUS_REASON_NEEDS_AUTH' }), sso, {
+      ...browser, cloudSession: 'valid', cloudPrincipal: { name: role, kind: 'role' },
+    }))
+    expect(p?.steps[1].label).toBe('Give the administrator this aws-auth entry, for mapRoles')
+    expect(p?.steps[1].command?.text).toBe(`- rolearn: ${role}\n  username: {{SessionName}}\n  groups:\n    - <group>`)
+    expect(p?.steps[1].text).toMatch(/under mapRoles: under mapUsers it is ignored/)
+    expect(commands(p)[1]).toBe('kubectl --context stg auth whoami')
+    // A user goes to mapUsers, as userarn.
+    const user = diagnoseCluster(input(cluster({ context: 'stg', reason: 'CLUSTER_STATUS_REASON_NEEDS_AUTH' }), sso, {
+      cloudSignInKind: 'keys', cloudSession: 'valid', cloudPrincipal: { name: 'arn:aws:iam::210987654321:user/deploy', kind: 'user' },
+    }))
+    expect(user?.steps[1].command?.text).toMatch(/^- userarn: arn:aws:iam::210987654321:user\/deploy\n {2}username: deploy\n/)
+    // Not read: how to find it, in the entry's region.
+    const unread = diagnoseCluster(input(cluster({ context: 'stg', reason: 'CLUSTER_STATUS_REASON_NEEDS_AUTH' }), sso, { ...browser, cloudSession: 'valid' }))
+    expect(commands(unread)).toEqual(['aws sts get-caller-identity --profile admin --region us-east-1'])
+  })
+
+  it('when the session ended, the sign-in is offered', () => {
+    const p = diagnoseCluster(input(cluster({ reason: 'CLUSTER_STATUS_REASON_NEEDS_AUTH' }), eks('aws'), { ...browser, cloudSession: 'expired' }))
+    expect([p?.cloudSignIn, p?.refused]).toEqual([true, undefined])
+  })
+
+  it('for a Google service account: its key, not a browser sign-in', () => {
+    const k = kube('gke', { exec: exec('gke-gcloud-auth-plugin', [], { cloudSignIn: 'gcp' }) })
+    const p = diagnoseCluster(input(cluster({ errorMessage: 'Reauthentication failed.' }), k, { cloudSignInKind: 'service' }))
+    expect(p?.cloudSignIn).toBeFalsy()
+    expect(commands(p)[0]).toBe('gcloud auth activate-service-account --key-file <key-file>')
+  })
+
+  it('is not offered for another problem, or a plugin no cloud CLI signs in', () => {
+    expect(diagnoseCluster(input(cluster({ errorMessage: 'dial tcp 10.0.0.1:443: i/o timeout' }), eks('aws')))?.cloudSignIn).toBeFalsy()
+    // A role that may not sign in stays so after a sign-in.
+    const denied = diagnoseCluster(input(cluster({ errorMessage: 'An error occurred (AccessDenied) when calling the AssumeRole operation: not authorized to perform sts:AssumeRole' }), eks('aws')))
+    expect(denied?.classified?.id).toBe('aws-sts-denied')
+    expect(denied?.cloudSignIn).toBeFalsy()
+    expect(diagnoseCluster(input(cluster({ reason: 'CLUSTER_STATUS_REASON_NEEDS_AUTH' }), eks('')))?.cloudSignIn).toBeFalsy()
+    expect(diagnoseCluster(input(cluster({ reason: 'CLUSTER_STATUS_REASON_NEEDS_AUTH' })))?.cloudSignIn).toBeFalsy()
+  })
+})
+
 describe('diagnoseCluster — the kubeconfig decides first', () => {
   it('a plugin that is not installed', () => {
     const k = kube('gke_p_europe-west3_web', { exec: exec('gke-gcloud-auth-plugin', [], { path: '' }) })

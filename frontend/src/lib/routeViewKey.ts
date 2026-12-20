@@ -14,6 +14,8 @@
  *   remounts them. The rule follows isDetail rather than a per-route flag: a
  *   new detail view is safe without its author remembering a reset;
  * - every other route has no key.
+ * A detail view with meta.queryNotTarget is keyed on its path alone: its query
+ * is read once at mount (the create page's starting namespace).
  */
 import type { LocationQuery, RouteMeta } from 'vue-router'
 import { dataViewKey } from '@/composables/useIdentityChange'
@@ -38,5 +40,6 @@ function firstQueryValue(value: LocationQuery[string] | undefined): string {
 export function routeViewKey(route: RouteViewTarget, epoch: number): string | undefined {
   if (route.meta.reopenOnIdentity) return dataViewKey(epoch)
   if (!route.meta.isDetail) return undefined
+  if (route.meta.queryNotTarget) return `target:${JSON.stringify([route.path])}`
   return `target:${JSON.stringify([route.path, firstQueryValue(route.query.ns), firstQueryValue(route.query.container)])}`
 }

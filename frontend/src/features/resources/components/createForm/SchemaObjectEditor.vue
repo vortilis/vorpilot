@@ -1,12 +1,12 @@
 <script setup lang="ts">
 /**
- * SchemaObjectEditor — the fields of one object of a form built from a schema,
- * recursive. Shows the fields on screen in schema order:
- * scalars, maps and lists through FormFieldInput, objects as nested boxes,
- * lists of objects through SchemaArrayEditor, nodes the form cannot edit as a
- * "set in YAML" line. "Add field" offers the optional properties not shown
- * yet; an added field can be removed again. Edits go through the injected
- * SchemaEditor (useSchemaForm), which owns the value tree.
+ * SchemaObjectEditor — the fields of one object of a form drawn from the
+ * kind's schema, recursive, editing the form's object at path. Shows the
+ * fields on screen in schema order (schemaView.rowsOf): scalars, maps and
+ * lists through DocField, objects as nested boxes, lists of objects through
+ * SchemaArrayEditor, fields the form cannot edit as a "set in YAML" line.
+ * "Add field" offers the optional properties not shown yet; an added one can
+ * be removed again. owned: what hand-made sections own here ("Other fields").
  */
 import { computed, inject } from 'vue'
 import { Plus, X } from 'lucide-vue-next'
@@ -14,78 +14,107 @@ import { Button } from '@/components/ui/button'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import FormFieldInput from './FormFieldInput.vue'
+import DocField from './DocField.vue'
 import SchemaArrayEditor from './SchemaArrayEditor.vue'
-import { propertyNode, type ObjectNode, type SchemaNode } from '../../createForm/schemaModel'
-import {
-  addableFields, childPath, formFieldFor,
-  type ArrayValue, type ListValue, type MapValue, type ObjectValue, type ScalarValue, type TreeValue,
-} from '../../createForm/schemaValues'
-import type { FieldValue, KeyValue } from '../../createForm/fieldModel'
-import { SCHEMA_EDITOR } from '../../composables/useSchemaForm'
+import type { ObjectNode, ScalarNode, SchemaNode } from '../../createForm/schemaModel'
+import { addableOf, addProperty, removeProperty, rowsOf, scalarType, type FieldRow, type Owned } from '../../createForm/schemaView'
+import { FORM_DOC, type ChoiceOption } from '../../createForm/formDocContext'
+import { toFieldPath, type Path } from '../../createForm/objectPath'
 
 const props = defineProps<{
   node: ObjectNode
-  value: ObjectValue
-  path: string
+  path: Path
+  owned?: Owned
 }>()
 
-const editor = inject(SCHEMA_EDITOR)!
+const context = inject(FORM_DOC)!
+const doc = context.doc
+const source = computed(() => context.source()!)
 
-interface Row {
-  name: string
-  path: string
-  node: SchemaNode
-  value: TreeValue
-  required: boolean
+const rows = computed<FieldRow[]>(() => rowsOf(source.value, props.node, doc, props.path, props.owned))
+const addable = computed(() => addableOf(source.value, props.node, doc, props.path, props.owned))
+
+const PLACEHOLDERS: Partial<Record<string, string>> = {
+  intOrString: '8080 or http',
+  quantity: '500m, 1Gi',
+  integer: '0',
 }
 
-const rows = computed<Row[]>(() => props.node.properties
-  .filter(name => name in props.value.fields)
-  .map(name => ({
-    name,
-    path: childPath(props.path, name),
-    node: propertyNode(editor.source(), props.node, name),
-    value: props.value.fields[name],
-    required: props.node.required.includes(name),
-  })))
-
-const addable = computed(() => addableFields(editor.source(), props.node, props.value))
-
-function setLeaf(row: Row, next: FieldValue): void {
-  if (row.value.kind === 'scalar') editor.setText(row.value, row.path, String(next))
-  else if (row.value.kind === 'map') editor.setRows(row.value, row.path, next as KeyValue[])
-  else if (row.value.kind === 'list') editor.setItems(row.value, row.path, next as string[])
+function choices(node: ScalarNode, required: boolean): ChoiceOption[] | null {
+  const empty: ChoiceOption = { value: '', label: required ? 'Choose…' : 'Not set' }
+  if (node.type === 'boolean') {
+    const both = [{ value: 'true', label: 'true' }, { value: 'false', label: 'false' }]
+    return required ? both : [empty, ...both]
+  }
+  if (node.enum) return [empty, ...node.enum.map(value => ({ value, label: value }))]
+  return null
 }
 
-function leafValue(value: TreeValue): FieldValue {
-  if (value.kind === 'scalar') return (value as ScalarValue).text
-  if (value.kind === 'map') return (value as MapValue).rows
-  return (value as ListValue).items
+function isLeaf(node: SchemaNode): boolean {
+  return node.kind === 'scalar' || node.kind === 'map' || node.kind === 'list'
+}
+
+function errorAt(path: Path): string | undefined {
+  return doc.errors[toFieldPath(path)]
 }
 </script>
 
 <template>
   <div class="flex flex-col gap-4">
     <template v-for="row in rows" :key="row.name">
-      <div
-        v-if="row.node.kind === 'scalar' || row.node.kind === 'map' || row.node.kind === 'list'"
-        class="relative"
-      >
-        <FormFieldInput
-          :field="formFieldFor(row.name, row.node, row.required, row.path)"
-          :model-value="leafValue(row.value)"
-          :error="editor.errorAt(row.path)"
-          @update:model-value="setLeaf(row, $event)"
+      <template v-if="isLeaf(row.node)">
+        <DocField
+          v-if="row.node.kind === 'scalar' && choices(row.node, row.required)"
+          :path="row.path"
+          :label="row.name"
+          kind="choice"
+          :type="scalarType(row.node).type"
+          :rules="scalarType(row.node).rules"
+          :options="choices(row.node, row.required)!"
+          :required="row.required"
+          :hint="row.node.description"
+          :removable="!row.required"
+          @remove="removeProperty(doc, row.path, row.owned)"
         />
-        <Button
-          v-if="!row.required"
-          variant="ghost" size="icon" class="absolute -top-1.5 right-0 size-6" :title="`Remove ${row.name}`"
-          @click="editor.removeField(node, value, path, row.name)"
-        >
-          <X class="size-3.5" />
-        </Button>
-      </div>
+        <DocField
+          v-else-if="row.node.kind === 'scalar'"
+          :path="row.path"
+          :label="row.name"
+          :type="scalarType(row.node).type"
+          :rules="scalarType(row.node).rules"
+          :placeholder="PLACEHOLDERS[row.node.type]"
+          :secret="row.node.secret"
+          :required="row.required"
+          :hint="row.node.description"
+          :removable="!row.required"
+          @remove="removeProperty(doc, row.path, row.owned)"
+        />
+        <DocField
+          v-else-if="row.node.kind === 'map'"
+          :path="row.path"
+          :label="row.name"
+          kind="map"
+          :type="row.node.valueType"
+          :keep-empty="row.required"
+          :required="row.required"
+          :hint="row.node.description"
+          :removable="!row.required"
+          @remove="removeProperty(doc, row.path, row.owned)"
+        />
+        <DocField
+          v-else-if="row.node.kind === 'list'"
+          :path="row.path"
+          :label="row.name"
+          kind="list"
+          :type="row.node.itemType"
+          :placeholder="PLACEHOLDERS[row.node.itemType]"
+          :keep-empty="row.required"
+          :required="row.required"
+          :hint="row.node.description"
+          :removable="!row.required"
+          @remove="removeProperty(doc, row.path, row.owned)"
+        />
+      </template>
 
       <fieldset v-else-if="row.node.kind === 'object'" class="flex flex-col gap-3 rounded-md border border-border p-3">
         <legend class="flex items-center gap-1 px-1 text-sm font-medium">
@@ -93,24 +122,23 @@ function leafValue(value: TreeValue): FieldValue {
           <Button
             v-if="!row.required"
             variant="ghost" size="icon" class="size-6" :title="`Remove ${row.name}`"
-            @click="editor.removeField(node, value, path, row.name)"
+            @click="removeProperty(doc, row.path, row.owned)"
           >
             <X class="size-3.5" />
           </Button>
         </legend>
-        <p v-if="editor.errorAt(row.path)" class="text-xs text-destructive">{{ editor.errorAt(row.path) }}</p>
+        <p v-if="errorAt(row.path)" class="text-xs text-destructive">{{ errorAt(row.path) }}</p>
         <p v-else-if="row.node.description" class="text-xs text-muted-foreground">{{ row.node.description }}</p>
-        <SchemaObjectEditor :node="row.node" :value="row.value as ObjectValue" :path="row.path" />
+        <SchemaObjectEditor :node="row.node" :path="row.path" :owned="row.owned" />
       </fieldset>
 
       <SchemaArrayEditor
         v-else-if="row.node.kind === 'array'"
         :name="row.name"
         :node="row.node"
-        :value="row.value as ArrayValue"
         :path="row.path"
         :required="row.required"
-        @remove="editor.removeField(node, value, path, row.name)"
+        @remove="removeProperty(doc, row.path)"
       />
 
       <div v-else class="flex flex-col gap-0.5 text-sm">
@@ -118,7 +146,7 @@ function leafValue(value: TreeValue): FieldValue {
         <span class="text-xs text-muted-foreground">
           {{ row.required ? 'Set in YAML: the form cannot edit this field.' : 'Can be set in YAML.' }}
         </span>
-        <p v-if="editor.errorAt(row.path)" class="text-xs text-destructive">{{ editor.errorAt(row.path) }}</p>
+        <p v-if="errorAt(row.path)" class="text-xs text-destructive">{{ errorAt(row.path) }}</p>
       </div>
     </template>
 
@@ -134,7 +162,7 @@ function leafValue(value: TreeValue): FieldValue {
           v-for="name in addable"
           :key="name"
           class="font-mono text-xs"
-          @select="editor.addField(node, value, path, name)"
+          @select="addProperty(source, node, doc, path, name)"
         >
           {{ name }}
         </DropdownMenuItem>

@@ -27,11 +27,15 @@ package backend
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
+	"sync"
+	"time"
 
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 	"k8s.io/client-go/tools/clientcmd"
@@ -49,6 +53,10 @@ type AppConfig struct {
 	// LegacyKubeconfigPath is the one file earlier versions saved. LoadAppConfigFrom
 	// reads it as a selection of that file and clears it, so it is never written back.
 	LegacyKubeconfigPath string `json:"kubeconfigPath,omitempty"`
+	// Cloud is what the add-from-cloud wizard keeps between runs
+	// (cloud_settings.go); nil until it keeps something. A version of the app
+	// without the field drops it when it saves the file.
+	Cloud *CloudSettings `json:"cloud,omitempty"`
 }
 
 // KubeconfigFile represents a single kubeconfig file found on disk.
@@ -189,8 +197,32 @@ func ApplyKubeconfig(paths []string) {
 
 // === Config persistence helpers ===
 
-// saveAppConfig writes the given AppConfig to config.json.
-// Creates the config directory if it doesn't exist.
+// appConfigMu serialises every read-modify-write of config.json: Settings and
+// the add-from-cloud wizard both change it, and an unguarded pair of writers
+// would each save over the other's change.
+var appConfigMu sync.Mutex
+
+// updateAppConfig reads config.json, lets mutate change it and saves it when
+// mutate reports a change, all under appConfigMu.
+func updateAppConfig(mutate func(*AppConfig) bool) error {
+	appConfigMu.Lock()
+	defer appConfigMu.Unlock()
+	cfg := LoadAppConfigFrom(appConfigPath())
+	if !mutate(&cfg) {
+		return nil
+	}
+	return saveAppConfig(cfg)
+}
+
+// appConfigFileMode: the file names the person's cloud clusters and accounts
+// (CloudSettings), so only they read it. An older file readable by others
+// gets this mode the next time it is saved.
+const appConfigFileMode = 0o600
+
+// saveAppConfig writes the given AppConfig to config.json: a complete
+// temporary file renamed over it, so a crash mid-write never leaves half a
+// file (which the next start would read as defaults, dropping the selection).
+// Creates the config directory if it doesn't exist. Callers hold appConfigMu.
 func saveAppConfig(cfg AppConfig) error {
 	configPath := appConfigPath()
 	if configPath == "" {
@@ -204,11 +236,52 @@ func saveAppConfig(cfg AppConfig) error {
 	if err != nil {
 		return fmt.Errorf("failed to marshal config: %v", err)
 	}
-	if err := os.WriteFile(configPath, data, 0644); err != nil {
+	if err := writeFileAtomic(configPath, data, appConfigFileMode); err != nil {
 		fmt.Printf("[Config] Error: failed to save config: %v\n", err)
 		return fmt.Errorf("failed to save config: %v", err)
 	}
 	return nil
+}
+
+// writeFileAtomic replaces path with data through a synced temporary file in
+// the same directory (a rename does not cross volumes).
+func writeFileAtomic(path string, data []byte, mode os.FileMode) error {
+	file, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*.tmp")
+	if err != nil {
+		return err
+	}
+	name := file.Name()
+	_, writeErr := file.Write(data)
+	chmodErr := file.Chmod(mode)
+	syncErr := file.Sync()
+	closeErr := file.Close()
+	if err := errors.Join(writeErr, chmodErr, syncErr, closeErr); err != nil {
+		_ = os.Remove(name)
+		return err
+	}
+	if err := renameOver(name, path); err != nil {
+		_ = os.Remove(name)
+		return err
+	}
+	return nil
+}
+
+// renameAttempts and renameRetryDelay: on Windows a rename over a file that
+// another reader holds open (a config read without the lock, an antivirus
+// scan) is refused until it closes, which takes milliseconds.
+const (
+	renameAttempts   = 10
+	renameRetryDelay = 20 * time.Millisecond
+)
+
+// renameOver renames from over to, retrying a refusal on Windows.
+func renameOver(from, to string) error {
+	err := os.Rename(from, to)
+	for attempt := 1; err != nil && runtime.GOOS == "windows" && attempt < renameAttempts; attempt++ {
+		time.Sleep(renameRetryDelay)
+		err = os.Rename(from, to)
+	}
+	return err
 }
 
 // validateKubeconfigFile checks that path is a valid, readable kubeconfig file.
@@ -392,11 +465,11 @@ func (b *ScoutBackend) SetKubeconfigPaths(paths []string) error {
 		}
 	}
 
-	// Load existing config to preserve CustomPaths
-	cfg := LoadAppConfigFrom(appConfigPath())
-	cfg.KubeconfigPaths = paths
-
-	if err := saveAppConfig(cfg); err != nil {
+	// The rest of the config (CustomPaths) is kept as saved.
+	if err := updateAppConfig(func(cfg *AppConfig) bool {
+		cfg.KubeconfigPaths = paths
+		return true
+	}); err != nil {
 		return err
 	}
 
@@ -479,21 +552,24 @@ func (b *ScoutBackend) AddCustomKubeconfigPath(path string) error {
 		return err
 	}
 
-	cfg := LoadAppConfigFrom(appConfigPath())
-
-	// Skip if already present
-	for _, p := range cfg.CustomPaths {
-		if p == path {
-			fmt.Printf("[Config] Custom path already exists: %s\n", path)
-			return nil
+	added := false
+	if err := updateAppConfig(func(cfg *AppConfig) bool {
+		for _, p := range cfg.CustomPaths {
+			if p == path {
+				return false // already present
+			}
 		}
-	}
-
-	cfg.CustomPaths = append(cfg.CustomPaths, path)
-	if err := saveAppConfig(cfg); err != nil {
+		cfg.CustomPaths = append(cfg.CustomPaths, path)
+		added = true
+		return true
+	}); err != nil {
 		return err
 	}
-	fmt.Printf("[Config] Added custom path: %s\n", path)
+	if added {
+		fmt.Printf("[Config] Added custom path: %s\n", path)
+	} else {
+		fmt.Printf("[Config] Custom path already exists: %s\n", path)
+	}
 	return nil
 }
 
@@ -502,34 +578,31 @@ func (b *ScoutBackend) AddCustomKubeconfigPath(path string) error {
 // it was the only one the selection resets to system default.
 // Returns error on write failure; Wails maps error to rejected Promise.
 func (b *ScoutBackend) RemoveCustomKubeconfigPath(path string) error {
-	cfg := LoadAppConfigFrom(appConfigPath())
-
-	// Filter out the path
-	filtered := cfg.CustomPaths[:0]
-	for _, p := range cfg.CustomPaths {
-		if p != path {
-			filtered = append(filtered, p)
+	if err := updateAppConfig(func(cfg *AppConfig) bool {
+		cfg.CustomPaths = withoutPath(cfg.CustomPaths, path)
+		// The removed path leaves the selection too
+		selected := withoutPath(cfg.KubeconfigPaths, path)
+		if len(selected) != len(cfg.KubeconfigPaths) {
+			fmt.Printf("[Config] Removed path was selected: %q left\n", selected)
 		}
-	}
-	cfg.CustomPaths = filtered
-
-	// The removed path leaves the selection too
-	var selected []string
-	for _, p := range cfg.KubeconfigPaths {
-		if p != path {
-			selected = append(selected, p)
-		}
-	}
-	if len(selected) != len(cfg.KubeconfigPaths) {
-		fmt.Printf("[Config] Removed path was selected: %q left\n", selected)
-	}
-	cfg.KubeconfigPaths = selected
-
-	if err := saveAppConfig(cfg); err != nil {
+		cfg.KubeconfigPaths = selected
+		return true
+	}); err != nil {
 		return err
 	}
 	fmt.Printf("[Config] Removed custom path: %s\n", path)
 	return nil
+}
+
+// withoutPath returns paths without path, in order (nil when none is left).
+func withoutPath(paths []string, path string) []string {
+	var kept []string
+	for _, p := range paths {
+		if p != path {
+			kept = append(kept, p)
+		}
+	}
+	return kept
 }
 
 // BrowseKubeconfigFile opens a native OS file picker for selecting a kubeconfig file.

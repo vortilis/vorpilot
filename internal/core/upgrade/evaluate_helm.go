@@ -13,17 +13,29 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )
 
+// HelmReleaseType is the resource_type of an object that is a Helm release:
+// not a Kubernetes resource, the link goes to the release's page.
+const HelmReleaseType = "helm-release"
+
+// helmRelease is the object naming release, first in its findings.
+func helmRelease(release *HelmReleaseFacts) ObjectRef {
+	return ObjectRef{Kind: "Helm release", ResourceType: HelmReleaseType, Namespace: release.Namespace, Name: release.Name}
+}
+
 // helmGone adds a finding per release whose manifest uses kinds the cluster
-// no longer serves.
+// no longer serves: the release first (its page maps the APIs), then the
+// objects.
 func (e *evaluation) helmGone() {
 	for i := range e.facts.Helm {
 		release := &e.facts.Helm[i]
 		gone := Finding{
 			Check: CheckHelmAPIs, Severity: SeverityBlocker, Signal: SignalHelm,
-			Title:  fmt.Sprintf("Release %s/%s uses APIs this cluster no longer serves", release.Namespace, release.Name),
-			Detail: fmt.Sprintf("Helm builds the current objects from the manifest of revision %d, so helm upgrade fails now.", release.Revision),
-			Action: "Run helm mapkubeapis on the release, then upgrade it.",
+			Title:   fmt.Sprintf("Release %s/%s uses APIs this cluster no longer serves", release.Namespace, release.Name),
+			Detail:  fmt.Sprintf("Helm builds the current objects from the manifest of revision %d, so helm upgrade fails now.", release.Revision),
+			Action:  "Map the removed APIs on the release's page (or run helm mapkubeapis), then upgrade it.",
+			Objects: []ObjectRef{helmRelease(release)},
 		}
+		found := false
 		for _, kind := range release.Kinds {
 			// A served kind, or one whose group version's discovery failed
 			// (unknown, not gone), is not this finding's.
@@ -31,11 +43,12 @@ func (e *evaluation) helmGone() {
 				continue
 			}
 			for _, object := range kind.Objects {
+				found = true
 				gone.addObject(ObjectRef{Kind: kind.GVK.Kind, Namespace: object.Namespace, Name: object.Name})
 			}
 			gone.MoreObjects += kind.More
 		}
-		if len(gone.Objects) > 0 {
+		if found {
 			e.add(gone)
 		}
 	}
@@ -58,7 +71,7 @@ func (e *evaluation) helmKubeVersions() {
 			continue // Helm refuses such a chart on its own; nothing to add
 		}
 		chart := fmt.Sprintf("%s %s", release.Chart, release.ChartVersion)
-		object := ObjectRef{Kind: "Helm release", Namespace: release.Namespace, Name: release.Name}
+		object := helmRelease(release)
 		if !accepts(constraint, e.facts.Server.Git) {
 			e.add(Finding{
 				Check: CheckHelmKubeVersion, Severity: SeverityWarning,

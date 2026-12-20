@@ -81,7 +81,7 @@ describe('HelmValuesDialog', () => {
   it('previews with the parent-only warning, then applies the edited values', async () => {
     previewHelmValues.mockResolvedValueOnce({
       manifest: 'kind: B', parentOnly: true, globalChanges: ['global.region'], denied: [], permissionsUnknown: false, applyErrors: [],
-      hooks: [], subchartVersions: [], disabledSubcharts: [],
+      hooks: [], subchartVersions: [], disabledSubcharts: [], removedObjects: [],
     })
     runHelmOperation.mockResolvedValueOnce({ success: true, error: '', kept: [] })
     const wrapper = mount(HelmValuesDialog, { props: { open: true, target, detail, onDone }, attachTo: document.body })
@@ -105,7 +105,7 @@ describe('HelmValuesDialog', () => {
     previewHelmValues.mockResolvedValueOnce({
       manifest: 'kind: B', parentOnly: false, globalChanges: [], permissionsUnknown: false,
       denied: [{ verb: 'create', group: 'networking.k8s.io', resource: 'ingresses', namespace: 'apps' }],
-      applyErrors: ['Deployment web: field is immutable'], hooks: [], subchartVersions: [], disabledSubcharts: [],
+      applyErrors: ['Deployment web: field is immutable'], hooks: [], subchartVersions: [], disabledSubcharts: [], removedObjects: [],
     })
     const wrapper = mount(HelmValuesDialog, { props: { open: true, target, detail }, attachTo: document.body })
     await flushPromises()
@@ -123,7 +123,7 @@ describe('HelmValuesDialog', () => {
     previewHelmValues.mockResolvedValueOnce({
       manifest: 'kind: B', parentOnly: false, globalChanges: [], denied: [], permissionsUnknown: false, applyErrors: [], hooks: [],
       subchartVersions: [{ valuesKey: 'one', chart: 'sub', version: '0.3.1', installedVersion: '0.2.0', fromRange: true, range: '0.x', source: 'repo' }],
-      disabledSubcharts: ['metrics'],
+      disabledSubcharts: ['metrics'], removedObjects: [],
     })
     runHelmOperation.mockResolvedValueOnce({ success: true, error: '', kept: [] })
     const wrapper = mount(HelmValuesDialog, { props: { open: true, target, detail }, attachTo: document.body })

@@ -122,6 +122,8 @@ type HelmReleaseDetail struct {
 	Hooks              []HelmHook         `json:"hooks"`
 	Resources          []HelmResource     `json:"resources"`
 	Readme             string             `json:"readme"`
+	// UnservedAPIs: for the latest revision, the APIs the release uses that the cluster no longer serves
+	UnservedAPIs []string `json:"unservedApis"`
 }
 
 // HelmResourceState - a manifest object that is not ready
@@ -199,6 +201,7 @@ func (b *ScoutBackend) GetHelmRelease(clusterId, namespace, name string, revisio
 		Subcharts:          make([]HelmSubchart, 0, len(resp.Subcharts)),
 		Hooks:              helmHooks(resp.Hooks),
 		Resources:          make([]HelmResource, 0, len(resp.Resources)),
+		UnservedAPIs:       resp.UnservedApis,
 		Readme:             resp.Readme,
 	}
 	for _, sub := range resp.Subcharts {

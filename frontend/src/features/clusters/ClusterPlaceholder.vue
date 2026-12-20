@@ -3,16 +3,20 @@
  * no cluster is listed because the kubeconfig files do not load, it says why
  * instead and leads to where that is fixed: Settings (choose other files) and
  * the Kubeconfig page (what is wrong, file by file). Files broken while
- * clusters are listed are said in the cluster switcher, not here.
+ * clusters are listed are said in the cluster switcher, not here. When the
+ * files load but list no cluster, it offers the add-from-cloud wizard
+ * (Desktop only: the cloud CLIs run on this machine).
  */
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
-import { FileX, Server } from 'lucide-vue-next'
+import { CloudDownload, FileX, Server } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
+import { isDesktopMode } from '@/composables/usePlatform'
 import { useKubeconfigLoadProblem } from './useKubeconfigLoadProblem'
 
 const router = useRouter()
 const { problem, noClusters } = useKubeconfigLoadProblem()
+const desktop = isDesktopMode()
 </script>
 
 <template>
@@ -31,6 +35,18 @@ const { problem, noClusters } = useKubeconfigLoadProblem()
         <Button variant="outline" size="sm" data-testid="kubeconfig-load-problem-page" @click="router.push('/kubeconfig')">
           Open the Kubeconfig page
         </Button>
+      </div>
+    </div>
+    <div v-else-if="desktop && noClusters" class="space-y-3 text-center text-muted-foreground" data-testid="no-clusters">
+      <Server class="mx-auto h-12 w-12 opacity-50" />
+      <p class="text-lg font-medium">No cluster yet</p>
+      <p class="text-sm">Add clusters of a cloud you use, or choose kubeconfig files in Settings.</p>
+      <div class="flex justify-center gap-2">
+        <Button size="sm" data-testid="no-clusters-add-from-cloud" @click="router.push('/kubeconfig/cloud')">
+          <CloudDownload class="mr-2 size-4" />
+          Add from cloud
+        </Button>
+        <Button variant="outline" size="sm" @click="router.push('/settings')">Choose files in Settings</Button>
       </div>
     </div>
     <div v-else class="text-center text-muted-foreground">

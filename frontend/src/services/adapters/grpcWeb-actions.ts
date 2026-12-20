@@ -59,7 +59,8 @@ import type {
 
 export async function getResource(
   client: Client<typeof ApiService>,
-  request: GetResourceRequest
+  request: GetResourceRequest,
+  signal?: AbortSignal
 ): Promise<ResourceObject> {
   const response = await client.getResource({
     resource: {
@@ -68,7 +69,7 @@ export async function getResource(
       resourceType: request.resourceType,
       name: request.name,
     },
-  })
+  }, { signal })
   return {
     object: response.object ? (response.object as Record<string, unknown>) : {},
   }
@@ -89,7 +90,8 @@ export async function getResourceSchema(
 
 export async function listResources(
   client: Client<typeof ApiService>,
-  request: ListResourcesRequest
+  request: ListResourcesRequest,
+  signal?: AbortSignal
 ): Promise<ListResourcesResponse> {
   const response = await client.listResources({
     selector: {
@@ -101,7 +103,7 @@ export async function listResources(
     },
     limit: BigInt(request.limit ?? 0),
     continueToken: request.continueToken ?? '',
-  })
+  }, { signal })
   return {
     items: response.objects.map((obj) => obj as Record<string, unknown>),
     continueToken: response.continueToken || undefined,

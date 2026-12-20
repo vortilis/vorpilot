@@ -1,8 +1,10 @@
 <!--
   HelmRollbackDialog — confirm and run a rollback to a revision, or a redeploy
-  (a rollback to the current revision). Shows the manifest change, what the
-  plan found (permissions, the release this server runs from, GitOps), then
-  the progress and result. Emits done after an operation finished, so the page
+  (a rollback to the current revision). Shows the manifest change, what it
+  deletes (a grave delete waits for a checkbox), what the plan found
+  (permissions, the release this server runs from, GitOps), then the progress
+  and result. The run carries the revision the plan saw: a release changed
+  meanwhile is refused. Emits done after an operation finished, so the page
   reloads the release and its history.
 -->
 <script setup lang="ts">
@@ -28,6 +30,8 @@ import { useActionDialogsStore } from '@/stores/actionDialogsStore'
 import { useScoutClient } from '@/services/scoutClient'
 import { helmErrorMessage } from '@/services/adapters/types-helm'
 import HelmOperationStatus from './HelmOperationStatus.vue'
+import HelmRemovedObjects from './HelmRemovedObjects.vue'
+import { needsConfirmation } from './removedObjects'
 import { useHelmOperation } from './useHelmOperation'
 import type { HelmReleaseRef } from './useHelmRelease'
 
@@ -60,6 +64,7 @@ const restoring = ref(!!props.restore)
 const currentText = ref('')
 const targetManifest = ref('')
 const manifestError = ref('')
+const deletesConfirmed = ref(false)
 
 async function manifestOf(revision: number): Promise<string> {
   const t = props.target
@@ -75,6 +80,7 @@ watch(() => props.open, async open => {
   currentText.value = props.currentManifest
   targetManifest.value = redeploy.value ? props.currentManifest : ''
   manifestError.value = ''
+  deletesConfirmed.value = false
   void op.loadPlan(props.target, 'rollback', props.revision)
   if (redeploy.value) return
   try {
@@ -105,11 +111,14 @@ const helmCommand = computed(() => [helmRollbackCommand(
   { clusterId: props.target.cluster, namespace: props.target.namespace, name: props.target.name },
   props.revision, contextOfPlatform(desktop), op.plan.value?.timeoutSeconds ?? 0)])
 const finished = computed(() => !!op.result.value || !!op.runError.value)
-const canConfirm = computed(() => op.allowed.value && !op.running.value && !finished.value)
+const removed = computed(() => op.plan.value?.removedObjects ?? [])
+const canConfirm = computed(() => op.allowed.value && !op.running.value && !finished.value &&
+  (!needsConfirmation(removed.value) || deletesConfirmed.value))
 
 async function confirm() {
   if (!canConfirm.value) return
-  await op.run(props.target, 'rollback', props.revision, false, '', props.signal)
+  await op.run(props.target, 'rollback', props.revision, false, '', props.signal,
+    { expectedRevision: op.plan.value?.currentRevision })
   props.onDone?.()
 }
 
@@ -157,6 +166,7 @@ const { dialogRef } = useDialogKeyboard({
         <p v-if="manifestError" class="p-2 text-sm text-status-error">Could not read revision {{ revision }}: {{ manifestError }}</p>
         <ReadOnlyDiff v-else :original="currentText" :modified="targetManifest" />
       </div>
+      <HelmRemovedObjects v-model="deletesConfirmed" :objects="removed" :disabled="op.running.value || finished" />
 
       <HelmOperationStatus
         :plan="op.plan.value" :plan-loading="op.planLoading.value" :plan-error="op.planError.value"

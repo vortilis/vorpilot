@@ -9,7 +9,7 @@
  *
  * Mounted in App.vue to be available globally.
  */
-import { computed, defineAsyncComponent, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useActionDialogsStore } from '@/stores/actionDialogsStore'
 import { useNodeAction, type DrainProgress } from '@/composables/useNodeAction'
@@ -55,15 +55,6 @@ import type { ResourceRef } from '@/composables/keyboard/types'
 import { kubectlTargetOf } from '@/lib/kubectlEquivalent'
 import { COMPARE_WITH_DIALOG, type CompareSide } from '@/lib/resourceCompare'
 import CompareWithDialog from './CompareWithDialog.vue'
-import {
-  CREATE_RESOURCE_DIALOG,
-  type CreateResourceContext,
-} from '@/features/resources/createForm/dialogContext'
-
-// Loaded on first use, so the forms stay out of the main chunk.
-const CreateResourceDialog = defineAsyncComponent(
-  () => import('@/features/resources/components/CreateResourceDialog.vue'),
-)
 
 const router = useRouter()
 const store = useActionDialogsStore()
@@ -604,21 +595,6 @@ function handleGitOpsChoice(choice: GitOpsChoice): void {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Create Resource Dialog
-// ─────────────────────────────────────────────────────────────────────────────
-
-const createResourceState = computed(() =>
-  store.getCustomDialog<CreateResourceContext>(CREATE_RESOURCE_DIALOG)
-)
-
-const createResourceOpen = computed({
-  get: () => createResourceState.value?.open ?? false,
-  set: (value) => {
-    if (!value) store.closeCustomDialog(CREATE_RESOURCE_DIALOG)
-  },
-})
-
-// ─────────────────────────────────────────────────────────────────────────────
 // Route Change Handler
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -647,7 +623,6 @@ router.afterEach(() => {
   store.closeCustomDialog('action.fileBrowser')
   store.closeCustomDialog('action.suspendNamespace')
   store.closeCustomDialog('action.gitopsWarning')
-  store.closeCustomDialog(CREATE_RESOURCE_DIALOG)
 })
 </script>
 
@@ -830,15 +805,5 @@ router.afterEach(() => {
     :gitops="gitopsWarningContext?.gitops ?? emptyGitOpsInfo()"
     :detection-issues="gitopsWarningContext?.detectionIssues ?? []"
     @close="handleGitOpsChoice"
-  />
-
-  <!-- Create Resource Dialog — mounted only while open (v-if), so each
-       opening starts with fresh values; the key also remounts it for another kind -->
-
-  <CreateResourceDialog
-    v-if="createResourceState?.context"
-    :key="`${createResourceState.context.clusterId}/${createResourceState.context.target.group}/${createResourceState.context.target.resource}`"
-    v-model:open="createResourceOpen"
-    :context="createResourceState.context"
   />
 </template>

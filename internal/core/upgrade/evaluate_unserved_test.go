@@ -2,7 +2,9 @@
 // of the Services, whatever the target — what is gone, what is broken now,
 // what to delete, the objects; webhooks that break nothing (skipped, or
 // matching nothing served) counted in the coverage; names past the bound
-// counted.
+// counted. Services with no pod ready or failing the API server's calls: fix
+// first, the API server's reasons in words, the provider's APIs never
+// advised for deletion.
 package upgrade
 
 import (
@@ -135,4 +137,81 @@ func TestUnserved_ServicesAndCoverage(t *testing.T) {
 	coverage := coverageFor(t, report, CheckUnservedBackends)
 	require.Equal(t, CoveragePartial, coverage.State)
 	require.Equal(t, "Not every CRD was read: conversion webhooks may be missing.", coverage.Note)
+}
+
+// Services that run but do not serve: fix first, then delete; the API
+// server's reasons in words, an unknown one as it came, past three counted;
+// why a conversion cannot be called; a skipped webhook with no pod ready
+// breaks nothing.
+func TestUnserved_NotReadyAndFailing(t *testing.T) {
+	facts := testFacts(t, "v1.34.2-gke.100", PlatformGKE)
+	facts.Unserved = []BackendFacts{
+		{Kind: BackendValidating, Names: []string{"a-hook"}, Service: "ops/a", FailClosed: true, Covers: []string{"pods"}, Missing: MissingReady},
+		{Kind: BackendAPIService, Names: []string{"v1.x.example.com", "v1.y.example.com", "v1.z.example.com", "v1.w.example.com"},
+			Service: "ops/b", Missing: MissingUnreachable, Unavailable: []UnavailableAPI{
+				{Name: "v1.x.example.com", Reason: "FailedDiscoveryCheck"},
+				{Name: "v1.y.example.com", Reason: "Mystery", Message: "it broke"},
+				{Name: "v1.z.example.com", Reason: "MissingEndpoints"},
+				{Name: "v1.w.example.com", Reason: "ServicePortError"},
+			}},
+		{Kind: BackendConversion, Names: []string{"widgets.example.com"}, Service: "ops/c", Missing: MissingUnreachable, Unreachable: "the Service is headless"},
+		{Kind: BackendMutating, Names: []string{"skipped"}, Service: "quiet/s", Covers: []string{"pods"}, Missing: MissingReady},
+	}
+	report := Evaluate(facts, testSupport(t), testNow)
+	got := findings(report, CheckUnservedBackends)
+	require.Len(t, got, 1, "not quiet: its webhook is only skipped")
+	ops := got[0]
+	require.Equal(t, "Nothing in ops serves 1 webhook configuration, 4 APIs and 1 CRD conversion", ops.Title)
+	require.Equal(t, "No pod behind the Service ops/a is ready. Calls from the API server to the Services ops/b and ops/c fail. "+
+		"Changes to pods fail now: the webhooks that cover them fail closed. "+
+		"API discovery is incomplete and namespaces cannot be deleted now. "+
+		"Objects of the converted CRDs cannot be read or written in other versions now.", ops.Detail)
+	require.Equal(t, "Fix what serves them: the evidence says what the API server sees. Otherwise delete the webhook configuration "+
+		"and the APIServices, and the CRD if its objects are no longer needed: deleting a CRD deletes its objects.", ops.Action)
+	require.Equal(t, []string{
+		"Validating webhooks of a-hook call ops/a and fail closed on pods.",
+		"The APIs v1.x.example.com (its discovery request failed), v1.y.example.com (Mystery: it broke), " +
+			"v1.z.example.com (no ready pod is behind its Service) and 1 more are served through ops/b; " +
+			"the API server reports them unavailable.",
+		"The CRD widgets.example.com converts its versions through ops/c. The API server cannot call it: the Service is headless.",
+	}, ops.Evidence)
+	require.Equal(t, "1 webhook configuration nothing serves breaks nothing: skipped when unreachable, or covering nothing the cluster serves.",
+		coverageFor(t, report, CheckUnservedBackends).Note)
+}
+
+// The action answers the causes it has: not ready only (no word from the API
+// server, so the evidence is not pointed to), and gone beside not ready.
+func TestUnserved_ActionCauses(t *testing.T) {
+	facts := testFacts(t, "v1.34.2-gke.100", PlatformGKE)
+	hook := BackendFacts{Kind: BackendValidating, Names: []string{"a"}, Service: "ops/a", FailClosed: true, Covers: []string{"pods"}, Missing: MissingReady}
+	facts.Unserved = []BackendFacts{hook}
+	got := findings(Evaluate(facts, testSupport(t), testNow), CheckUnservedBackends)
+	require.Equal(t, "Fix what serves them. Otherwise delete the webhook configuration.", got[0].Action)
+
+	gone := BackendFacts{Kind: BackendValidating, Names: []string{"b"}, Service: "ops/b", FailClosed: true, Covers: []string{"pods"}, Missing: MissingService}
+	facts.Unserved = []BackendFacts{hook, gone}
+	got = findings(Evaluate(facts, testSupport(t), testNow), CheckUnservedBackends)
+	require.Equal(t, "Restore or fix what serves them. Otherwise delete the webhook configurations.", got[0].Action)
+}
+
+// The provider's APIs are its to check: never advised for deletion, alone or
+// beside what is.
+func TestUnserved_ProviderAPIs(t *testing.T) {
+	facts := testFacts(t, "v1.34.2-eks-1", PlatformEKS)
+	facts.Unserved = []BackendFacts{
+		{Kind: BackendAPIService, Names: []string{"v1.metrics.eks.amazonaws.com"}, Service: "kube-system/eks-extension-metrics-api",
+			Missing: MissingUnreachable, Provider: true, Unavailable: []UnavailableAPI{{Name: "v1.metrics.eks.amazonaws.com", Reason: "FailedDiscoveryCheck"}}},
+		{Kind: BackendAPIService, Names: []string{"v1beta1.metrics.k8s.io"}, Service: "monitoring/metrics", Missing: MissingUnreachable,
+			Unavailable: []UnavailableAPI{{Name: "v1beta1.metrics.k8s.io", Reason: "MissingEndpoints"}}},
+		{Kind: BackendAPIService, Names: []string{"v1.eks.example.com"}, Service: "monitoring/eks", Missing: MissingUnreachable, Provider: true,
+			Unavailable: []UnavailableAPI{{Name: "v1.eks.example.com"}}},
+	}
+	got := findings(Evaluate(facts, testSupport(t), testNow), CheckUnservedBackends)
+	require.Len(t, got, 2)
+	require.Equal(t, "The cloud provider manages the API: check the add-on's state.", got[0].Action)
+	require.Equal(t, []string{"The API v1.metrics.eks.amazonaws.com is served through kube-system/eks-extension-metrics-api; " +
+		"the API server reports: its discovery request failed."}, got[0].Evidence)
+	require.Equal(t, "Fix what serves them: the evidence says what the API server sees. Otherwise delete the APIService. "+
+		"The cloud provider manages the API: check the add-on's state.", got[1].Action, "only the other API is advised for deletion")
+	require.Contains(t, got[1].Evidence[1], "the API server reports: unavailable.")
 }

@@ -211,6 +211,9 @@ func (d *deletion) sortPreview() {
 		a, b := d.preview.Kept[i], d.preview.Kept[j]
 		return less(KubeconfigEntryRef{a.Kind, a.Name, a.File}, KubeconfigEntryRef{b.Kind, b.Name, b.File})
 	})
+	if d.preview.Deleted == nil {
+		d.preview.Deleted = []KubeconfigEntryRef{} // a sync's deletion may keep every candidate
+	}
 	if d.preview.Kept == nil {
 		d.preview.Kept = []KubeconfigKeptEntry{}
 	}

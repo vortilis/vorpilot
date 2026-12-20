@@ -489,12 +489,12 @@ export class GrpcWebAdapter implements ScoutClientAdapter {
   // Delegated: Resource API + Actions (grpcWeb-actions.ts)
   // ============================================================
 
-  async getResource(request: GetResourceRequest): Promise<ResourceObject> {
-    return _getResource(this.getApiClient(), request)
+  async getResource(request: GetResourceRequest, signal?: AbortSignal): Promise<ResourceObject> {
+    return _getResource(this.getApiClient(), request, signal)
   }
 
-  async listResources(request: ListResourcesRequest): Promise<ListResourcesResponse> {
-    return _listResources(this.getApiClient(), request)
+  async listResources(request: ListResourcesRequest, signal?: AbortSignal): Promise<ListResourcesResponse> {
+    return _listResources(this.getApiClient(), request, signal)
   }
 
   async getResourceSchema(request: ResourceSchemaRequest, signal?: AbortSignal): Promise<ResourceSchemaResponse> {

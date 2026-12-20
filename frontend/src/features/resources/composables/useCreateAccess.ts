@@ -2,16 +2,16 @@
  * useCreateAccess.ts — the create button of a resource table and the access
  * check behind it.
  *
- * The button is shown for the table's kind when discovery serves it with the
- * verb create (the discovery store holds one cluster: the table's cluster must
- * be the current one), unless the cluster's own components create its objects
- * (CLUSTER_CREATED: nodes, events, leases…): the API takes create for them,
- * a person has no reason to. Whether the user may create there is one
+ * The button is shown for the table's kind when people create it by hand
+ * (createTargets.isCreatable: the verbs create and get, not a kind the
+ * cluster creates itself — the create page follows the same rule); the
+ * discovery store holds one cluster, so the table's cluster must be the
+ * current one. Whether the user may create there is one
  * CheckCreateAccess call (a SelfSubjectAccessReview on Scout), asked only while
  * the table is active and the button visible, for the namespace of the table's
  * filter. With "all namespaces" nothing is asked: a cluster-wide review would
- * wrongly refuse a user who may create in their own namespace — the dialog asks
- * again for the namespace chosen there.
+ * wrongly refuse a user who may create in their own namespace — the create
+ * page asks again for the namespace chosen there.
  *
  * "unknown" never disables anything: an error, an adapter without the method or
  * an answer still on its way leave the decision to the server's dry-run. Only
@@ -24,7 +24,7 @@ import { computed, ref, watch, type Ref } from 'vue'
 import { useScoutClient } from '@/services/scoutClient'
 import { useDiscoveryStore } from '@/stores/discoveryStore'
 import { onIdentityChange } from '@/composables/useIdentityChange'
-import type { CreateTarget } from '../createForm/dialogContext'
+import { createTargetOf, isCreatable, type CreateTarget } from '../createForm/createTargets'
 
 export type CreateAccessState = 'unknown' | 'allowed' | 'denied'
 
@@ -62,31 +62,12 @@ export function useCreateAccessCheck() {
   return { check, clear: () => answers.clear() }
 }
 
-/** The text of a refused create, for a tooltip or the dialog. */
+/** The text of a refused create, for a tooltip or the create page. */
 export function deniedMessage(kind: string, namespace: string): string {
   return namespace
     ? `You don't have permission to create ${kind} in ${namespace}`
     : `You don't have permission to create ${kind}`
 }
-
-/**
- * Built-in kinds whose objects the cluster creates itself — kubelet, controllers,
- * the API server, DRA drivers — by "group/resource". Endpoints and
- * EndpointSlices are not here: people write them for a Service without a
- * selector.
- */
-const CLUSTER_CREATED = new Set([
-  '/nodes',
-  '/events',
-  'events.k8s.io/events',
-  'apps/controllerrevisions',
-  'coordination.k8s.io/leases',
-  'coordination.k8s.io/leasecandidates',
-  'storage.k8s.io/csinodes',
-  'storage.k8s.io/volumeattachments',
-  'networking.k8s.io/ipaddresses',
-  'resource.k8s.io/resourceslices',
-])
 
 export function useCreateButton(options: {
   clusterId: Ref<string>
@@ -104,12 +85,7 @@ export function useCreateButton(options: {
   const target = computed<CreateTarget | null>(() => {
     if (options.embedded.value || discovery.currentClusterId !== options.clusterId.value) return null
     const resource = discovery.getResource(options.resourceType.value)
-    if (!resource || !resource.verbs.includes('create')) return null
-    if (CLUSTER_CREATED.has(`${resource.group}/${resource.name}`)) return null
-    return {
-      group: resource.group, version: resource.version, kind: resource.kind,
-      namespaced: resource.namespaced, resource: resource.name,
-    }
+    return resource && isCreatable(resource) ? createTargetOf(resource) : null
   })
 
   const visible = computed(() => target.value !== null)
@@ -124,7 +100,7 @@ export function useCreateButton(options: {
       const asked = ++question
       tableAccess.value = UNKNOWN
       if (!current || !active) return
-      if (current.namespaced && !namespace) return // all namespaces: the dialog asks per namespace
+      if (current.namespaced && !namespace) return // all namespaces: the create page asks per namespace
       const answer = await access.check(options.clusterId.value, current, current.namespaced ? namespace ?? '' : '')
       if (asked === question) tableAccess.value = answer
     },

@@ -24,7 +24,8 @@
  * stop if the cluster came back meanwhile; clear the active context (stops
  * namespaces and discovery), close the bottom-panel tabs (ending exec / shell
  * sessions), drop recent views, table state, the namespace hints, the
- * upgrade-readiness report and the cluster cache, then one notification per burst. Discovery and pinned views get the catalog check
+ * upgrade-readiness report, a failed cloud sign-in's sentence and the cluster
+ * cache, then one notification per burst. Discovery and pinned views get the catalog check
  * injected (they cannot import clustersStore without creating its listeners).
  * The route is left only when the URL names the cluster (the `/c/:cluster`
  * param, the cluster page's `context` — which leaves for the Clusters report —
@@ -66,6 +67,7 @@ import { remoteClusterMayJoinLate } from '@/lib/remoteClusterStatus'
 import type { ClusterInfo } from '@/services/adapters/types'
 import { parseCompareQuery } from '@/lib/resourceCompare'
 import { forgetAllUpgradeReadiness, forgetUpgradeReadiness } from '@/features/reports/upgrade/useUpgradeReadiness'
+import { forgetCloudSignIn } from '@/features/clusters/useCloudContextSignIn'
 
 export const CATALOG_REMOVED_GRACE_MS = 2_000
 export const CATALOG_SNAPSHOT_GRACE_MS = 30_000
@@ -187,6 +189,7 @@ export function useCatalogMembership(): void {
     tableState.clearCluster(clusterId)
     namespaceScope.forgetCluster(clusterId)
     forgetUpgradeReadiness(clusterId)
+    forgetCloudSignIn(clusterId)
     cache.removeCluster(clusterId)
     if (!announced.has(clusterId)) {
       announced.add(clusterId)

@@ -1,8 +1,12 @@
 // evaluate_unserved.go: admission webhooks, aggregated APIs and CRD
-// conversions nothing serves — their Service does not exist, or selects no
-// pods (collect_backends.go). They are broken now, whatever the target, and
-// are usually left behind by something removed: one finding per namespace of
-// their Services, with the objects to delete or to restore what served them.
+// conversions nothing serves — their Service does not exist, selects no pods,
+// has no pod ready, or the API server's calls to it fail
+// (collect_backends.go). They are broken now, whatever the target: one
+// finding per namespace of their Services. Its action names no cause the
+// check does not know: what is gone was usually left behind by something
+// removed (delete it, or restore what served it); what runs but does not
+// serve is to be fixed, the evidence saying what the API server sees, or
+// deleted. An API the cloud provider manages is never advised for deletion.
 // A webhook that is skipped, or whose rules match nothing the cluster serves,
 // breaks nothing: beside something broken it goes into the same finding, on
 // its own it is only counted.
@@ -109,31 +113,58 @@ func (t *unservedTally) count(kind BackendKind, n int) {
 	}
 }
 
+// unservedServices are a finding's Services by why nothing serves them.
+type unservedServices struct {
+	gone, empty, notReady, failing []string
+}
+
+func (s *unservedServices) add(backend BackendFacts) {
+	switch backend.Missing {
+	case MissingService:
+		s.gone = appendNew(s.gone, backend.Service)
+	case MissingPods:
+		s.empty = appendNew(s.empty, backend.Service)
+	case MissingReady:
+		s.notReady = appendNew(s.notReady, backend.Service)
+	default:
+		s.failing = appendNew(s.failing, backend.Service)
+	}
+}
+
 // unservedFinding is the finding for the backends of one namespace's
-// Services: which Services are gone or empty, what is broken now, what to do.
+// Services: which Services are gone, empty, not ready or failing, what is
+// broken now, what to do.
 func (e *evaluation) unservedFinding(namespace string, backends []BackendFacts) Finding {
 	finding := Finding{Check: CheckUnservedBackends, Severity: SeverityWarning, Timing: TimingBeforeControlPlane}
-	var tally unservedTally
+	// tally counts every object; removable leaves out the provider's APIs,
+	// which no advice deletes.
+	var tally, removable unservedTally
+	var causes actionCauses
+	provider := 0
 	seen := map[ObjectRef]bool{}
-	var gone, empty, covers []string
+	var services unservedServices
+	var covers []string
 	moreCovers := 0
 	for _, backend := range backends {
 		kind, gvk := objectOf(backend.Kind)
+		added := 0
 		for _, name := range backend.Names {
 			ref := ObjectRef{Kind: kind, ResourceType: e.facts.Served.ResourceType(gvk), Name: name}
 			if !seen[ref] {
 				seen[ref] = true
 				finding.addObject(ref)
-				tally.count(backend.Kind, 1)
+				added++
 			}
 		}
 		finding.MoreObjects += backend.MoreNames
-		tally.count(backend.Kind, backend.MoreNames)
-		if backend.Missing == MissingService {
-			gone = appendNew(gone, backend.Service)
+		tally.count(backend.Kind, added+backend.MoreNames)
+		if backend.Provider {
+			provider += added + backend.MoreNames
 		} else {
-			empty = appendNew(empty, backend.Service)
+			removable.count(backend.Kind, added+backend.MoreNames)
+			causes.add(backend)
 		}
+		services.add(backend)
 		if backend.FailClosed {
 			for _, covered := range backend.Covers {
 				covers = appendNew(covers, covered)
@@ -143,8 +174,8 @@ func (e *evaluation) unservedFinding(namespace string, backends []BackendFacts) 
 		finding.Evidence = append(finding.Evidence, unservedEvidence(backend))
 	}
 	finding.Title = fmt.Sprintf("Nothing in %s serves %s", namespace, tally.text())
-	finding.Detail = unservedDetail(gone, empty, listText(covers, moreCovers), tally)
-	finding.Action = unservedAction(tally)
+	finding.Detail = unservedDetail(services, listText(covers, moreCovers), tally)
+	finding.Action = unservedAction(removable, causes, provider)
 	return finding
 }
 
@@ -184,16 +215,24 @@ func (t unservedTally) text() string {
 	return joinList(parts)
 }
 
-// unservedDetail says which Services are gone or select no pods, and what is
-// broken now.
-func unservedDetail(gone, empty []string, covers string, tally unservedTally) string {
+// unservedDetail says which Services are gone, select no pods, have no pod
+// ready or fail the API server's calls, and what is broken now.
+func unservedDetail(services unservedServices, covers string, tally unservedTally) string {
 	var sentences []string
-	if len(gone) > 0 {
+	if gone := services.gone; len(gone) > 0 {
 		sentences = append(sentences, fmt.Sprintf("The %s %s %s.", plural(len(gone), "Service", "Services"), listText(gone, 0),
 			plural(len(gone), "does not exist", "do not exist")))
 	}
-	if len(empty) > 0 {
+	if empty := services.empty; len(empty) > 0 {
 		sentences = append(sentences, fmt.Sprintf("No pods run behind the %s %s.", plural(len(empty), "Service", "Services"), listText(empty, 0)))
+	}
+	if notReady := services.notReady; len(notReady) > 0 {
+		sentences = append(sentences, fmt.Sprintf("No pod behind the %s %s is ready.", plural(len(notReady), "Service", "Services"),
+			listText(notReady, 0)))
+	}
+	if failing := services.failing; len(failing) > 0 {
+		sentences = append(sentences, fmt.Sprintf("Calls from the API server to the %s %s fail.", plural(len(failing), "Service", "Services"),
+			listText(failing, 0)))
 	}
 	if covers != "" {
 		sentences = append(sentences, fmt.Sprintf("Changes to %s fail now: the webhooks that cover them fail closed.", covers))
@@ -207,9 +246,55 @@ func unservedDetail(gone, empty []string, covers string, tally unservedTally) st
 	return strings.Join(sentences, " ")
 }
 
-// unservedAction: delete what is left behind — a CRD only when its objects
-// may go with it — or restore what served it.
-func unservedAction(tally unservedTally) string {
+// actionCauses are what the action of a finding must answer, of the backends
+// it may advise deleting: a Service gone or empty (restore), one that runs
+// but does not serve (fix), and whether the API server said why (an
+// unavailable API's reason, a call that cannot be made).
+type actionCauses struct {
+	gone, fix, said bool
+}
+
+func (c *actionCauses) add(backend BackendFacts) {
+	switch backend.Missing {
+	case MissingService, MissingPods:
+		c.gone = true
+	default:
+		c.fix = true
+	}
+	c.said = c.said || len(backend.Unavailable) > 0 || backend.Unreachable != ""
+}
+
+// unservedAction names no cause the check does not know: what is gone was
+// left behind (delete it, or restore what served it), what runs but does not
+// serve is to be fixed or what calls it deleted, both together say both; the
+// evidence is pointed to only when it holds the API server's word. removable
+// leaves out the provider's APIs: provider counts them, and they are its to
+// check, never advised for deletion.
+func unservedAction(removable unservedTally, causes actionCauses, provider int) string {
+	var parts []string
+	if removable.hooks+removable.apis+removable.conversions > 0 {
+		said := ""
+		if causes.said {
+			said = ": the evidence says what the API server sees"
+		}
+		switch {
+		case causes.fix && causes.gone:
+			parts = append(parts, "Restore or fix what serves them"+said+". Otherwise delete "+deleteText(removable))
+		case causes.fix:
+			parts = append(parts, "Fix what serves them"+said+". Otherwise delete "+deleteText(removable))
+		default:
+			parts = append(parts, "If what served them was removed, delete "+deleteText(removable)+" If it should still run, restore it.")
+		}
+	}
+	if provider > 0 {
+		parts = append(parts, fmt.Sprintf("The cloud provider manages %s: check the add-on's state.", plural(provider, "the API", "the APIs")))
+	}
+	return strings.Join(parts, " ")
+}
+
+// deleteText is what to delete, as a sentence's end: a CRD only when its
+// objects may go with it.
+func deleteText(tally unservedTally) string {
 	var remove []string
 	if tally.hooks > 0 {
 		remove = append(remove, "the webhook "+plural(tally.hooks, "configuration", "configurations"))
@@ -221,24 +306,80 @@ func unservedAction(tally unservedTally) string {
 	if tally.conversions == 1 {
 		crds = "the CRD if its objects are no longer needed: deleting a CRD deletes its objects."
 	}
-	action := "If what served them was removed, delete "
 	switch {
 	case len(remove) > 0 && tally.conversions > 0:
-		action += joinList(remove) + ", and " + crds
+		return joinList(remove) + ", and " + crds
 	case len(remove) > 0:
-		action += joinList(remove) + "."
-	default:
-		action += crds
+		return joinList(remove) + "."
 	}
-	return action + " If it should still run, restore it."
+	return crds
 }
 
-// unservedEvidence is one backend: what calls the Service and what it covers.
+// unavailableWords are the reasons of an APIService's Available condition in
+// words (the API server's in kube-aggregator); another is shown as it is.
+var unavailableWords = map[string]string{
+	"ServiceNotFound":      "its Service does not exist",
+	"ServiceAccessError":   "it cannot read its Service",
+	"ServicePortError":     "its Service has no such port",
+	"EndpointsNotFound":    "its Service has no endpoints",
+	"EndpointsAccessError": "it cannot read the Service's endpoints",
+	"MissingEndpoints":     "no ready pod is behind its Service",
+	"FailedDiscoveryCheck": "its discovery request failed",
+}
+
+// unavailableText is why the API server reports an API unavailable.
+func unavailableText(api UnavailableAPI) string {
+	if words, known := unavailableWords[api.Reason]; known {
+		return words
+	}
+	switch {
+	case api.Reason != "" && api.Message != "":
+		return api.Reason + ": " + api.Message
+	case api.Reason != "":
+		return api.Reason
+	case api.Message != "":
+		return api.Message
+	}
+	return "unavailable"
+}
+
+// unservedEvidence is one backend: what calls the Service, what it covers, and
+// why the API server's calls fail.
 func unservedEvidence(backend BackendFacts) string {
+	evidence := backendEvidence(backend)
+	if backend.Unreachable != "" {
+		evidence += " The API server cannot call it: " + backend.Unreachable + "."
+	}
+	return evidence
+}
+
+// apisEvidence is the APIServices the API server reports unavailable, with
+// why: up to three named, the rest counted.
+func apisEvidence(backend BackendFacts) string {
+	apis := backend.Unavailable
+	if len(apis) == 1 && backend.MoreUnavailable == 0 {
+		return fmt.Sprintf("The API %s is served through %s; the API server reports: %s.", apis[0].Name, backend.Service, unavailableText(apis[0]))
+	}
+	shown := make([]string, 0, 3)
+	for _, api := range apis[:min(len(apis), 3)] {
+		shown = append(shown, api.Name+" ("+unavailableText(api)+")")
+	}
+	names := joinList(shown)
+	if more := len(apis) - len(shown) + backend.MoreUnavailable; more > 0 {
+		names = fmt.Sprintf("%s and %d more", strings.Join(shown, ", "), more)
+	}
+	return fmt.Sprintf("The APIs %s are served through %s; the API server reports them unavailable.", names, backend.Service)
+}
+
+// backendEvidence is what calls the backend's Service and what it covers.
+func backendEvidence(backend BackendFacts) string {
 	names := listText(backend.Names, backend.MoreNames)
 	many := len(backend.Names)+backend.MoreNames > 1
 	switch backend.Kind {
 	case BackendAPIService:
+		if len(backend.Unavailable) > 0 {
+			return apisEvidence(backend)
+		}
 		if many {
 			return fmt.Sprintf("The APIs %s are served through %s.", names, backend.Service)
 		}

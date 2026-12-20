@@ -1,6 +1,7 @@
 // kubeconfig_edit_yaml.go — the kubeconfig page's edits of one file's YAML:
 // rename a context, delete a context, cluster or user, set or clear a
-// context's cluster, user or namespace, set current-context, append a context.
+// context's cluster, user or namespace, set current-context, append a context;
+// and the add-from-cloud wizard's: append a whole entry of any kind.
 //
 // The file is edited as a YAML tree (kyaml's yaml.v3 nodes), not re-encoded
 // from client-go's Config: comments, key order, flow style, quoting, long
@@ -202,6 +203,13 @@ func (d *kubeconfigDocument) appendContext(name, cluster, user, namespace string
 	setMapValue(entry, "context", context)
 	setMapString(entry, "name", name)
 	list := d.ensureList(kindContext)
+	list.Content = append(list.Content, entry)
+}
+
+// appendEntry adds entry, a whole named entry (its name and its cluster, user
+// or context), to kind's list.
+func (d *kubeconfigDocument) appendEntry(kind string, entry *kyaml.Node) {
+	list := d.ensureList(kind)
 	list.Content = append(list.Content, entry)
 }
 

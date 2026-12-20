@@ -28,6 +28,12 @@ describe('classifyClusterError — ids', () => {
     ['the server is currently unable to handle the request', 'api-server-error'],
     ['429 Too Many Requests', 'api-throttled'],
     ['dial tcp 10.0.0.1:6443: connect: connection refused', 'net-refused'],
+    // One timeout, worded by when it struck: all the network's.
+    ['Get "https://203.0.113.10/version?timeout=5s": net/http: request canceled while waiting for connection (Client.Timeout exceeded while awaiting headers)', 'net-timeout'],
+    ['Get "https://203.0.113.10/version?timeout=5s": context deadline exceeded (Client.Timeout exceeded while awaiting headers)', 'net-timeout'],
+    ['Get "https://203.0.113.10/version": net/http: TLS handshake timeout', 'net-timeout'],
+    ['dial tcp 203.0.113.10:443: i/o timeout', 'net-timeout'],
+    ['watch stream: context deadline exceeded', 'net-deadline'],
     ['Unauthorized', 'unauthorized'],
     ['', 'none'],
     ['something odd happened', 'unknown'],

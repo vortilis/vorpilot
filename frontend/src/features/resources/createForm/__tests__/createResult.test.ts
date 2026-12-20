@@ -1,18 +1,15 @@
 /**
  * createResult.test.ts — the create form reads the server's answer:
  * only CREATED is success (an older hub's SSA answer is not), an occupied name
- * lands on the name field, validation causes on their fields — metadata fields
- * first, then the nodes of a schema form — the rest, and an empty result list,
- * as general errors.
+ * lands on the name field, validation causes on the field path the form's
+ * route gives (naming the rest of a deeper path), the rest — and a refusal
+ * without causes, and an empty result list — as general errors.
  */
 import { describe, it, expect } from 'vitest'
-import { formFor } from '../curatedForms'
-import { HUB_TOO_OLD, interpretCreateResponse } from '../createResult'
+import { HUB_TOO_OLD, readCreateAnswer } from '../createResult'
 import type { ApplyManifestResponse, ResourceApplyResult } from '@/services/adapters/types'
 
-const form = formFor({ group: 'apps', version: 'v1', kind: 'Deployment', namespaced: true })
 const subject = { kind: 'Deployment', name: 'api', namespace: 'team-a' }
-const none = { fieldErrors: {}, schemaErrors: {} }
 
 function response(result: Partial<ResourceApplyResult> | null, message = ''): ApplyManifestResponse {
   return {
@@ -26,67 +23,65 @@ function response(result: Partial<ResourceApplyResult> | null, message = ''): Ap
   }
 }
 
-describe('interpretCreateResponse', () => {
-  it('CREATED is success', () => {
-    expect(interpretCreateResponse(response({ action: 'CREATED' }), form, subject)).toEqual({ ok: true })
-  })
+describe('readCreateAnswer', () => {
+  const route = (cause: string) => (cause.replace(/^\./, '').startsWith('spec.replicas') ? 'spec.replicas' : null)
 
-  it('an older hub applying it as SSA is reported, not taken for a creation', () => {
+  it('CREATED is success; anything else from an older hub is reported', () => {
+    expect(readCreateAnswer(response({ action: 'CREATED' }), subject, route)).toEqual({ ok: true })
     for (const action of ['UPDATED', 'UNCHANGED', 'ACTION_UNSPECIFIED']) {
-      expect(interpretCreateResponse(response({ action }), form, subject))
-        .toEqual({ ok: false, ...none, general: [HUB_TOO_OLD] })
+      expect(readCreateAnswer(response({ action }), subject, route)).toEqual({ ok: false, errors: {}, general: [HUB_TOO_OLD] })
     }
-    expect(interpretCreateResponse(response({ status: 'UNCHANGED', action: 'UNCHANGED' }), form, subject).ok).toBe(false)
+    expect(readCreateAnswer(response({ status: 'UNCHANGED', action: 'UNCHANGED' }), subject, route).ok).toBe(false)
   })
 
-  it('an occupied name goes to the name field', () => {
-    const outcome = interpretCreateResponse(response({ status: 'FAILED', reason: 'AlreadyExists', errorMessage: 'exists' }), form, subject)
-    expect(outcome).toEqual({ ok: false, ...none, fieldErrors: { name: 'Deployment "api" already exists in team-a' }, general: [] })
-  })
-
-  it('validation causes go to their fields, unknown ones to the general errors', () => {
-    const outcome = interpretCreateResponse(response({
-      status: 'FAILED', reason: 'Invalid', errorMessage: 'invalid',
+  it('puts causes on the path route gives, the first one per path; the rest stay general', () => {
+    const answer = readCreateAnswer(response({
+      status: 'FAILED', reason: 'Invalid',
       fieldErrors: [
-        { field: 'spec.template.spec.containers[0].image', message: 'Required value', type: 'FieldValueRequired' },
-        { field: 'spec.strategy.type', message: 'Unsupported value', type: 'FieldValueNotSupported' },
+        { field: '.spec.replicas', message: 'must be >= 0', type: 'FieldValueInvalid' },
+        { field: 'spec.replicas', message: 'second', type: 'FieldValueInvalid' },
+        { field: 'spec.paused', message: 'nope', type: 'FieldValueInvalid' },
       ],
-    }), form, subject)
-    expect(outcome).toEqual({
-      ok: false,
-      ...none,
-      fieldErrors: { image: 'Required value' },
-      general: ['spec.strategy.type: Unsupported value'],
-    })
+    }), subject, route)
+    expect(answer).toEqual({ ok: false, errors: { 'spec.replicas': 'must be >= 0' }, general: ['spec.paused: nope'] })
   })
 
-  it('causes no metadata field holds go to the schema form, the rest stay general', () => {
-    const short = formFor({ group: 'apps', version: 'v1', kind: 'StatefulSet', namespaced: true })
-    const onScreen = (path: string) => (path.startsWith('spec.selector') ? 'spec.selector' : null)
-    const outcome = interpretCreateResponse(response({
-      status: 'FAILED', reason: 'Invalid', errorMessage: 'invalid',
-      fieldErrors: [
-        { field: 'metadata.name', message: 'Invalid value', type: 'FieldValueInvalid' },
-        { field: 'spec.selector', message: 'Required value', type: 'FieldValueRequired' },
-        { field: 'spec.selector.matchLabels', message: 'second', type: 'FieldValueInvalid' },
-        { field: 'spec.serviceName', message: 'Required value', type: 'FieldValueRequired' },
-      ],
-    }), short, subject, onScreen)
-    expect(outcome).toEqual({
-      ok: false,
-      fieldErrors: { name: 'Invalid value' },
-      schemaErrors: { 'spec.selector': 'Required value' },
-      general: ['spec.serviceName: Required value'],
-    })
+  it('names the field when a cause lands above it', () => {
+    const answer = readCreateAnswer(response({
+      status: 'FAILED', reason: 'Invalid',
+      fieldErrors: [{ field: 'spec.replicasExtra.deep', message: 'odd', type: 'FieldValueInvalid' }],
+    }), subject, () => 'spec')
+    expect(answer).toEqual({ ok: false, errors: { spec: 'replicasExtra.deep: odd' }, general: [] })
+    const mapKey = readCreateAnswer(response({
+      status: 'FAILED', reason: 'Invalid',
+      fieldErrors: [{ field: 'spec.resources.limits[cpu]', message: 'must be greater', type: 'FieldValueInvalid' }],
+    }), subject, () => 'spec.resources.limits')
+    expect(mapKey).toEqual({ ok: false, errors: { 'spec.resources.limits': 'cpu: must be greater' }, general: [] })
+  })
+
+  it('rewrites a cause path the server spells apart before it lands, and names the rest from it', () => {
+    const size = 'spec.resources.requests.storage'
+    const routeSize = (cause: string) => (cause.startsWith('spec.resources') ? size : null)
+    const alias = (cause: string) => cause.replace('resources[storage]', 'resources.requests.storage')
+    const answer = readCreateAnswer(response({
+      status: 'FAILED', reason: 'Invalid',
+      fieldErrors: [{ field: 'spec.resources[storage]', message: 'must be greater than zero', type: 'FieldValueInvalid' }],
+    }), subject, routeSize, alias)
+    expect(answer).toEqual({ ok: false, errors: { [size]: 'must be greater than zero' }, general: [] })
+  })
+
+  it('an occupied name lands on metadata.name', () => {
+    const answer = readCreateAnswer(response({ status: 'FAILED', reason: 'AlreadyExists' }), subject, route)
+    expect(answer).toEqual({ ok: false, errors: { 'metadata.name': 'Deployment "api" already exists in team-a' }, general: [] })
   })
 
   it('a refusal without causes shows the server message', () => {
-    expect(interpretCreateResponse(response({ status: 'FAILED', reason: 'Forbidden', errorMessage: 'forbidden: no' }), form, subject))
-      .toEqual({ ok: false, ...none, general: ['forbidden: no'] })
+    expect(readCreateAnswer(response({ status: 'FAILED', reason: 'Forbidden', errorMessage: 'forbidden: no' }), subject, route))
+      .toEqual({ ok: false, errors: {}, general: ['forbidden: no'] })
   })
 
   it('no result at all shows the response message', () => {
-    expect(interpretCreateResponse(response(null, 'failed to parse manifest'), form, subject))
-      .toEqual({ ok: false, ...none, general: ['failed to parse manifest'] })
+    expect(readCreateAnswer(response(null, 'failed to parse manifest'), subject, route))
+      .toEqual({ ok: false, errors: {}, general: ['failed to parse manifest'] })
   })
 })

@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { AffinityForm, TaintEffect, Toleration, TolerationOperator } from './affinityModel'
 import { taintId, type NodeTaint } from './nodeScheduling'
-import ChoiceMenu from './ChoiceMenu.vue'
+import ChoiceMenu from '@/components/ChoiceMenu.vue'
 import SuggestMenu from './SuggestMenu.vue'
 
 const props = defineProps<{ taints: readonly (NodeTaint & { count: number })[] }>()

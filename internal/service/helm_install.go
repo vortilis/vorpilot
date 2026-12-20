@@ -39,7 +39,8 @@ func (s *HelmService) installBlocked(ctx context.Context, reader *helm.Reader, c
 	if err != nil || problem != "" {
 		return problem, err
 	}
-	return s.refusal(ctx, clusterID, GuardedRelease{Namespace: namespace, Name: name, Chart: chartName}, false), nil
+	return s.refusal(ctx, clusterID, GuardedRelease{Namespace: namespace, Name: name, Chart: chartName,
+		Operation: pbv1.HelmOperationKind_HELM_OPERATION_KIND_INSTALL}, false), nil
 }
 
 // PreviewHelmInstall implements pbv1.HelmServiceServer.

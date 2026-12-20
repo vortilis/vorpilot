@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { podRuleSelects, type AffinityForm, type Expression, type PodOperator, type PodRule } from './affinityModel'
 import { parseWeight } from './weight'
-import ChoiceMenu from './ChoiceMenu.vue'
+import ChoiceMenu from '@/components/ChoiceMenu.vue'
 import ExpressionRow from './ExpressionRow.vue'
 import SuggestMenu from './SuggestMenu.vue'
 

@@ -1,8 +1,8 @@
 /**
  * helmEquivalent.ts — the helm command that does what a Helm release dialog
  * is about to do: rollback (a redeploy is a rollback to the current revision),
- * uninstall, an upgrade with new values and one to another chart version, and
- * the install of a new chart.
+ * uninstall, an upgrade with new values and one to another chart version, the
+ * install of a new chart, and the mapping of removed APIs (a plugin's).
  * Pure builders; the dialogs show the result with a copy button
  * (KubectlEquivalent.vue with tool="helm").
  *
@@ -91,6 +91,25 @@ export function helmInstallCommand(
   if (opts.createNamespace) args.push('--create-namespace')
   if (opts.overrides) args.push('-f', 'values.yaml')
   return [...args, '--wait', ...timeout(timeoutSeconds)].join(' ')
+}
+
+/** Where the CLI's own mapping of a release's records comes from. */
+export const MAPKUBEAPIS_PLUGIN = 'https://github.com/helm/helm-mapkubeapis'
+
+/**
+ * The CLI's way to map the APIs a release's records name that the cluster no
+ * longer serves: install the helm-mapkubeapis plugin, then run it on the
+ * release. The plugin maps by its own table, so its result may differ from
+ * the app's (which maps to what the cluster serves). Helm 4 refuses an
+ * unsigned plugin from a repository without --verify=false, a flag Helm 3
+ * does not know: the install line says so in a shell comment, which a paste
+ * runs as is.
+ */
+export function helmMapAPIsCommands(target: HelmTarget, contextOf: ContextOf): string[] {
+  const context = contextOf(target.clusterId)
+  const run = ['helm', 'mapkubeapis', shellQuote(target.name), '--namespace', shellQuote(target.namespace)]
+  if (context) run.push('--kube-context', shellQuote(context))
+  return [`helm plugin install ${MAPKUBEAPIS_PLUGIN}  # Helm 4: add --verify=false (the plugin is not signed)`, run.join(' ')]
 }
 
 /** `helm uninstall`, keeping the history when asked. */

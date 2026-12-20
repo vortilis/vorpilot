@@ -10,17 +10,21 @@
   its card, from which a context's cluster opens the way the cluster switcher
   opens it; several open a card that deletes them together.
 
-  Files are chosen in Settings → Kubeconfig. The model comes from Go without a
-  single secret (GetKubeconfigView); useKubeconfigView reloads it when the
-  files may have changed. The card's actions edit the files structurally
-  (useKubeconfigEdit); the last edit can be undone from the page until the
-  next one or until the page goes. Contexts are matched with the app's live
-  catalog by name for their state.
+  Files are chosen in Settings → Kubeconfig; Add from cloud opens the wizard
+  that writes clusters of a cloud into a file (/kubeconfig/cloud), and Sync
+  cloud clusters, offered once there is something to sync (an entry the
+  wizard wrote, a connection), checks them with the clouds. The model
+  comes from Go without a single secret (GetKubeconfigView); useKubeconfigView
+  reloads it when the files may have changed. The card's actions edit the
+  files structurally (useKubeconfigEdit); the last edit can be undone from the
+  page until the next one or until the page goes. Contexts are matched with
+  the app's live catalog by name for their state.
 -->
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { AlertCircle, AlertTriangle, ChevronDown, RefreshCw, Search, Settings } from 'lucide-vue-next'
+import { AlertCircle, AlertTriangle, ChevronDown, CloudCog, CloudDownload, RefreshCw, Search, Settings } from 'lucide-vue-next'
+import { GetCloudSyncAvailable } from '../../../wailsjs/go/backend/ScoutBackend'
 import { BackButton } from '@/components/ui/back-button'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -57,6 +61,12 @@ const { openCluster } = useOpenCluster()
 const { view, loading, error, reload } = useKubeconfigView()
 const edit = useKubeconfigEdit(view, reload)
 const { lastEdit, undoError } = edit
+
+/** There is something a cloud sync can check. */
+const syncAvailable = ref(false)
+onMounted(async () => {
+  syncAvailable.value = await GetCloudSyncAvailable().catch(() => false)
+})
 
 const query = ref('')
 const hoveredId = ref<string | null>(null)
@@ -190,6 +200,20 @@ function open(contextName: string): void {
       <BackButton @click="router.back()" />
       <h1 class="text-xl font-semibold">Kubeconfig</h1>
       <div class="ml-auto flex items-center gap-2">
+        <Button variant="outline" size="sm" data-testid="kubeconfig-add-from-cloud" @click="router.push('/kubeconfig/cloud')">
+          <CloudDownload class="mr-2 size-4" />
+          Add from cloud
+        </Button>
+        <Button
+          v-if="syncAvailable"
+          variant="outline"
+          size="sm"
+          data-testid="kubeconfig-sync-cloud"
+          @click="router.push({ path: '/kubeconfig/cloud', query: { mode: 'sync' } })"
+        >
+          <CloudCog class="mr-2 size-4" />
+          Sync cloud clusters
+        </Button>
         <Button variant="ghost" size="sm" data-testid="kubeconfig-choose-files" @click="router.push('/settings')">
           <Settings class="mr-2 size-4" />
           Choose files

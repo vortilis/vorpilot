@@ -22,7 +22,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import MarkdownExportDialog from '@/components/MarkdownExportDialog.vue'
-import ChoiceMenu from '@/features/resources/affinity/ChoiceMenu.vue'
+import ChoiceMenu from '@/components/ChoiceMenu.vue'
 import { useFileExport } from '@/composables/useFileExport'
 import { useNotifications } from '@/composables/useNotifications'
 import { useClustersStore } from '@/stores/clustersStore'

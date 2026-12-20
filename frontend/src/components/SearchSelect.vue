@@ -7,12 +7,12 @@
  * unreadable. `open` is two-way so a dialog can tell its Enter from the
  * popover's.
  */
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { Check, ChevronsUpDown, Loader2 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
-import SearchSelectTyped from './SearchSelectTyped.vue'
+import SearchSelectTyped, { typedOffered } from './SearchSelectTyped.vue'
 
 // Attributes (data-testid, aria) belong on the button, not the popover root.
 defineOptions({ inheritAttrs: false })
@@ -44,6 +44,9 @@ const model = defineModel<string>({ required: true })
 const open = defineModel<boolean>('open', { default: false })
 
 const values = computed(() => props.options.map(o => o.value))
+const command = ref<{ filterState: { search: string } } | null>(null)
+/** The typed text is offered: "Nothing found" would sit under it. */
+const typedShown = computed(() => props.allowTyped && typedOffered(command.value?.filterState.search ?? '', values.value))
 const shownLabel = computed(() => {
   const option = props.options.find(o => o.value === model.value)
   return option?.label ?? model.value
@@ -72,12 +75,13 @@ function choose(value: string): void {
       </Button>
     </PopoverTrigger>
     <PopoverContent class="w-[--reka-popover-trigger-width] min-w-56 p-0" align="start">
-      <Command :model-value="model">
+      <Command ref="command" :model-value="model">
         <CommandInput :placeholder="searchPlaceholder" />
         <CommandList>
-          <CommandEmpty>{{ loading ? 'Loading…' : emptyText }}</CommandEmpty>
+          <CommandEmpty v-if="!typedShown">{{ loading ? 'Loading…' : emptyText }}</CommandEmpty>
+          <!-- Outside the group: a group with no option left is hidden, and this item with it. -->
+          <SearchSelectTyped v-if="allowTyped" :options="values" @select="choose" />
           <CommandGroup>
-            <SearchSelectTyped v-if="allowTyped" :options="values" @select="choose" />
             <CommandItem
               v-for="option in options"
               :key="option.value"

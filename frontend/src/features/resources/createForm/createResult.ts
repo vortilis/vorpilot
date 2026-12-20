@@ -5,23 +5,12 @@
  * Success is only a result whose action is CREATED: a hub that predates the
  * CREATE mode applies it as Server-Side Apply and may report UPDATED or
  * UNCHANGED — the form then reports the hub as too old instead of claiming a
- * creation that changed an existing object. Validation causes go to their
- * fields by path — the metadata fields first, then the nodes of a form built
- * from the schema (stage 2); an occupied name goes to the name field;
- * everything else is a general error shown in the dialog (never a toast: the
- * notification history is kept in localStorage).
+ * creation that changed an existing object. Validation causes go to the field
+ * whose path covers them (readCreateAnswer: the form's route). An occupied
+ * name goes to the name field; everything else is a general error shown in
+ * the form (never a toast: the notification history is kept in localStorage).
  */
 import type { ApplyManifestResponse } from '@/services/adapters/types'
-import { fieldForCause, type FieldErrors } from './buildManifest'
-import type { CreateForm } from './fieldModel'
-import type { TreeErrors } from './schemaValues'
-
-export type CreateOutcome =
-  | { ok: true }
-  | { ok: false; fieldErrors: FieldErrors; schemaErrors: TreeErrors; general: string[] }
-
-/** The schema node a cause's path belongs to, or null (no schema form, or not on screen). */
-export type SchemaPathFor = (causePath: string) => string | null
 
 export const HUB_TOO_OLD = 'The hub does not support creating resources yet; update it to use this form.'
 
@@ -31,38 +20,54 @@ interface Subject {
   namespace: string
 }
 
-export function interpretCreateResponse(
-  response: ApplyManifestResponse, form: CreateForm, subject: Subject, schemaPathFor: SchemaPathFor = () => null,
-): CreateOutcome {
-  const result = response.results?.[0]
-  if (!result) {
-    return { ok: false, fieldErrors: {}, schemaErrors: {}, general: [response.message || 'The server returned no result.'] }
-  }
-  if (result.status !== 'FAILED') {
-    return result.action === 'CREATED' ? { ok: true } : { ok: false, fieldErrors: {}, schemaErrors: {}, general: [HUB_TOO_OLD] }
-  }
+export type Refusal = { ok: true } | { ok: false; errors: Record<string, string>; general: string[] }
 
-  const fieldErrors: FieldErrors = {}
-  const schemaErrors: TreeErrors = {}
+/**
+ * The answer to a create: no result, success, an older hub, an occupied name
+ * (on metadata.name), the causes on the field paths route() gives — the first
+ * one per field wins — and the server's message when nothing else says what
+ * went wrong. route: the field path a cause lands on, or null (a general error).
+ * alias: a cause path the server spells apart from the object's own path
+ * ("spec.resources[storage]" for spec.resources.requests.storage), rewritten
+ * before it is routed.
+ */
+export function readCreateAnswer(
+  response: ApplyManifestResponse, subject: Subject, route: (causePath: string) => string | null,
+  alias: (causePath: string) => string = causePath => causePath,
+): Refusal {
+  const result = response.results?.[0]
+  if (!result) return { ok: false, errors: {}, general: [response.message || 'The server returned no result.'] }
+  if (result.status !== 'FAILED') {
+    return result.action === 'CREATED' ? { ok: true } : { ok: false, errors: {}, general: [HUB_TOO_OLD] }
+  }
+  const errors: Record<string, string> = {}
   const general: string[] = []
   if (result.reason === 'AlreadyExists') {
     const where = subject.namespace ? ` in ${subject.namespace}` : ''
-    fieldErrors.name = `${subject.kind} "${subject.name}" already exists${where}`
-    return { ok: false, fieldErrors, schemaErrors, general }
+    errors['metadata.name'] = `${subject.kind} "${subject.name}" already exists${where}`
+    return { ok: false, errors, general }
   }
   for (const cause of result.fieldErrors ?? []) {
-    const key = fieldForCause(form, cause.field)
-    const node = key ? null : schemaPathFor(cause.field)
-    if (key) {
-      if (!fieldErrors[key]) fieldErrors[key] = cause.message
-    } else if (node) {
-      if (!schemaErrors[node]) schemaErrors[node] = cause.message
-    } else {
+    const field = cause.field ? alias(cause.field) : cause.field
+    const path = route(field)
+    if (!path) {
       general.push(cause.field ? `${cause.field}: ${cause.message}` : cause.message)
+      continue
     }
+    errors[path] ??= withRest(field, path, cause.message)
   }
-  if (Object.keys(fieldErrors).length === 0 && Object.keys(schemaErrors).length === 0 && general.length === 0) {
+  if (Object.keys(errors).length === 0 && general.length === 0) {
     general.push(result.errorMessage || response.message || 'The server refused to create the resource.')
   }
-  return { ok: false, fieldErrors, schemaErrors, general }
+  return { ok: false, errors, general }
+}
+
+/**
+ * A cause that landed above its field (one not on screen) names the rest of
+ * its path: "hostname: must be no more than 63 characters"; a map key comes
+ * without its brackets ("cpu: …").
+ */
+function withRest(causePath: string, landedAt: string, message: string): string {
+  const rest = causePath.replace(/^\./, '').slice(landedAt.length).replace(/^\./, '').replace(/^\[([^\]]*)\]\.?/, '$1.').replace(/\.$/, '')
+  return rest ? `${rest}: ${message}` : message
 }

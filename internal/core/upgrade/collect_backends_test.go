@@ -1,9 +1,10 @@
 // collect_backends_test.go: the Services webhooks, APIServices and
-// conversions call, kept when nothing serves them — gone, or selecting no
-// pods — with what each webhook covers; an address and a Service without a
-// selector are outside, counted; one Service behind Fail and Ignore webhooks
-// is two backends; names and resources each once, past the bound counted; a
-// refused list or Service costs only itself.
+// conversions call, kept when nothing serves them (gone, selecting no pods,
+// none ready) with what each webhook covers; an address and a Service
+// without a selector are outside, counted; one Service behind Fail and Ignore
+// webhooks is two backends; names and resources each once, past the bound
+// counted; a refused list or Service costs only itself. Readiness, ports and
+// the APIService condition: collect_backend_service_test.go.
 package upgrade
 
 import (
@@ -18,6 +19,7 @@ import (
 	"github.com/stretchr/testify/require"
 	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
 	corev1 "k8s.io/api/core/v1"
+	discoveryv1 "k8s.io/api/discovery/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -31,13 +33,32 @@ func webhookService(namespace, name string) admissionregistrationv1.WebhookClien
 	return admissionregistrationv1.WebhookClientConfig{Service: &admissionregistrationv1.ServiceReference{Namespace: namespace, Name: name}}
 }
 
+// selectingService selects app's pods (none: no selector), on port 443
+// named https.
 func selectingService(namespace, name, app string) *corev1.Service {
 	service := &corev1.Service{ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: name}}
+	service.Spec.Ports = []corev1.ServicePort{{Name: "https", Port: 443}}
 	if app != "" {
 		service.Spec.Selector = map[string]string{"app": app}
 	}
 	return service
 }
+
+// sliceOf is an EndpointSlice of service with one endpoint per conditions,
+// for its port named port.
+func sliceOf(namespace, name, service, port string, conditions ...discoveryv1.EndpointConditions) *discoveryv1.EndpointSlice {
+	slice := &discoveryv1.EndpointSlice{
+		ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: name, Labels: map[string]string{discoveryv1.LabelServiceName: service}},
+		Ports:      []discoveryv1.EndpointPort{{Name: ptr(port)}},
+	}
+	for _, condition := range conditions {
+		slice.Endpoints = append(slice.Endpoints, discoveryv1.Endpoint{Addresses: []string{"10.0.0.1"}, Conditions: condition})
+	}
+	return slice
+}
+
+// ready is a ready endpoint's conditions.
+var ready = discoveryv1.EndpointConditions{Ready: ptr(true)}
 
 // podOf is a pod of app.
 func podOf(namespace, name, app string) *metav1.PartialObjectMetadata {
@@ -84,6 +105,8 @@ func backendCluster(t *testing.T) Sources {
 		selectingService("keda", "metrics-api", "keda"),
 		selectingService("kube-system", "eks-extension-metrics-api", ""),
 		selectingService("ops", "widget-webhook", "widgets"),
+		sliceOf("kube-system", "affinity-abc", "affinity", "https", ready),
+		sliceOf("monitoring", "adapter-abc", "adapter", "https", ready),
 	)
 	scheme := runtime.NewScheme()
 	require.NoError(t, metav1.AddMetaToScheme(scheme))
@@ -119,7 +142,7 @@ func TestCollectBackends(t *testing.T) {
 		{CRD: "widgets.example.com", Service: "ops/widget-webhook"},
 		{CRD: "gadgets.example.com"},
 	}
-	unserved, outside, coverage := collectBackends(context.Background(), backendCluster(t), backendServed(), conversions, Options{}.withDefaults())
+	unserved, outside, coverage := collectBackends(context.Background(), backendCluster(t), backendServed(), PlatformKubernetes, conversions, Options{}.withDefaults())
 	require.Equal(t, CoverageChecked, coverage.State, coverage.Note)
 	require.Equal(t, 6, coverage.Total, "each Service followed once")
 	require.Equal(t, 4, outside, "pod-identity calls an address, the two APIs of EKS's selector-less Service, gadgets converts by address")
@@ -138,8 +161,8 @@ func TestCollectBackends(t *testing.T) {
 	require.Equal(t, []string{"clusters.cluster.x-k8s.io", "machines.cluster.x-k8s.io", "machinesets.cluster.x-k8s.io"}, unserved[0].Covers,
 		"the configuration's webhooks together, each resource once")
 
-	_, _, coverage = collectBackends(context.Background(), backendCluster(t), testServed(), conversions, Options{}.withDefaults())
-	unserved, _, _ = collectBackends(context.Background(), backendCluster(t), testServed(), conversions, Options{}.withDefaults())
+	_, _, coverage = collectBackends(context.Background(), backendCluster(t), testServed(), PlatformKubernetes, conversions, Options{}.withDefaults())
+	unserved, _, _ = collectBackends(context.Background(), backendCluster(t), testServed(), PlatformKubernetes, conversions, Options{}.withDefaults())
 	require.Empty(t, unserved[0].Covers, "Cluster API's CRDs gone: the rules match nothing")
 	require.Equal(t, CoverageChecked, coverage.State)
 }
@@ -149,7 +172,7 @@ func TestCollectBackends(t *testing.T) {
 func TestBackendSet(t *testing.T) {
 	served := testServed()
 	served.resources[schema.GroupVersionKind{Group: "example.com", Version: "v1", Kind: "Widget"}] = servedResource{name: "widgets"}
-	set := newBackendSet(served)
+	set := newBackendSet(served, PlatformKubernetes)
 	widgets := rulesOn("example.com", "widgets", "widgets/status", "gadgets")
 	set.addHook(BackendValidating, "w", webhookService("ops", "w"), nil, widgets)
 	set.addHook(BackendValidating, "w", webhookService("ops", "w"), nil, widgets) // a second webhook of the configuration
@@ -160,12 +183,13 @@ func TestBackendSet(t *testing.T) {
 	set.addHook(BackendValidating, "x", webhookService("ops", "w"), &ignore, widgets)
 	require.Len(t, set.order, 2, "Fail and Ignore apart")
 
+	key := backendKey{kind: BackendConversion, service: "ops/c", port: defaultServicePort}
 	for i := range maxObjects + 2 {
-		set.add(BackendConversion, "ops/c", fmt.Sprintf("c%d.example.com", i), false)
+		set.add(key, fmt.Sprintf("c%d.example.com", i))
 	}
-	set.add(BackendConversion, "ops/c", "c0.example.com", false)
-	set.add(BackendConversion, "ops/c", fmt.Sprintf("c%d.example.com", maxObjects), false)
-	conversions := set.byKey[backendKey{kind: BackendConversion, service: "ops/c"}]
+	set.add(key, "c0.example.com")
+	set.add(key, fmt.Sprintf("c%d.example.com", maxObjects))
+	conversions := set.byKey[key]
 	require.Len(t, conversions.Names, maxObjects)
 	require.Equal(t, 2, conversions.MoreNames, "each name once, listed or counted")
 }
@@ -206,7 +230,7 @@ func TestCollectBackends_Coverage(t *testing.T) {
 	core.PrependReactor("list", "validatingwebhookconfigurations", func(k8stesting.Action) (bool, runtime.Object, error) {
 		return true, nil, apierrors.NewForbidden(schema.GroupResource{Resource: "validatingwebhookconfigurations"}, "", errors.New("no"))
 	})
-	unserved, _, coverage := collectBackends(context.Background(), src, backendServed(), nil, Options{}.withDefaults())
+	unserved, _, coverage := collectBackends(context.Background(), src, backendServed(), PlatformKubernetes, nil, Options{}.withDefaults())
 	require.Equal(t, CoveragePartial, coverage.State)
 	require.Contains(t, coverage.Note, "No permission to list validating webhook configurations.")
 	require.Len(t, unserved, 2, "the mutating list still read: capi-mutating; keda's API")
@@ -217,31 +241,31 @@ func TestCollectBackends_Coverage(t *testing.T) {
 	src.Raw = func(context.Context, string, url.Values, string) (io.ReadCloser, error) {
 		return io.NopCloser(strings.NewReader(`{"items":[{"metadata":{"name":"v1.apps"},"spec":{}}]}`)), nil
 	}
-	_, _, coverage = collectBackends(context.Background(), src, backendServed(), nil, Options{}.withDefaults())
+	_, _, coverage = collectBackends(context.Background(), src, backendServed(), PlatformKubernetes, nil, Options{}.withDefaults())
 	require.Equal(t, CoveragePartial, coverage.State, "the APIServices were read, with nothing to follow")
 
 	src.Raw = func(context.Context, string, url.Values, string) (io.ReadCloser, error) {
 		return nil, apierrors.NewForbidden(schema.GroupResource{Resource: "apiservices"}, "", errors.New("no"))
 	}
-	_, _, coverage = collectBackends(context.Background(), src, backendServed(), nil, Options{}.withDefaults())
+	_, _, coverage = collectBackends(context.Background(), src, backendServed(), PlatformKubernetes, nil, Options{}.withDefaults())
 	require.Equal(t, CoverageNoAccess, coverage.State, "nothing read")
 
 	src.Raw = func(context.Context, string, url.Values, string) (io.ReadCloser, error) {
 		return io.NopCloser(strings.NewReader(`{"items":`)), nil
 	}
-	_, _, coverage = collectBackends(context.Background(), src, backendServed(), nil, Options{}.withDefaults())
+	_, _, coverage = collectBackends(context.Background(), src, backendServed(), PlatformKubernetes, nil, Options{}.withDefaults())
 	require.Contains(t, coverage.Note, "Could not list APIServices")
 
 	src.Raw = func(_ context.Context, path string, _ url.Values, _ string) (io.ReadCloser, error) {
 		return nil, apierrors.NewNotFound(schema.GroupResource{}, path)
 	}
-	_, _, coverage = collectBackends(context.Background(), src, backendServed(), nil, Options{}.withDefaults())
+	_, _, coverage = collectBackends(context.Background(), src, backendServed(), PlatformKubernetes, nil, Options{}.withDefaults())
 	require.NotContains(t, coverage.Note, "APIServices", "no aggregation layer: nothing to read, not a failure")
 }
 
 // A list past the object limit, and Services past the bound, are said.
 func TestCollectBackends_Bounds(t *testing.T) {
-	set := newBackendSet(testServed())
+	set := newBackendSet(testServed(), PlatformKubernetes)
 	pages := 0
 	err := listPages(Options{ObjectLimit: 2, PageSize: 1}, set, func(metav1.ListOptions) (string, int, error) {
 		pages++
@@ -254,7 +278,7 @@ func TestCollectBackends_Bounds(t *testing.T) {
 	require.Equal(t, CoveragePartial, coverage.State)
 	require.Equal(t, "Too many webhook configurations to read them all.", coverage.Note)
 
-	resolver := backendResolver{cache: map[string]serviceState{}, unread: map[string]bool{}}
+	resolver := newBackendResolver(context.Background(), Sources{})
 	for i := range maxBackendServices {
 		resolver.cache[fmt.Sprintf("ns/s%d", i)] = serviceState{}
 	}
@@ -273,7 +297,7 @@ func TestCollectBackends_RefusalsCostThemselves(t *testing.T) {
 		}
 		return false, nil, nil
 	})
-	unserved, _, coverage := collectBackends(context.Background(), src, backendServed(), nil, Options{}.withDefaults())
+	unserved, _, coverage := collectBackends(context.Background(), src, backendServed(), PlatformKubernetes, nil, Options{}.withDefaults())
 	require.Equal(t, CoveragePartial, coverage.State)
 	require.Equal(t, "1 Service was not followed: no permission to follow the Service keda/metrics-api.", coverage.Note)
 	require.Len(t, unserved, 2, "the capi Service's two backends")

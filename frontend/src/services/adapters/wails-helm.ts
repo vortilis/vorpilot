@@ -22,6 +22,9 @@ import {
 } from '../../../wailsjs/go/backend/ScoutBackend'
 import { EventsOn } from '../../../wailsjs/runtime/runtime'
 import type {
+  HelmAPIMapping,
+  HelmRemovedObject,
+  HelmVolumeLoss,
   HelmChartProject,
   HelmChartUpgradePreview,
   HelmHook,
@@ -93,7 +96,12 @@ export async function previewHelmValues(
     ...resp, globalChanges: resp.globalChanges ?? [], denied: resp.denied ?? [], applyErrors: resp.applyErrors ?? [],
     hooks: hooks(resp.hooks as HelmHook[] | null),
     subchartVersions: resp.subchartVersions ?? [], disabledSubcharts: resp.disabledSubcharts ?? [],
+    removedObjects: removedObjects(resp.removedObjects as HelmRemovedObject[] | null),
   }
+}
+
+function removedObjects(list: HelmRemovedObject[] | null | undefined): HelmRemovedObject[] {
+  return (list ?? []).map(r => ({ ...r, volumeLoss: (r.volumeLoss ?? '') as HelmVolumeLoss }))
 }
 
 export async function previewHelmChartUpgrade(
@@ -103,6 +111,7 @@ export async function previewHelmChartUpgrade(
   return {
     ...resp, droppedValues: resp.droppedValues ?? [], denied: resp.denied ?? [], applyErrors: resp.applyErrors ?? [],
     hooks: hooks(resp.hooks as HelmHook[] | null),
+    removedObjects: removedObjects(resp.removedObjects as HelmRemovedObject[] | null), changedDefaults: resp.changedDefaults ?? [],
   }
 }
 
@@ -132,6 +141,7 @@ export async function getHelmRelease(clusterId: string, namespace: string, name:
     subcharts: (resp.subcharts ?? []).map(sub => ({ ...sub, tags: sub.tags ?? [] })),
     hooks: hooks(resp.hooks as HelmHook[] | null),
     resources: resp.resources ?? [],
+    unservedApis: resp.unservedApis ?? [],
   } as HelmReleaseDetail
 }
 
@@ -153,6 +163,8 @@ export async function planHelmOperation(
     denied: resp.denied ?? [],
     removed: (resp.removed ?? []) as HelmResource[],
     kept: (resp.kept ?? []) as HelmResource[],
+    removedObjects: removedObjects(resp.removedObjects as HelmRemovedObject[] | null),
+    mappedApis: (resp.mappedApis ?? []) as HelmAPIMapping[],
   } as HelmOperationPlan
 }
 
@@ -176,6 +188,7 @@ export async function runHelmOperation(req: HelmOperationRequest, onProgress?: H
       fullRender: req.fullRender ?? false, subchartVersions: req.subchartVersions ?? {},
       expectedRevision: req.expectedRevision ?? 0, chartDigest: req.chartDigest ?? '', subchartDigests: req.subchartDigests ?? {},
       chart: req.chart ?? '', createNamespace: req.createNamespace ?? false, artifactHubRepository: req.artifactHubRepository ?? '',
+      mappingDigest: req.mappingDigest ?? '',
     })
   } finally {
     offs.forEach(off => off())

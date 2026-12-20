@@ -17,7 +17,7 @@ SCRIPT = Path(__file__).resolve().parent / "upgrade-data"
 LABELS = {
     "kubernetes": {"eoas": "Active Support", "eol": "Maintenance Support", "eoes": None},
     "amazon-eks": {"eoas": None, "eol": "End of Support", "eoes": "Extended Support"},
-    "google-kubernetes-engine": {"eoas": "Active Support", "eol": "Maintenance Support", "eoes": None},
+    "google-kubernetes-engine": {"eoas": "Active Support", "eol": "Standard Support", "eoes": "Extended Support"},
     "azure-kubernetes-service": {"eoas": None, "eol": "Support", "eoes": "LTS Support"},
 }
 

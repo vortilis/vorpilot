@@ -37,6 +37,14 @@ describe('routeViewKey', () => {
     expect(routeViewKey(route('/c/hub-cluster/pods/upload-target/exec', target), 0)).not.toBe(key)
   })
 
+  it('keys a view whose query is not its target on the path alone', () => {
+    const meta: RouteMeta = { isDetail: true, queryNotTarget: true }
+    const key = routeViewKey(route('/c/a/create/deployments', { ns: 'team-a' }, meta), 0)
+    expect(routeViewKey(route('/c/a/create/deployments', { ns: 'team-b' }, meta), 5)).toBe(key)
+    expect(routeViewKey(route('/c/a/create/jobs', { ns: 'team-a' }, meta), 0)).not.toBe(key)
+    expect(routeViewKey(route('/c/b/create/deployments', { ns: 'team-a' }, meta), 0)).not.toBe(key)
+  })
+
   it('keeps the key of a detail view across identity changes and unrelated query', () => {
     const key = routeViewKey(route(files, target), 0)
     expect(routeViewKey(route(files, target), 7)).toBe(key)

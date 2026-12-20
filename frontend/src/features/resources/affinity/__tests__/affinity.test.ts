@@ -9,7 +9,8 @@ import { describe, expect, it } from 'vitest'
 import { formFromPodSpec, keptNotes, normalizedForm, podSpecFieldsFromForm, podSpecOf, type AffinityForm } from '../affinityModel'
 import { affinityMergePatch } from '../affinityPatch'
 import {
-  daemonSetTolerations, fitsNode, matchesExpression, matchesTerm, nodeInfoOf, summarizeNodes, tolerates, type NodeInfo,
+  daemonSetTolerations, fitsNode, labelKeyItems, labelValueItems, matchesExpression, matchesTerm, nodeInfoOf, summarizeNodes,
+  tolerates, type NodeInfo,
 } from '../nodeScheduling'
 import { parseWeight } from '../weight'
 
@@ -209,5 +210,13 @@ describe('node scheduling', () => {
     expect(summary.labels.get('topology.kubernetes.io/zone')?.get('z1')).toBe(2)
     expect(summary.taints).toEqual([{ key: 'gpu', value: '', effect: 'NoSchedule', count: 1 }])
     expect(summary.topologyKeys).toEqual(['kubernetes.io/hostname', 'topology.kubernetes.io/zone'])
+  })
+
+  it('suggests label keys and values with node counts, or without counts where they mean nothing', () => {
+    const labels = new Map([['zone', new Map([['z1', 2], ['', 1]])]])
+    expect(labelKeyItems(labels)).toEqual([{ value: 'zone', label: 'zone', count: 3 }])
+    expect(labelValueItems(labels, ' zone ')).toEqual([{ value: 'z1', label: 'z1', count: 2 }, { value: '', label: '(empty)', count: 1 }])
+    expect(labelKeyItems(labels, false)).toEqual([{ value: 'zone', label: 'zone', count: undefined }])
+    expect(labelValueItems(labels, 'zone', false)[0].count).toBeUndefined()
   })
 })

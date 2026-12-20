@@ -2,8 +2,9 @@
  * ResourceTable.toolbar.test.ts — the table's toolbar wired through
  * ResourceActionToolbar and ToolbarButton: actions are disabled without a
  * target and run through executeToolbarAction with one; Create keeps its
- * label, title and disabled reason; Deploy is the primary button with its
- * icon and hotkey.
+ * label, title and disabled reason, and opens the kind's create page by its
+ * key in the table's namespace; Deploy is the primary button with its icon
+ * and hotkey.
  */
 import { describe, test, expect, beforeEach, vi } from 'vitest'
 import { ref, computed } from 'vue'
@@ -17,6 +18,7 @@ const toolbar = vi.hoisted(() => ({
   hasTarget: false,
   execute: undefined as unknown,
   createDisabledReason: '',
+  push: vi.fn(),
 }))
 
 vi.mock('../components/VirtualTable.vue', () => ({
@@ -25,7 +27,7 @@ vi.mock('../components/VirtualTable.vue', () => ({
 vi.mock('../components/MacroToolbar.vue', () => ({
   default: { name: 'MacroToolbar', template: '<div class="macro-toolbar" />' },
 }))
-vi.mock('vue-router', () => ({ useRouter: () => ({ currentRoute: { value: {} }, push: vi.fn() }) }))
+vi.mock('vue-router', () => ({ useRouter: () => ({ currentRoute: { value: {} }, push: toolbar.push }) }))
 vi.mock('@/composables/useTableSelection', () => ({
   useTableSelection: () => ({
     selectedIds: ref(new Set()), selectedCount: computed(() => 0), focusedUid: ref(null), isKeyboardNav: ref(false),
@@ -47,7 +49,7 @@ vi.mock('@/features/resources/composables/useTableKeyboard', () => ({ useTableKe
 vi.mock('@/features/resources/composables/useResourceActionKeyboard', () => ({ useResourceActionKeyboard: vi.fn() }))
 vi.mock('@/features/resources/composables/useCreateAccess', () => ({
   useCreateButton: () => ({
-    target: computed(() => ({ kind: 'Deployment' })),
+    target: computed(() => ({ group: 'apps', version: 'v1', kind: 'Deployment', namespaced: true, resource: 'deployments' })),
     visible: computed(() => true),
     disabledReason: computed(() => toolbar.createDisabledReason),
   }),
@@ -118,6 +120,12 @@ describe('ResourceTable toolbar', () => {
     const disabled = button(mountTable(), 'Create Deployment')
     expect(disabled?.attributes('title')).toBe('No permission to create deployments')
     expect(disabled?.attributes('disabled')).toBeDefined()
+  })
+
+  test('Create opens the kind’s create page by its key, in the table’s namespace', async () => {
+    toolbar.push.mockClear()
+    await button(mountTable(), 'Create Deployment')!.trigger('click')
+    expect(toolbar.push).toHaveBeenCalledWith({ path: '/c/c1/create/apps.deployments', query: { ns: 'default' } })
   })
 
   test('Deploy is the primary button with its icon and hotkey', () => {

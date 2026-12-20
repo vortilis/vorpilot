@@ -5,7 +5,8 @@
 // ignored on the client-side apply path (releases installed by Helm 3) while
 // deletions are real — so the preview does not go through it.
 //
-// Each manifest object is sent as a server-side apply with dryRun=All under
+// Each manifest object — a list's items, never the list, as Helm applies
+// them — is sent as a server-side apply with dryRun=All under
 // Helm's field manager, with strict field validation as Helm applies, forced: a dry run changes nothing, and forcing keeps
 // field ownership conflicts (normal for client-side applied releases) from
 // hiding the answers that matter. Nothing is deleted: objects the new manifest
@@ -100,44 +101,70 @@ func dryRunApply(ctx context.Context, client dynamic.Interface, mapper meta.REST
 	return refused, nil
 }
 
-// eachObject sends every object of manifest through send at its resource (a
-// namespaced one without a namespace in namespace), adding what is refused.
-func eachObject(mapper meta.RESTMapper, client dynamic.Interface, namespace, manifest string, refused *[]string,
-	send func(target dynamic.ResourceInterface, fields map[string]any, name string) error) error {
+// sender sends one object's fields to its resource.
+type sender func(target dynamic.ResourceInterface, fields map[string]any, name string) error
+
+// eachObject sends every object of manifest — a list's items in its place,
+// as Helm applies them — through send at its resource (a namespaced one
+// without a namespace in namespace), adding what is refused.
+func eachObject(mapper meta.RESTMapper, client dynamic.Interface, namespace, manifest string, refused *[]string, send sender) error {
 	for _, doc := range helm.SplitDocuments(manifest) {
 		// A plain map of our own, read through Unstructured's getters only.
 		var fields map[string]any
 		if err := yaml.Unmarshal([]byte(doc), &fields); err != nil {
 			return fmt.Errorf("rendered manifest: %w", err)
 		}
-		object := &unstructured.Unstructured{Object: fields}
-		if len(fields) == 0 || object.GetKind() == "" {
-			continue
-		}
-		gvk := object.GroupVersionKind()
-		label := object.GetKind() + " " + object.GetName()
-		mapping, err := mapper.RESTMapping(gvk.GroupKind(), gvk.Version)
-		if err != nil {
-			*refused = append(*refused, fmt.Sprintf("%s: the cluster does not serve %s", label, gvk.GroupVersion().WithKind(gvk.Kind)))
-			continue
-		}
-		resource := client.Resource(mapping.Resource)
-		var target dynamic.ResourceInterface = resource
-		if mapping.Scope.Name() == meta.RESTScopeNameNamespace {
-			objectNamespace := object.GetNamespace()
-			if objectNamespace == "" {
-				objectNamespace = namespace
-				if metadata, ok := fields["metadata"].(map[string]any); ok {
-					metadata["namespace"] = namespace
-				}
-			}
-			target = resource.Namespace(objectNamespace)
-		}
-		if err := send(target, fields, object.GetName()); err != nil {
-			*refused = append(*refused, label+": "+err.Error())
+		for _, object := range documentObjects(fields) {
+			sendObject(mapper, client, namespace, object, refused, send)
 		}
 	}
 	return nil
+}
+
+// documentObjects are a document's objects: itself, or a list's items.
+func documentObjects(fields map[string]any) []map[string]any {
+	items, _ := fields["items"].([]any)
+	kind, _ := fields["kind"].(string)
+	if !helm.IsListKind(kind, len(items)) {
+		return []map[string]any{fields}
+	}
+	var out []map[string]any
+	for _, item := range items {
+		if object, ok := item.(map[string]any); ok {
+			out = append(out, object)
+		}
+	}
+	return out
+}
+
+// sendObject sends one object (eachObject), adding what is refused.
+func sendObject(mapper meta.RESTMapper, client dynamic.Interface, namespace string, fields map[string]any, refused *[]string, send sender) {
+	object := &unstructured.Unstructured{Object: fields}
+	if len(fields) == 0 || object.GetKind() == "" {
+		return
+	}
+	gvk := object.GroupVersionKind()
+	label := object.GetKind() + " " + object.GetName()
+	mapping, err := mapper.RESTMapping(gvk.GroupKind(), gvk.Version)
+	if err != nil {
+		*refused = append(*refused, fmt.Sprintf("%s: the cluster does not serve %s", label, gvk.GroupVersion().WithKind(gvk.Kind)))
+		return
+	}
+	resource := client.Resource(mapping.Resource)
+	var target dynamic.ResourceInterface = resource
+	if mapping.Scope.Name() == meta.RESTScopeNameNamespace {
+		objectNamespace := object.GetNamespace()
+		if objectNamespace == "" {
+			objectNamespace = namespace
+			if metadata, ok := fields["metadata"].(map[string]any); ok {
+				metadata["namespace"] = namespace
+			}
+		}
+		target = resource.Namespace(objectNamespace)
+	}
+	if err := send(target, fields, object.GetName()); err != nil {
+		*refused = append(*refused, label+": "+err.Error())
+	}
 }
 
 // replacesItsObject: Helm deletes the previous run's object before creating

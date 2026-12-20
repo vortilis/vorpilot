@@ -168,8 +168,10 @@ export interface ScoutClientAdapter {
   // ============================================================
 
   // ApiService
-  getResource?(request: GetResourceRequest): Promise<ResourceObject>
-  listResources?(request: ListResourcesRequest): Promise<ListResourcesResponse>
+  // signal cancels the call on gRPC-Web; a Wails call cannot be cancelled (drop a late answer).
+  getResource?(request: GetResourceRequest, signal?: AbortSignal): Promise<ResourceObject>
+  // signal cancels the call on gRPC-Web; a Wails call cannot be cancelled (drop a late answer).
+  listResources?(request: ListResourcesRequest, signal?: AbortSignal): Promise<ListResourcesResponse>
   // Schema of the create form; a throw means "no schema".
   // signal cancels the call on gRPC-Web (a Wails call has its own timeout).
   getResourceSchema?(request: ResourceSchemaRequest, signal?: AbortSignal): Promise<ResourceSchemaResponse>

@@ -75,12 +75,12 @@
         {{end}}
         <!--
           LSEnvironment PATH — safety-net baseline so that even if the
-          login-shell bootstrap (backend/pathbootstrap.go) fails (broken
-          .zshrc, missing $SHELL, 2s timeout tripped), common tool paths
-          are still available. The bootstrap runs AFTER this PATH is
-          seeded, merges into it, and typically supersedes with a richer
-          user-specific list. Keep this list tight — one entry per
-          install location actually used by supported tooling.
+          read of the login shell at start (backend/shellenv.go) fails
+          (a broken or slow .zshrc, an unknown $SHELL), common tool paths
+          are still available. The read runs AFTER this PATH is seeded:
+          the shell's PATH goes first and this one stays after it. Keep
+          this list tight — one entry per install location actually used
+          by supported tooling.
         -->
         <key>LSEnvironment</key>
         <dict>

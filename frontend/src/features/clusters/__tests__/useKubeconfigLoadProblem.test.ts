@@ -6,7 +6,9 @@
  * all its users (still for the others when the first one goes); kept while
  * the list reconnects (an answer arriving then taken); a stale answer
  * dropped. And the placeholder shown with no cluster says it only when no
- * cluster is listed, with the ways to Settings and the Kubeconfig page.
+ * cluster is listed, with the ways to Settings and the Kubeconfig page; with
+ * the files loading and no cluster listed it offers the add-from-cloud
+ * wizard, on Desktop only.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, reactive } from 'vue'
@@ -206,12 +208,22 @@ describe('ClusterPlaceholder', () => {
     expect(wrapper.text()).toContain('Select a cluster')
   })
 
-  it('asks to select a cluster when the kubeconfig loads', async () => {
+  it('offers the add-from-cloud wizard when the kubeconfig loads but lists no cluster', async () => {
     KubeconfigLoadProblem.mockResolvedValue('')
     const wrapper = mount(ClusterPlaceholder)
     await flushPromises()
     await nextTick()
     expect(wrapper.find('[data-testid="kubeconfig-load-problem"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="no-clusters"]').text()).toContain('No cluster yet')
+    await wrapper.find('[data-testid="no-clusters-add-from-cloud"]').trigger('click')
+    expect(routerPush).toHaveBeenLastCalledWith('/kubeconfig/cloud')
+  })
+
+  it('offers no wizard outside Desktop', async () => {
+    delete (window as unknown as { go?: object }).go
+    const wrapper = mount(ClusterPlaceholder)
+    await flushPromises()
+    expect(wrapper.find('[data-testid="no-clusters-add-from-cloud"]').exists()).toBe(false)
     expect(wrapper.text()).toContain('Select a cluster')
   })
 })
