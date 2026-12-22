@@ -1,6 +1,7 @@
 // release_test.go pins the record decoder: gzip and plain records, damaged
-// base64, gzip and JSON, the size limit, Helm's empty timestamps, and the
-// README kept from the chart's files (odd files never fail the record).
+// base64, gzip and JSON, the size limit, Helm's empty timestamps, the README
+// kept from the chart's files (odd files never fail the record), and when an
+// in-flight record's operation started.
 package helm
 
 import (
@@ -11,6 +12,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 )
 
 // encodeRecord encodes v as Helm stores it: base64(gzip(JSON)), or
@@ -79,6 +81,68 @@ func TestDecode_GzipAndPlain(t *testing.T) {
 		if release.Info.FirstDeployed.IsZero() || !release.Hooks[0].LastRun.StartedAt.IsZero() {
 			t.Fatalf("plain=%v: times %v / %v", plain, release.Info.FirstDeployed, release.Hooks[0].LastRun.StartedAt)
 		}
+	}
+}
+
+// InFlight: a pending-* record started at its last deploy, an uninstalling one
+// at its deletion (the last deploy is the old one), anything else is settled.
+func TestInFlight(t *testing.T) {
+	cases := []struct {
+		status      string
+		wantFlight  bool
+		wantStarted string
+	}{
+		{"pending-upgrade", true, "2026-11-02T10:00:00Z"},
+		{"pending-rollback", true, "2026-11-02T10:00:00Z"},
+		{"pending-install", true, "2026-11-02T10:00:00Z"},
+		{"uninstalling", true, "2026-11-03T08:30:00Z"},
+		{"deployed", false, ""},
+		{"failed", false, ""},
+		{"superseded", false, ""},
+	}
+	for _, tc := range cases {
+		record := sampleRecord()
+		info := record["info"].(map[string]any)
+		info["status"] = tc.status
+		info["deleted"] = "2026-11-03T08:30:00Z"
+		release, err := Decode(encodeRecord(t, record, true), 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		started, inFlight := release.InFlight()
+		if inFlight != tc.wantFlight {
+			t.Errorf("%s: in flight %v, want %v", tc.status, inFlight, tc.wantFlight)
+			continue
+		}
+		if !tc.wantFlight {
+			continue
+		}
+		if got := started.UTC().Format("2006-01-02T15:04:05Z"); got != tc.wantStarted {
+			t.Errorf("%s: started %s, want %s", tc.status, got, tc.wantStarted)
+		}
+	}
+}
+
+// LastHookStart: the latest recorded hook start at or after since; an earlier
+// run (a rollback copies the old revision's hooks) does not count.
+func TestLastHookStart(t *testing.T) {
+	record := sampleRecord()
+	record["hooks"] = []any{
+		map[string]any{"name": "old", "last_run": map[string]any{"started_at": "2026-11-01T09:00:00Z"}},
+		map[string]any{"name": "pre", "last_run": map[string]any{"started_at": "2026-11-02T10:01:00Z"}},
+		map[string]any{"name": "post", "last_run": map[string]any{"started_at": "2026-11-02T10:04:00Z"}},
+		map[string]any{"name": "never", "last_run": map[string]any{"started_at": ""}},
+	}
+	release, err := Decode(encodeRecord(t, record, true), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	since := release.Info.LastDeployed.Time // 2026-11-02T10:00:00Z
+	if got := release.LastHookStart(since).UTC().Format("15:04"); got != "10:04" {
+		t.Errorf("latest hook start since the operation began = %s, want 10:04", got)
+	}
+	if got := release.LastHookStart(since.Add(time.Hour)); !got.IsZero() {
+		t.Errorf("no hook started after since, got %v", got)
 	}
 }
 

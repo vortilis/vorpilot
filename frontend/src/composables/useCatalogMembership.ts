@@ -21,7 +21,8 @@
  * A confirmed departure, in this order: cancel the open action dialogs of the
  * cluster's view and leave its route (await router.replace — ResourceView saves
  * table state in onBeforeRouteLeave, which must not run after the cleanup);
- * stop if the cluster came back meanwhile; clear the active context (stops
+ * stop if the cluster came back meanwhile; drop the cluster's queued notices
+ * (actionDialogsStore, whatever the route); clear the active context (stops
  * namespaces and discovery), close the bottom-panel tabs (ending exec / shell
  * sessions), drop recent views, table state, the namespace hints, the
  * upgrade-readiness report, a failed cloud sign-in's sentence and the cluster
@@ -183,6 +184,9 @@ export function useCatalogMembership(): void {
       // Back (ADDED) while the navigation ran: nothing else to tear down.
       if (clustersStore.getCluster(clusterId)) return
     }
+    // Queued notices name this cluster whatever the route; the user can no
+    // longer act on what they say.
+    dialogs.dismissNotices(clusterId)
     if (contextStore.cluster === clusterId) contextStore.setCluster(null)
     bottomPanel.removeTabsForCluster(clusterId)
     recentViews.removeViewsForCluster(clusterId)

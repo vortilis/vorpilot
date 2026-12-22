@@ -160,6 +160,7 @@ helm search repo vorpilot/vorpilot-server --versions
 | `vorpilot-server` | the hub |
 | `vorpilot-agent` | each cluster; the UI writes its command (step 8) |
 | `vorpilot-rbac-bootstrap` | Kubernetes RBAC for VorPilot on a cluster, optional (steps 9 and 11) |
+| `vorpilot-crds` | the hub's CRDs, once per cluster that runs several hubs ([Several hubs in one cluster](#several-hubs-in-one-cluster)) |
 
 `oci://ghcr.io/vortilis/charts/<chart>` works instead of `vorpilot/<chart>`.
 Chart version X runs the images of version X, `ghcr.io/vortilis/vorpilot-scout`
@@ -251,8 +252,10 @@ something is missing or inconsistent.
   URLs plus the provider's in-cluster address, so the hub redeems tokens and
   reads keys inside the cluster; see their blocks in `helm show values`.
 - The agents' registry lives in its own namespace, `vorp-agent-registry` unless
-  you set `agents.registry.namespace`. One hub owns it: give a second hub on the
-  same cluster another name. It is kept on uninstall (see Removal).
+  you set `agents.registry.namespace`. It serves one hub: a second hub in the
+  same cluster needs a namespace of its own
+  ([Several hubs in one cluster](#several-hubs-in-one-cluster)). It is kept on
+  uninstall (see Removal).
 - Port forwards have three limits under `scout.portForward.limits`:
 
   | Key | Default | What it limits |
@@ -483,10 +486,15 @@ It shows what it will create and asks for `yes` (`--yes` without a terminal).
   `https://0.0.0.0:6443` or `127.0.0.1` of a cluster in Docker, such as kind, is not; the
   script refuses it. For such a cluster on the hub's Docker network, use its
   server container's address and port 6443.
-- A cluster that already has `vorpilot-rbac-bootstrap`, under any release name,
-  keeps that release: the script upgrades it with `--values`, and the file
-  replaces its bindings as a whole. Start the file from
+- A cluster that already has `vorpilot-rbac-bootstrap` for this hub, under any
+  release name, keeps that release: the script upgrades it with `--values`, and
+  the file replaces its bindings as a whole. Start the file from
   `helm get values <release> -n kube-system --kube-context prod-eu -o yaml`.
+- A cluster another hub already reaches directly: pass names of this hub's own,
+  `--release vorpilot-rbac-bootstrap-b --service-account scout-impersonator-b`
+  (and the same with `--remove`). With the defaults the script would take over
+  the other hub's release; it refuses a release that holds another
+  ServiceAccount.
 - `--list` shows the clusters in the hub's Secret, not whether the hub reaches
   them. The hub restarts and lists them in its cluster selector a minute later;
   an unreachable one shows there as unhealthy.
@@ -553,6 +561,170 @@ keepalive field stops with `gateway.clientKeepalive.timeout (30s) must be below
 its interval`: the values file or `--reset-then-reuse-values` takes the new
 default, 29s.
 
+### Upgrading from 0.16 or earlier
+
+From this version a cluster can run several hubs. The upgrade itself is the
+usual one; what changes on the way, and what to do when the hub stops and says
+why, is below.
+
+**One hub in the cluster.** Nothing to do besides the upgrade above. On the way:
+
+- the hub's CRDs get a schema revision (`vortilis.com/schema-revision`);
+- the agents' registry namespace records the hub that serves it (ConfigMap
+  `vorpilot-registry-owner`);
+- the hub's ClusterRoles and ClusterRoleBindings get new names; Helm creates
+  the new ones before it deletes the old ones.
+
+The PriorityClass, the agents and the kubeconfigs your users downloaded stay as
+they are. Check:
+
+```bash
+# scout-tunnel-gateway with agents, scout-kube-proxy with kubectl access
+for d in scout scout-tunnel-gateway scout-kube-proxy; do
+  kubectl -n "$NS" get deploy/$d >/dev/null 2>&1 && kubectl -n "$NS" rollout status deploy/$d
+done
+kubectl get crd kubeaccesstokens.kubeaccess.vortilis.com \
+  -o jsonpath='{.metadata.annotations.vortilis\.com/schema-revision}{"\n"}'   # a number
+kubectl -n vorp-agent-registry get configmap vorpilot-registry-owner \
+  -o jsonpath='{.data.hub-namespace}{"\n"}'   # $NS; your agents.registry.namespace if you set one
+```
+
+The agents show as connected in **Admins area → Cluster agents**, and `kubectl`
+with a kubeconfig from before the upgrade still works.
+
+**The hub's CRDs came from elsewhere** — `agents.crd.create: false` (the
+registrations' CRD installed apart), `crd.create: false` for kubectl access or
+user groups, or a GitOps tool. The hub checks every CRD it writes before it
+serves: by its revision, or — without one — by its schema, which must have
+every field of this version's. When one does not pass:
+
+- `helm upgrade` stops before anything changes: `CRD … belongs to … at schema
+  revision N; this hub needs M`. Run the command the message gives — it installs
+  the chart `vorpilot-crds`, which takes the CRDs over — then the upgrade again:
+
+  ```bash
+  helm install vorpilot-crds oci://ghcr.io/vortilis/charts/vorpilot-crds --version "$VERSION" \
+    --namespace vorpilot-crds --create-namespace --take-ownership
+  ```
+
+  `--take-ownership` needs Helm 3.17 or later. With an older Helm, hand the
+  CRDs over first:
+
+  ```bash
+  for crd in remoteclusterregistrations.agents.vortilis.com kubeaccesstokens.kubeaccess.vortilis.com \
+      kubeaccessgrants.kubeaccess.vortilis.com usergroups.identity.vortilis.com; do
+    kubectl get crd "$crd" >/dev/null 2>&1 || continue
+    kubectl annotate crd "$crd" --overwrite meta.helm.sh/release-name=vorpilot-crds \
+      meta.helm.sh/release-namespace=vorpilot-crds
+    kubectl label crd "$crd" --overwrite app.kubernetes.io/managed-by=Helm
+  done
+  ```
+
+- When the CRD carries no revision (installed before revisions existed) and
+  lacks fields, or the hub was applied without Helm's checks (`helm template`,
+  GitOps), the new pods wait, not ready, while the old ones serve on; their log
+  says which CRD and what to do. Upgrade the CRDs (`vorpilot-crds`, or the hub
+  that owns them) and the pods become ready within a minute.
+
+**The hub stopped on its agents' registry.** `helm upgrade` stops with
+`registry namespace … belongs to the hub in namespace …`, or (GitOps) the
+`scout-tunnel-gateway` pods stay not ready with the same line in their log.
+Two hubs used one registry namespace: their agents' data is mixed there and
+nothing tells it apart. Keep the registry with the hub whose agents it holds,
+give the other hub a namespace of its own (`agents.registry.namespace`) and
+connect its clusters again (step 8). A binding left behind by a hub whose
+namespace you deleted without `helm uninstall` does not count: the gateway logs
+it, delete it with `kubectl -n <registry namespace> delete rolebinding <name>`.
+
+**Going back to an older version.** Use `helm upgrade --version <older>` with
+your values file: the hub leaves CRDs newer than itself in place, and older hubs
+work with newer CRDs. `helm rollback` instead applies the old release as it was
+stored, its older CRDs included, which drops the fields only the newer version
+knows; once `vorpilot-crds` owns the CRDs, it also takes them back from it —
+after a rollback, run `helm upgrade vorpilot-crds` with its version again.
+
+### Several hubs in one cluster
+
+Each hub keeps its own namespace, users, license and agents. What they share is
+the cluster's CRDs, one set for all hubs, which `vorpilot-crds` owns:
+
+1. Install `vorpilot-crds`, at the version of the newest hub, taking the CRDs
+   over from the hub that installed them (the `helm install … --take-ownership`
+   command above).
+2. Upgrade the hub that is there. It no longer renders the CRDs: they stay.
+3. Install the second hub as in steps 3–7, in a namespace of its own. What
+   differs from the first hub:
+
+   - its own hostnames — the UI and, with agents, the agents' control and
+     tunnel — and its certificate;
+   - its own client in the identity provider, with the second hub's
+     `https://<host>/oauth2/callback` as redirect URI; its Secret
+     `vorpilot-oidc` holds that client's secret and a new cookie key;
+   - its own license (step 7): each hub is licensed on its own;
+   - a registry namespace of its own, and — if its agents will run on
+     clusters where the first hub's agents run — its own namespace for them,
+     which `agents.gateway.routeDomain` names.
+
+   ```yaml
+   namespace: vorpilot-b
+   gateway:
+     hostname: vorpilot-b.example.com
+   certificate:
+     dnsNames: [vorpilot-b.example.com]
+   idp:
+     oidc:
+       clientId: vorpilot-b            # the second hub's client
+   oauth2Proxy:
+     config:
+       redirectUrl: https://vorpilot-b.example.com/oauth2/callback
+   agents:
+     enabled: true
+     registry:
+       namespace: vorp-agent-registry-b
+       createNamespace: true
+     gateway:
+       routeDomain: vorp-agent-b.svc.cluster.local   # agents in namespace vorp-agent-b
+       ingress:
+         enabled: true
+         controlHostname: agents-b.example.com
+         tunnelHostname: tunnel-b.example.com
+   ```
+
+   The release may have the first hub's name: the names of its cluster-wide
+   objects carry its namespace. `crd.create` can stay as it is — the hub
+   leaves the CRDs to `vorpilot-crds` — except under GitOps (below). Its
+   "Connect a cluster" command then installs the agent into `vorp-agent-b`
+   next to the first hub's agent.
+4. On clusters that both hubs reach, the group bindings of each agent (or of
+   each `vorpilot-rbac-bootstrap` release) carry their release's name and do
+   not collide. Two hubs with the same group prefix give a group the same
+   permissions there. On a cluster that both hubs reach directly, the second
+   hub's release and identity need names of their own:
+   `add-direct-clusters.sh --release vorpilot-rbac-bootstrap-b
+   --service-account scout-impersonator-b` (step 11).
+
+Upgrade `vorpilot-crds` before the hubs, to the version of the newest hub: a
+hub on CRDs older than itself does not serve. The CRDs only ever gain fields, so
+older hubs keep working with newer CRDs.
+
+Helm checks the registry namespace and the owners of the CRDs and the
+PriorityClass as it renders; the account running `helm` needs to read CRDs,
+PriorityClasses, ServiceAccounts, and the RoleBindings and ConfigMaps of the
+registry namespace (a cluster admin can).
+
+**GitOps (Argo CD, Flux)** renders without reading the cluster, so these checks
+happen in the pods instead:
+
+- set `agents.crd.create`, `scout.kubeAccess.crd.create` and
+  `scout.userGroups.crd.create` to `false` on every hub, and deploy
+  `vorpilot-crds` as an application of its own, synced before the hubs;
+- set `priorityClass.name` per hub when two hubs share a release name;
+- sync the hubs with `PruneLast=true`, so renamed RBAC objects are created
+  before the old ones go;
+- a second hub pointed at the first hub's registry namespace by mistake does
+  not serve, but its Role there lets its gateway read the first hub's agent
+  credentials until you fix its values.
+
 ### Envoy Gateway
 
 The hub needs Envoy Gateway 1.9 or later. To move one you installed with step 1
@@ -586,6 +758,7 @@ helm uninstall vorpilot --namespace "$NS"
 yourself. Helm keeps the agents' registry namespace and the CRDs
 (`kubeaccessgrants`, `kubeaccesstokens`, `remoteclusterregistrations`,
 `usergroups`), so the data survives a reinstall; delete them to remove
-everything. Uninstall `vorpilot-agent` (namespace `vorp-agent`) and
+everything. On a cluster with several hubs, `vorpilot-crds` keeps them in the
+same way. Uninstall `vorpilot-agent` (namespace `vorp-agent`) and
 `vorpilot-rbac-bootstrap` (namespace `kube-system`) on the clusters that have
 them.

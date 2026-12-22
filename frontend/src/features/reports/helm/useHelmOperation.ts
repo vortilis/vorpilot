@@ -4,9 +4,11 @@
  *
  * The operation runs in Scout to its end whatever happens here; closing the
  * dialog only stops listening. Progress keeps the last lines, not the whole
- * account, so a long wait does not grow the page.
+ * account, so a long wait does not grow the page. A run holds the reload guard
+ * (lib/reloadGuard.ts): a reload would lose its progress and result.
  */
 import { computed, ref, shallowRef } from 'vue'
+import { holdReload } from '@/lib/reloadGuard'
 import { useScoutClient } from '@/services/scoutClient'
 import {
   helmErrorMessage,
@@ -74,6 +76,7 @@ export function useHelmOperation() {
     progress.value = []
     result.value = null
     runError.value = ''
+    const release = holdReload()
     try {
       result.value = await client.runHelmOperation(
         { clusterId: target.cluster, namespace: target.namespace, name: target.name, kind, revision, keepHistory, valuesYaml, ...extra },
@@ -84,6 +87,7 @@ export function useHelmOperation() {
       runError.value = helmErrorMessage(err)
     } finally {
       running.value = false
+      release()
     }
   }
 

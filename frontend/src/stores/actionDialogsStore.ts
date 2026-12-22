@@ -5,6 +5,11 @@
  * - Generic confirmation (yes/no)
  * - Custom dialogs (drain options, scale replicas, etc.)
  * - Progress dialogs (drain progress, bulk operations)
+ * - Notices: one-button dialogs queued after an operation (the API server's
+ *   warnings of an apply). Shown one at a time, never over a confirmation, a
+ *   custom dialog or a dialog that holds them (holdNotices); a route change
+ *   leaves the queue alone, a cluster leaving the catalog drops its notices.
+ *   Modal and not kept in the notification history: they carry server text.
  *
  * Usage:
  *   const store = useActionDialogsStore()
@@ -55,6 +60,12 @@ export interface ConfirmOptions {
    * with a copy button; absent where kubectl has no single equivalent.
    */
   kubectlCommands?: string[]
+  /**
+   * The API server's warnings of a dry-run, as display lines
+   * (lib/applyWarnings.ts groupWarnings). Named so, not `warnings`: `warning`
+   * above is the dialog's styling.
+   */
+  clusterWarnings?: string[]
   /** Optional checkbox configuration */
   checkbox?: {
     /** Checkbox label text */
@@ -64,6 +75,22 @@ export interface ConfirmOptions {
     /** Unique id for checkbox (for label association) */
     id?: string
   }
+}
+
+/** A notice to queue: what an operation already did tells the user afterwards */
+export interface NoticeOptions {
+  /** The cluster it is about: the notice goes when the cluster leaves the catalog */
+  clusterId: string
+  title: string
+  /** Names the cluster: the notice may open on another page */
+  message: string
+  /** The API server's warnings, as display lines */
+  clusterWarnings?: string[]
+}
+
+/** A queued notice */
+export interface Notice extends NoticeOptions {
+  id: number
 }
 
 /** State for custom dialogs (drain, scale, etc.) */
@@ -293,6 +320,68 @@ export const useActionDialogsStore = defineStore('actionDialogs', () => {
   }
 
   // ─────────────────────────────────────────────────────────────────────────
+  // Notices
+  // ─────────────────────────────────────────────────────────────────────────
+
+  const notices = ref<Notice[]>([])
+  let nextNoticeId = 1
+  /** Dialogs outside this store that a notice must not cover (drain close, a YAML conflict) */
+  const noticeHolds = ref(0)
+  /** Bumped by reset(): releases of holds taken before it do nothing. */
+  let holdEpoch = 0
+
+  /**
+   * Queue a notice; it opens once nothing it would cover is open. Fire and
+   * forget: the caller has nothing to wait for, and a notice outlives the
+   * page that queued it. Call it only with something to say.
+   */
+  function notice(opts: NoticeOptions): void {
+    notices.value.push({
+      ...opts,
+      clusterWarnings: opts.clusterWarnings ? [...opts.clusterWarnings] : undefined,
+      id: nextNoticeId++,
+    })
+  }
+
+  /** Close one notice; a second call (or an unknown id) does nothing */
+  function dismissNotice(id: number): void {
+    const index = notices.value.findIndex((n) => n.id === id)
+    if (index >= 0) notices.value.splice(index, 1)
+  }
+
+  /** Drop the notices about a cluster (it left the catalog) */
+  function dismissNotices(clusterId: string): void {
+    notices.value = notices.value.filter((n) => n.clusterId !== clusterId)
+  }
+
+  /**
+   * Keep notices closed while a dialog outside this store is open. Returns
+   * the release; calling it again does nothing.
+   */
+  function holdNotices(): () => void {
+    noticeHolds.value++
+    let released = false
+    const epoch = holdEpoch
+    return () => {
+      // A reset() since cleared every hold: this one is gone already.
+      if (released || epoch !== holdEpoch) return
+      released = true
+      noticeHolds.value--
+    }
+  }
+
+  /**
+   * The notice to show: the head of the queue, while no confirmation, custom
+   * dialog or hold is open. A confirmation opened over a shown notice hides it
+   * until it closes. Progress dialogs do not hold it back: they stay open for
+   * the whole operation, and the notice is about a step already done.
+   */
+  const visibleNotice = computed<Notice | null>(() => {
+    if (confirmState.value !== null || customDialogs.value.size > 0 || noticeHolds.value > 0) return null
+    return notices.value[0] ?? null
+  })
+
+  // ─────────────────────────────────────────────────────────────────────────
   // Progress Dialogs
   // ─────────────────────────────────────────────────────────────────────────
 
@@ -499,6 +588,10 @@ export const useActionDialogsStore = defineStore('actionDialogs', () => {
 
     progressDialogs.value.clear()
     dialogStack.value = []
+
+    notices.value = []
+    noticeHolds.value = 0
+    holdEpoch++
   }
 
   return {
@@ -518,6 +611,14 @@ export const useActionDialogsStore = defineStore('actionDialogs', () => {
     closeCustomDialog,
     getCustomDialog,
     dismissActionDialogs,
+
+    // Notices
+    notices: readonly(notices),
+    notice,
+    dismissNotice,
+    dismissNotices,
+    holdNotices,
+    visibleNotice,
 
     // Progress dialogs
     progressDialogs: readonly(progressDialogs),

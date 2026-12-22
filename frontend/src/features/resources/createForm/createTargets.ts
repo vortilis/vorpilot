@@ -2,15 +2,18 @@
  * createTargets.ts — what is created where: which kinds can be created by
  * hand at all, the kinds with a form of their own (the six workloads,
  * ConfigMap, Secret, Service, Ingress, NetworkPolicy, PersistentVolumeClaim,
- * HorizontalPodAutoscaler, PodDisruptionBudget, Role, ClusterRole and their
- * bindings) — every other kind gets the generic page, built from its schema —
- * where a workload's pod spec and template are, the create page's address and
- * the pages it leaves for. Kept apart from the form code with no imports of
- * it, so a resource table can route its Create button here without loading a form.
+ * StorageClass, HorizontalPodAutoscaler, PodDisruptionBudget, Role,
+ * ClusterRole and their bindings, ServiceAccount, Namespace, ResourceQuota,
+ * LimitRange) — every other
+ * kind gets the generic page, built from its schema — where a workload's pod
+ * spec and template are, the create page's address and the pages it leaves
+ * for. Kept apart from the form code with no imports of it, so a resource
+ * table can route its Create button here without loading a form.
  *
  * The forms serve only the stable versions (apps/v1, batch/v1, v1,
- * networking.k8s.io/v1, autoscaling/v2, policy/v1, rbac.authorization.k8s.io/v1):
- * a cluster that serves a kind under another version gets the generic page.
+ * networking.k8s.io/v1, storage.k8s.io/v1, autoscaling/v2, policy/v1,
+ * rbac.authorization.k8s.io/v1): a cluster that serves a kind under another
+ * version gets the generic page.
  */
 import type { LocationQueryRaw } from 'vue-router'
 
@@ -141,11 +144,16 @@ export function workloadFor(target: { group: string; version: string; kind: stri
 /** The kinds with a page of their own, beside the workloads. */
 export type PageKindName =
   | 'ConfigMap' | 'Secret' | 'Service' | 'Ingress' | 'NetworkPolicy'
-  | 'PersistentVolumeClaim' | 'HorizontalPodAutoscaler' | 'PodDisruptionBudget'
-  | 'Role' | 'ClusterRole' | 'RoleBinding' | 'ClusterRoleBinding'
+  | 'PersistentVolumeClaim' | 'StorageClass' | 'HorizontalPodAutoscaler' | 'PodDisruptionBudget'
+  | 'Role' | 'ClusterRole' | 'RoleBinding' | 'ClusterRoleBinding' | 'ServiceAccount' | 'Namespace' | 'ResourceQuota'
+  | 'LimitRange'
 
-/** What a page's kind is about: its data (keys and values), networking, storage, scaling or access (RBAC). */
-export type PageFamily = 'data' | 'network' | 'storage' | 'scaling' | 'access'
+/**
+ * What a page's kind is about: its data (keys and values), networking,
+ * storage, scaling, access (RBAC, identities) or tenancy (namespaces and what
+ * bounds them).
+ */
+export type PageFamily = 'data' | 'network' | 'storage' | 'scaling' | 'access' | 'tenancy'
 
 /** The kind a page creates: a workload with its paths, one of the other page kinds, or any other kind (generic). */
 export type PageKind =
@@ -160,6 +168,7 @@ const PAGE_KINDS: Record<PageKindName, { group: string; version: string; family:
   Ingress: { group: 'networking.k8s.io', version: 'v1', family: 'network' },
   NetworkPolicy: { group: 'networking.k8s.io', version: 'v1', family: 'network' },
   PersistentVolumeClaim: { group: '', version: 'v1', family: 'storage' },
+  StorageClass: { group: 'storage.k8s.io', version: 'v1', family: 'storage' },
   // A cluster serving only autoscaling/v1 gets the generic page.
   HorizontalPodAutoscaler: { group: 'autoscaling', version: 'v2', family: 'scaling' },
   // policy/v1beta1 (gone in 1.25) gets the generic page.
@@ -168,6 +177,10 @@ const PAGE_KINDS: Record<PageKindName, { group: string; version: string; family:
   ClusterRole: { group: 'rbac.authorization.k8s.io', version: 'v1', family: 'access' },
   RoleBinding: { group: 'rbac.authorization.k8s.io', version: 'v1', family: 'access' },
   ClusterRoleBinding: { group: 'rbac.authorization.k8s.io', version: 'v1', family: 'access' },
+  ServiceAccount: { group: '', version: 'v1', family: 'access' },
+  Namespace: { group: '', version: 'v1', family: 'tenancy' },
+  ResourceQuota: { group: '', version: 'v1', family: 'tenancy' },
+  LimitRange: { group: '', version: 'v1', family: 'tenancy' },
 }
 
 /** The page a create target gets: its own form when one serves it under this version, else the generic page. */

@@ -10,6 +10,7 @@ package service
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"google.golang.org/grpc/codes"
@@ -63,7 +64,7 @@ func WithHelmOperationTimeout(timeout time.Duration) HelmServiceOption {
 func NewHelmService(clusterManager helmClusterManager, registry *access.Registry, logger *logpkg.Logger, options ...HelmServiceOption) *HelmService {
 	s := &HelmService{
 		clusterManager: clusterManager, accessRegistry: registry, logger: logger,
-		ops: helmOps{self: helm.DetectSelf(), timeout: ops.DefaultTimeout, running: map[string]struct{}{}},
+		ops: helmOps{self: helm.DetectSelf(), timeout: ops.DefaultTimeout, running: map[string]struct{}{}, ended: map[string]int{}},
 	}
 	for _, option := range options {
 		option(s)
@@ -200,8 +201,31 @@ func (s *HelmService) GetHelmRelease(ctx context.Context, req *pbv1.GetHelmRelea
 	}
 	if req.GetRevision() == 0 {
 		resp.UnservedApis = unservedAPIs(ctx, reader, req.GetNamespace(), req.GetName())
+		resp.OperationRunning = s.operationRunning(ctx, reader, req.GetClusterId(), req.GetNamespace(), req.GetName(), resp.GetSummary())
 	}
 	return resp, nil
+}
+
+// operationRunning is GetHelmReleaseResponse.operation_running for the latest
+// revision (helm_running.go). The record is read again only when the summary
+// is already in flight — the rare case — because the start of an uninstall is
+// not in the summary. A failed read answers false: the page then shows the
+// release as it does without the field.
+func (s *HelmService) operationRunning(ctx context.Context, reader *helm.Reader, clusterID, namespace, name string,
+	summary *pbv1.HelmReleaseSummary) bool {
+	if st := summary.GetStatus(); st != "uninstalling" && !strings.HasPrefix(st, "pending-") {
+		return false
+	}
+	key := operationKey(clusterID, namespace, name)
+	if s.runsHere(key) {
+		return true
+	}
+	latest, err := reader.Latest(ctx, namespace, name)
+	if err != nil {
+		return false
+	}
+	_, _, running := s.mayBeRunning(key, latest, time.Now())
+	return running
 }
 
 // GetHelmReleaseFailure implements pbv1.HelmServiceServer.

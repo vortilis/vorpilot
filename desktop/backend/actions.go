@@ -1,3 +1,10 @@
+// actions.go — the Wails bridge of ActionService's manifest operations
+// (GetManifest, ApplyManifest, PatchResource): it calls the in-process Scout and
+// turns the proto responses into the maps the frontend's ScoutClientAdapter
+// reads. Optional fields of an apply result (reason, fieldErrors, the API
+// server's warnings) are set only when present, so the frontend sees undefined
+// for "none" on both transports — the gRPC-Web adapter maps proto3 zero values
+// the same way.
 package backend
 
 import (
@@ -189,32 +196,9 @@ func (b *ScoutBackend) ApplyManifest(
 		}
 	}
 
-	// Map results array with action field
 	var results []map[string]interface{}
 	for _, r := range resp.Results {
-		result := map[string]interface{}{
-			"documentIndex":   r.DocumentIndex,
-			"apiVersion":      r.ApiVersion,
-			"kind":            r.Kind,
-			"name":            r.Name,
-			"namespace":       r.Namespace,
-			"status":          mapApplyStatus(r.Status),
-			"errorMessage":    r.ErrorMessage,
-			"resourceVersion": r.ResourceVersion,
-			"action":          mapApplyAction(r.Action),
-			"conflicts":       mapConflicts(r.Conflicts), // per-doc conflicts
-		}
-		// The Kubernetes StatusReason of a failed document. Only when
-		// set, so the frontend sees undefined for "no status" on both
-		// transports (gRPC-Web maps proto3 "" the same way).
-		if r.Reason != "" {
-			result["reason"] = r.Reason
-		}
-		// Per-field causes of a validation refusal, only when present.
-		if len(r.FieldErrors) > 0 {
-			result["fieldErrors"] = mapFieldErrors(r.FieldErrors)
-		}
-		results = append(results, result)
+		results = append(results, mapApplyResult(r))
 	}
 
 	return map[string]interface{}{
@@ -229,6 +213,39 @@ func (b *ScoutBackend) ApplyManifest(
 		"unchanged":       resp.Unchanged,
 		"conflicts":       mapConflicts(resp.Conflicts), // aggregate conflicts
 	}, nil
+}
+
+// mapApplyResult maps one document's apply result for the Wails bridge. The
+// optional keys are set only when present (see the file header).
+func mapApplyResult(r *scoutv1.ResourceApplyResult) map[string]interface{} {
+	result := map[string]interface{}{
+		"documentIndex":   r.DocumentIndex,
+		"apiVersion":      r.ApiVersion,
+		"kind":            r.Kind,
+		"name":            r.Name,
+		"namespace":       r.Namespace,
+		"status":          mapApplyStatus(r.Status),
+		"errorMessage":    r.ErrorMessage,
+		"resourceVersion": r.ResourceVersion,
+		"action":          mapApplyAction(r.Action),
+		"conflicts":       mapConflicts(r.Conflicts), // per-doc conflicts
+	}
+	// The Kubernetes StatusReason of a failed document.
+	if r.Reason != "" {
+		result["reason"] = r.Reason
+	}
+	// Per-field causes of a validation refusal.
+	if len(r.FieldErrors) > 0 {
+		result["fieldErrors"] = mapFieldErrors(r.FieldErrors)
+	}
+	// The API server's warnings, and how many were left out.
+	if len(r.Warnings) > 0 {
+		result["warnings"] = r.Warnings
+	}
+	if r.WarningsOmitted > 0 {
+		result["warningsOmitted"] = r.WarningsOmitted
+	}
+	return result
 }
 
 // PatchResource applies a minimal RFC-7386 merge / RFC-6902 JSON patch to a single resource.

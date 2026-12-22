@@ -141,7 +141,7 @@ func buildHangingEager(t *testing.T, e *Engine, id string, cfg *clientcmdapi.Exe
 	if err != nil {
 		return nil, err
 	}
-	e.installLaunchPlumbing(a, id, e.interactiveTimeout, 0)
+	e.installLaunchPlumbing(a, id, e.interactiveTimeout, 0, false)
 	return &EagerCreds{auth: a, contextName: id, engine: e, cool: CooldownOpts{}}, nil
 }
 

@@ -59,6 +59,17 @@ func TestClusterManagerConfigFromEnv(t *testing.T) {
 	}
 }
 
+func TestLowPriorityExecLaunchesFromEnv(t *testing.T) {
+	t.Setenv("SCOUT_CLUSTER_LOW_PRIORITY_EXEC_LAUNCHES", "") // not the developer's shell
+	if LoadLifecycleConfigFromEnv().ClusterManager.LowPriorityExecLaunches {
+		t.Fatal("a server keeps normal launch priority unless asked")
+	}
+	t.Setenv("SCOUT_CLUSTER_LOW_PRIORITY_EXEC_LAUNCHES", "true")
+	if !LoadLifecycleConfigFromEnv().ClusterManager.LowPriorityExecLaunches {
+		t.Error("SCOUT_CLUSTER_LOW_PRIORITY_EXEC_LAUNCHES=true must turn it on")
+	}
+}
+
 func TestTCPKeepAliveFromEnv(t *testing.T) {
 	t.Setenv("SCOUT_TCP_KEEPALIVE_INTERVAL", "5s")
 	config := LoadLifecycleConfigFromEnv()

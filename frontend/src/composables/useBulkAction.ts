@@ -11,8 +11,11 @@
  * since Scout API accepts single namespace and resourceType per request.
  * Runs a few groups at a time (bulkGroups.ts) and stops on an AbortSignal:
  * each group's stream is cancelled and Scout starts no further resource.
+ * A run holds the reload guard (lib/reloadGuard.ts) until it ends: on Server a
+ * reload stops it half-way.
  */
 import { ref } from 'vue'
+import { holdReload } from '@/lib/reloadGuard'
 import { useScoutClient } from '@/services/scoutClient'
 import type { ResourceRef } from '@/composables/keyboard/types'
 import type {
@@ -159,6 +162,7 @@ export function useBulkAction() {
 
     isExecuting.value = true
     error.value = null
+    const release = holdReload()
 
     try {
       const clusterId = resources[0].clusterId
@@ -184,6 +188,7 @@ export function useBulkAction() {
       throw err
     } finally {
       isExecuting.value = false
+      release()
     }
   }
 

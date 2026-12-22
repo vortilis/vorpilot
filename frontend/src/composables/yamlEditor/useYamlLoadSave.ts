@@ -3,13 +3,18 @@
  *
  * Handles:
  * - Load manifest (full/clean modes)
- * - Save manifest with conflict detection, classification, and dry-run
- * - Conflict resolution (reload/force apply)
+ * - Save manifest with conflict detection, classification, and dry-run; the
+ *   confirmation shows the API server's warnings of the dry-run, and the
+ *   warnings the write drew beyond them follow as a notice
+ *   (useApplyWarningsNotice)
+ * - Conflict resolution (reload/force apply — its notice has every warning of
+ *   the write, there was no dry-run); notices are held while the conflict
+ *   dialog is open
  * - View mode toggle (full/clean)
  *
  * Extracted from useYamlOperations.ts as part of large file refactoring.
  */
-import { toValue } from 'vue'
+import { getCurrentScope, onScopeDispose, toValue, watch } from 'vue'
 import { parseManifest, stringifyManifest } from '@/lib/manifestYaml'
 import { useScoutClient } from '@/services/scoutClient'
 import { useNotifications } from '@/composables/useNotifications'
@@ -22,6 +27,8 @@ import {
 } from '@/features/resources/utils/yamlValidation'
 import { partitionDryRunFailures, buildConflictLines } from '@/features/resources/utils/dryRunNamespace'
 import type { ApplyManifestResponse, ApplyMode } from '@/services/adapters/types-actions'
+import { APPLY_WARNED_TITLE, applyWarnings, confirmWarningLines } from '@/lib/applyWarnings'
+import { useApplyWarningsNotice } from '@/composables/useApplyWarningsNotice'
 import type { YamlEditorProps, YamlEditorStateReturn, YamlValidationReturn, MonacoEditorReturn, ConflictGroup } from './types'
 import { useDeployValidation } from './useDeployValidation'
 
@@ -46,6 +53,20 @@ export function useYamlLoadSave(options: YamlLoadSaveOptions) {
   const { success, error: showError, warning } = useNotifications()
   const dialogStore = useActionDialogsStore()
   const deployValidation = useDeployValidation()
+  const warningsNotice = useApplyWarningsNotice()
+
+  // The conflict dialog is YamlEditor's own, not the store's: hold notices
+  // while it is open so one does not cover it. Synchronous, so a notice queued
+  // in the same tick as the conflict never shows first.
+  let releaseConflictHold: (() => void) | null = null
+  watch(state.showConflictDialog, (open) => {
+    if (open) releaseConflictHold ??= dialogStore.holdNotices()
+    else {
+      releaseConflictHold?.()
+      releaseConflictHold = null
+    }
+  }, { immediate: true, flush: 'sync' })
+  if (getCurrentScope()) onScopeDispose(() => releaseConflictHold?.())
 
   // ═══════════════════════════════════════════════════════════════════════════
   // Helper Functions
@@ -246,6 +267,8 @@ export function useYamlLoadSave(options: YamlLoadSaveOptions) {
         if (!applyAnyway) return
       }
 
+      const shownWarnings = applyWarnings(dryRunResult.results)
+
       // [6] User confirmation. The "Force apply" checkbox only makes sense for the SSA
       // path (force-conflicts). UPDATE (PUT) has no force semantics — Scout ignores the
       // flag — so a single-existing-resource edit shows a plain confirm with no
@@ -258,6 +281,7 @@ export function useYamlLoadSave(options: YamlLoadSaveOptions) {
           d.identity ? `${d.identity.kind}/${d.identity.name}` : `Document ${d.index + 1}`
         ),
         notes: buildConflictLines(conflicts),
+        clusterWarnings: confirmWarningLines(shownWarnings),
         confirmLabel: 'Apply',
         danger: false,
       }
@@ -292,6 +316,14 @@ export function useYamlLoadSave(options: YamlLoadSaveOptions) {
       })
 
       await handleApplyResult(result)
+      // What the write drew beyond the confirmation's warnings. A conflict
+      // opened by handleApplyResult holds the notice until it is resolved.
+      warningsNotice.noticeUnseen({
+        clusterId: propsValue.resource.clusterId,
+        title: APPLY_WARNED_TITLE,
+        before: shownWarnings,
+        after: applyWarnings(result.results),
+      })
     } catch (err: unknown) {
       // Route a thrown gRPC error by structured code (dual-transport).
       const cls = classifyGrpcError(err)
@@ -358,6 +390,12 @@ export function useYamlLoadSave(options: YamlLoadSaveOptions) {
         clusterId: propsValue.resource!.clusterId,
         manifest: state.editedManifest.value,
         force: true,
+      })
+      // No dry-run before a force apply: every warning of the write is new.
+      warningsNotice.noticeUnseen({
+        clusterId: propsValue.resource!.clusterId,
+        title: APPLY_WARNED_TITLE,
+        after: applyWarnings(result.results),
       })
 
       if (result.success) {

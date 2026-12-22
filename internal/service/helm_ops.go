@@ -11,8 +11,10 @@
 // in a goroutine of its own, bounded by its timeout and detached from the
 // request: a closed tab or a dropped stream leaves it running to the end, and
 // the result shows in the release's history. One operation per release per
-// replica; another replica's concurrent one is refused by Helm itself (the
-// release is pending). Each operation is logged — who, where, what, the
+// replica; another replica's concurrent upgrade or install is refused by Helm
+// itself (the release is pending), and the rollback, uninstall or mapping Helm
+// would let through by the age of the pending record (helm_running.go). Each
+// operation is logged — who, where, what, the
 // revision, the outcome — never its values.
 package service
 
@@ -67,6 +69,10 @@ type helmOps struct {
 	mu      sync.Mutex
 	guards  []ReleaseGuard
 	running map[string]struct{}
+	// ended: per release, the in-flight revision this replica's operation left
+	// behind when it ended (helm_running.go). One entry per such release,
+	// replaced by its next operation.
+	ended map[string]int
 }
 
 // AddReleaseGuard registers a guard (extensions, at start-up).
@@ -133,6 +139,7 @@ func (s *HelmService) PlanHelmOperation(ctx context.Context, req *pbv1.PlanHelmO
 	}
 	resp.BlockedReason = firstReason(
 		s.blockedReason(ctx, reader, req.GetClusterId(), req.GetNamespace(), req.GetName(), latest, req.GetKind()), resp.BlockedReason,
+		s.runningRefusal(operationKey(req.GetClusterId(), req.GetNamespace(), req.GetName()), latest, req.GetKind(), time.Now()),
 		s.apisRefusal(ctx, reader, req.GetKind(), req.GetNamespace(), req.GetName(), int(req.GetRevision())))
 	resp.TimeoutSeconds = int32(s.ops.timeout / time.Second)
 	if req.GetKind() == pbv1.HelmOperationKind_HELM_OPERATION_KIND_UPGRADE_VALUES && len(helm.Subcharts(latest.Chart)) > 0 {
@@ -283,6 +290,7 @@ func (s *HelmService) prepareOperation(ctx context.Context, req *pbv1.RunHelmOpe
 		return helmError(err, clusterID, "failed to check helm release")
 	}
 	reason := firstReason(s.blockedReason(ctx, reader, clusterID, opReq.Namespace, opReq.Release, latest, req.GetKind()),
+		s.runningRefusal(operationKey(clusterID, opReq.Namespace, opReq.Release), latest, req.GetKind(), time.Now()),
 		s.apisRefusal(ctx, reader, req.GetKind(), opReq.Namespace, opReq.Release, opReq.Revision))
 	if reason != "" {
 		return status.Error(codes.FailedPrecondition, reason)
@@ -318,7 +326,7 @@ func (s *HelmService) RunHelmOperation(req *pbv1.RunHelmOperationRequest, stream
 		return k8sstatus.Errorf(err, clusterID, "failed to get client config for cluster %s: %v", clusterID, err)
 	}
 
-	key := clusterID + "/" + opReq.Namespace + "/" + opReq.Release
+	key := operationKey(clusterID, opReq.Namespace, opReq.Release)
 	s.ops.mu.Lock()
 	if _, busy := s.ops.running[key]; busy {
 		s.ops.mu.Unlock()
@@ -345,6 +353,9 @@ func (s *HelmService) RunHelmOperation(req *pbv1.RunHelmOperationRequest, stream
 			default: // a slow or gone client loses lines, never the operation
 			}
 		})
+		// Before the lock goes (deferred above): a failed rollback or uninstall
+		// leaves its record in flight, and this replica must not call it running.
+		s.rememberEnded(opCtx, reader, key, opReq.Namespace, opReq.Release)
 		result := &pbv1.HelmOperationResult{Success: runErr == nil, Kept: res.Kept}
 		if runErr != nil {
 			result.Error = runErr.Error()

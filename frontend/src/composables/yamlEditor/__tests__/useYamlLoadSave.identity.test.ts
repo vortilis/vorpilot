@@ -13,6 +13,7 @@ vi.mock('@/composables/useNotifications', () => ({
 }))
 vi.mock('@/stores/actionDialogsStore', () => ({ useActionDialogsStore: () => ({ confirm: vi.fn() }) }))
 vi.mock('../useDeployValidation', () => ({ useDeployValidation: () => ({}) }))
+vi.mock('@/composables/useApplyWarningsNotice', () => ({ useApplyWarningsNotice: () => ({ noticeUnseen: vi.fn() }) }))
 
 import { useYamlLoadSave } from '../useYamlLoadSave'
 
@@ -24,6 +25,7 @@ function setup(props: Record<string, unknown>, dirty: boolean) {
   const state = {
     loading: ref(false), loadError: ref<string | null>(null), viewMode: ref('clean'),
     originalManifest: original, editedManifest: edited, resourceVersion: ref(''), cleanSnapshot: ref(''),
+    showConflictDialog: ref(false),
     hasUnsavedChanges: computed(() => edited.value !== original.value),
   }
   return useYamlLoadSave({

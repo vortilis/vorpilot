@@ -18,6 +18,7 @@
  */
 import { computed, type Ref } from 'vue'
 import { useOneTimeList, type ListStatus } from './useOneTimeList'
+import { isDefaultClass } from '../createForm/storageClassKinds'
 
 export const MAX_NAMES = 200
 
@@ -59,7 +60,7 @@ export const PICKERS = {
   },
   storageClasses: {
     resourceType: 'storageclasses', namespaced: false, pageSize: 200,
-    note: item => (isDefaultStorageClass(item) ? 'default' : undefined),
+    note: item => (isDefaultClass(item) ? 'default' : undefined),
   },
   priorityClasses: { resourceType: 'priorityclasses', namespaced: false, pageSize: 200 },
   // Image pull Secrets: the two registry-credential types only.
@@ -114,12 +115,6 @@ function annotationOf(item: Record<string, unknown>, key: string): unknown {
   return (item.metadata as { annotations?: Record<string, unknown> } | undefined)?.annotations?.[key]
 }
 
-/** A StorageClass marked the cluster's default (the beta annotation is still honoured). */
-function isDefaultStorageClass(item: Record<string, unknown>): boolean {
-  return annotationOf(item, 'storageclass.kubernetes.io/is-default-class') === 'true'
-    || annotationOf(item, 'storageclass.beta.kubernetes.io/is-default-class') === 'true'
-}
-
 /** The phase as a mark, unless it is the expected one. */
 function unlessPhase(item: Record<string, unknown>, expected: string): string | undefined {
   const phase = (item.status as { phase?: unknown } | undefined)?.phase
@@ -144,7 +139,8 @@ function volumeNote(item: Record<string, unknown>): string | undefined {
   return typeof phase === 'string' ? phase : undefined
 }
 
-function nameOf(item: Record<string, unknown>): string | null {
+/** An item's name (a list reduced to names), or null. */
+export function nameOf(item: Record<string, unknown>): string | null {
   const metadata = item.metadata as { name?: unknown } | undefined
   return typeof metadata?.name === 'string' ? metadata.name : null
 }

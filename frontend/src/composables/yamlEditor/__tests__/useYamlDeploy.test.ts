@@ -52,6 +52,11 @@ vi.mock('../useDeployValidation', () => ({
   }),
 }))
 
+const noticeUnseen = vi.fn()
+vi.mock('@/composables/useApplyWarningsNotice', () => ({
+  useApplyWarningsNotice: () => ({ noticeUnseen }),
+}))
+
 // Import AFTER mocks
 import { useYamlDeploy } from '../useYamlDeploy'
 
@@ -156,6 +161,47 @@ describe('useYamlDeploy — force defaults', () => {
     expect(confirmWithCheckbox.mock.calls[0][0].notes).toContain(
       '⚠ Deployment/web: .spec.replicas is managed by kube-controller-manager')
     expect(applyManifest).toHaveBeenNthCalledWith(2, expect.objectContaining({ dryRun: false, force: false }))
+  })
+})
+
+describe('useYamlDeploy — the API server\'s warnings', () => {
+  const warned = (warnings: string[], status = 'SUCCESS') => ({
+    success: true, status, successful: 1,
+    results: [{
+      documentIndex: 0, apiVersion: 'apps/v1', kind: 'Deployment', name: 'web', namespace: 'default',
+      status, action: 'CREATED', warnings,
+    }],
+  })
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    applyManifest.mockReset()
+    confirmWithCheckbox.mockReset()
+    noticeUnseen.mockReset()
+    confirmWithCheckbox.mockResolvedValue({ result: 'confirm', checkboxValue: false })
+  })
+
+  it('the confirmation shows the dry-run\'s; the notice is asked with the dry-run\'s and the write\'s', async () => {
+    applyManifest
+      .mockResolvedValueOnce(warned(['would violate PodSecurity']))
+      .mockResolvedValueOnce(warned(['would violate PodSecurity', 'new on write']))
+    await makeDeploy().deployManifest()
+
+    expect(confirmWithCheckbox.mock.calls[0][0].clusterWarnings).toEqual([
+      'Deployment/web: would violate PodSecurity',
+    ])
+    const { clusterId, before, after } = noticeUnseen.mock.calls[0][0]
+    expect(clusterId).toBe('c1')
+    expect(before.rows.map((r: { text: string }) => r.text)).toEqual(['would violate PodSecurity'])
+    expect(after.rows.map((r: { text: string }) => r.text)).toEqual(['would violate PodSecurity', 'new on write'])
+  })
+
+  it('declined → no write, no notice', async () => {
+    applyManifest.mockResolvedValueOnce(warned(['x']))
+    confirmWithCheckbox.mockResolvedValue({ result: 'cancel', checkboxValue: false })
+    await makeDeploy().deployManifest()
+    expect(applyManifest).toHaveBeenCalledTimes(1)
+    expect(noticeUnseen).not.toHaveBeenCalled()
   })
 })
 

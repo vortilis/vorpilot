@@ -14,13 +14,13 @@
  * own (the controller writes them), and its empty selector stays in the
  * object: {} selects every ClusterRole.
  *
- * The labels are written through the Labels field's rows (readRows,
- * writeRows), so its draft and the object never disagree whichever is
+ * The labels are written through the Labels field's rows (setMapKey), so
+ * its draft and the object never disagree whichever is
  * edited first.
  */
 import { getAt, type Path } from './objectPath'
 import {
-  hideField, isShown, nextRowId, readRows, removeField, showField, writeRows, writeValue, type FormDoc,
+  hideField, isShown, removeField, setMapKey, showField, writeValue, type FormDoc,
 } from './formDoc'
 import { pushTargets, prefixed } from './fieldPatterns'
 import { SELECTOR_FIELDS, selectorErrors } from './labelSelectors'
@@ -197,9 +197,7 @@ export function grantsTo(doc: FormDoc, role: BuiltInAggregator): boolean {
 
 /** Sets or takes away a built-in role's aggregation label, through the Labels rows. */
 export function setGrantTo(doc: FormDoc, role: BuiltInAggregator, on: boolean): void {
-  const key = aggregateLabel(role)
-  const rows = readRows(doc, LABELS_PATH).filter(row => row.key.trim() !== key)
-  writeRows(doc, LABELS_PATH, on ? [...rows, { id: nextRowId(), key, value: 'true' }] : rows)
+  setMapKey(doc, LABELS_PATH, aggregateLabel(role), on ? 'true' : undefined)
 }
 
 // ─── checks and targets ─────────────────────────────────────────────────────

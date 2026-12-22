@@ -10,6 +10,8 @@
  * - DiscoveryStore: subscribes to Discovery API when cluster is selected
  * - CatalogMembership: everything bound to a cluster goes away when
  *   the live catalog stops holding it
+ * - ReloadGuard (Server only): the browser asks before a reload while an
+ *   operation runs
  *
  * Provides:
  * - KeyboardManager: centralized keyboard handling
@@ -44,6 +46,7 @@ import { useNetworkState } from '@/composables/useNetworkState'
 import { useCatalogMembership } from '@/composables/useCatalogMembership'
 import { startupProbe } from '@/lib/startupTrace'
 import { installLeakProbe } from '@/lib/leakProbe'
+import { installReloadGuard } from '@/lib/reloadGuard'
 import { mountedPanelTabs } from '@/components/layout/panelTabShell'
 import HelpModal from '@/components/HelpModal.vue'
 import NotificationCenter from '@/components/notifications/NotificationCenter.vue'
@@ -91,6 +94,10 @@ const scoutClient = useScoutClient()
 
 // The single rule that keeps the UI inside the user's catalog.
 useCatalogMembership()
+
+// On Server a reload cuts a running bulk action and loses an operation's
+// progress, so the browser asks first; Desktop keeps them going (lib/reloadGuard.ts).
+if (!isWailsMode) installReloadGuard()
 
 // On wake clustersStore revalidates the open cluster on its own; it
 // cannot import contextStore (see clustersStore-openCluster.ts), so it gets it here.

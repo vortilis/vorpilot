@@ -161,6 +161,15 @@ export interface ResourceApplyResult {
   reason?: string
   /** Per-field causes when reason is 'Invalid' / 'BadRequest'; undefined when none. */
   fieldErrors?: FieldCause[]
+  /**
+   * The API server's warnings for this document (Pod Security "warn",
+   * deprecations, a policy or webhook that warns) — on a dry-run and a FAILED
+   * document too. Server text: show it interpolated, never as HTML. At most 5
+   * per document; undefined when none or when the hub predates the field.
+   */
+  warnings?: string[]
+  /** How many further distinct warnings were left out; undefined when none. */
+  warningsOmitted?: number
 }
 
 /** Extended status for multi-doc applies */

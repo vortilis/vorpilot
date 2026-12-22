@@ -166,6 +166,22 @@ export function writeRows(
 }
 
 /**
+ * One key of a map field set from outside the field (a level choice, a
+ * switch) through its rows, so the field's draft and the object never
+ * disagree: the row keeps its place, undefined removes it, and the keys in
+ * drop go too (another spelling of the same mark).
+ */
+export function setMapKey(doc: FormDoc, path: Path, key: string, value: string | undefined, drop: readonly string[] = []): void {
+  const gone = [key, ...drop]
+  const rows = readRows(doc, path)
+  const at = rows.findIndex(row => row.key.trim() === key)
+  const next = rows.filter(row => !gone.includes(row.key.trim()))
+  const place = at >= 0 ? rows.slice(0, at).filter(row => !gone.includes(row.key.trim())).length : next.length
+  if (value !== undefined) next.splice(place, 0, { id: nextRowId(), key, value })
+  writeRows(doc, path, next)
+}
+
+/**
  * Rows for the keys of a map that have no field of their own (resources other
  * than cpu and memory): the reserved keys are edited elsewhere and left alone.
  * The rows' draft is kept at the map's path plus "*".

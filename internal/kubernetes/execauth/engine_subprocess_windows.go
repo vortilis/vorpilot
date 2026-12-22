@@ -4,9 +4,12 @@
 // exec.Cmd.
 //
 // The execfork engine's newCmd closure hands the *exec.Cmd to the fork, which
-// runs cmd.Run() directly. A Windows Job Object requires a post-Start assignment
-// hook that this path cannot provide; trying to stage a handle before cmd.Run
-// would leak it and leave cancellation targeting an empty job.
+// starts and waits for it. A Windows Job Object must be assigned before the
+// process can spawn helpers; the fork's post-start hook (P13) comes after
+// CreateProcess, so assigning there would race the plugin's first child unless
+// the process were created suspended — machinery this file does not take on.
+// Staging a handle before start instead would leak it and leave cancellation
+// targeting an empty job.
 //
 // So this helper installs ONLY a single-process Cancel + WaitDelay — no
 // Job-Object staging machinery, hence no leak. The lone plugin process
@@ -58,9 +61,14 @@ func engineConfigureSubprocess(cmd *exec.Cmd, killGrace time.Duration) {
 	// BEFORE the process is created. stdout is always a buffer,
 	// stderr always os.Stderr, and Go always passes std handles via
 	// STARTF_USESTDHANDLES — so the window was already blank and deaf.
-	cmd.SysProcAttr = &syscall.SysProcAttr{
-		CreationFlags: windows.CREATE_NO_WINDOW,
+	//
+	// OR into any SysProcAttr already there rather than replacing it, so a flag
+	// set before this call (the lowered launch priority) survives whatever the
+	// order of the two calls.
+	if cmd.SysProcAttr == nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{}
 	}
+	cmd.SysProcAttr.CreationFlags |= windows.CREATE_NO_WINDOW
 	cmd.WaitDelay = killGrace
 	cmd.Cancel = func() error {
 		if cmd.Process == nil {

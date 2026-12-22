@@ -163,6 +163,12 @@ export function mapPatchType(patchType: string): number {
   return patchTypeMap[patchType] ?? 0
 }
 
+/** The API server's warnings of a document; none → undefined, as the Wails path. */
+function mapWarnings(warnings: string[] | undefined): string[] | undefined {
+  if (!warnings || warnings.length === 0) return undefined
+  return [...warnings]
+}
+
 // Map proto FieldConflict[] → TS FieldConflict[] (camelCase fieldPath/manager).
 function mapConflicts(
   cs: { fieldPath: string; manager: string }[] | undefined
@@ -215,6 +221,8 @@ export async function applyManifest(
       conflicts: mapConflicts(r.conflicts), // per-doc conflicts
       reason: r.reason || undefined, // proto3 '' (no status) → undefined, as the Wails path
       fieldErrors: mapFieldErrors(r.fieldErrors),
+      warnings: mapWarnings(r.warnings),
+      warningsOmitted: r.warningsOmitted || undefined, // proto3 0 → undefined, as the Wails path
     })),
     total: response.total,
     successful: response.successful,

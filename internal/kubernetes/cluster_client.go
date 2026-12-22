@@ -410,7 +410,8 @@ func (cm *ClusterManager) inlineClientCertFiles(contextName string, restConfig *
 
 // reachabilityHostPort derives a dial target "host:port" from the cached
 // cluster.Server URL. Pure function (no I/O, no locks): url.Parse,
-// default to :443 when the URL carries no explicit port, and bracket IPv6 hosts
+// default to the scheme's port when the URL carries no explicit one (:80 for
+// http, :443 otherwise — client-go dials the same), and bracket IPv6 hosts
 // via net.JoinHostPort. Returns ("", false) on an empty or unparseable server
 // (an edge-skip signal — caller must NOT demote). Exported-shape for unit tests.
 func reachabilityHostPort(server string) (string, bool) {
@@ -428,6 +429,9 @@ func reachabilityHostPort(server string) (string, bool) {
 	port := u.Port()
 	if port == "" {
 		port = "443"
+		if strings.EqualFold(u.Scheme, "http") {
+			port = "80"
+		}
 	}
 	return net.JoinHostPort(host, port), true // JoinHostPort brackets IPv6
 }
@@ -445,6 +449,8 @@ func reachabilityHostPort(server string) (string, bool) {
 //     meaningless for buffconn (no real host).
 //   - hasProxy — a direct TCP dial bypassing the proxy is not a trustworthy
 //     reachability signal.
+//   - a proxy from the process environment (HTTPS_PROXY / NO_PROXY) that applies
+//     to the server — client-go goes through it, so the same holds (envProxyApplies).
 //   - empty/unparseable cluster.Server host.
 //
 // Returns: reachable (dial succeeded), skip (edge-skip — do not demote/restore),
@@ -477,6 +483,9 @@ func (cm *ClusterManager) probeReachability(clusterID string) (reachable bool, s
 	addr, ok := reachabilityHostPort(server)
 	if !ok {
 		return false, true, nil // empty/unparseable host
+	}
+	if cm.envProxyApplies(server) {
+		return false, true, nil // environment proxy → untrustworthy direct dial
 	}
 
 	dial := cm.reachabilityDialFn

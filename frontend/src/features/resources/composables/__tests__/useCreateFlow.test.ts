@@ -25,6 +25,7 @@ vi.mock('@/composables/useNotifications', () => ({ useNotifications: () => ({ su
 vi.mock('@/stores/actionDialogsStore', () => ({ useActionDialogsStore: () => ({ confirm }) }))
 vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }))
 vi.mock('@/composables/useIdentityChange', () => ({ onIdentityChange: () => () => {} }))
+vi.mock('@/composables/useApplyWarningsNotice', () => ({ useApplyWarningsNotice: () => ({ noticeUnseen: vi.fn() }) }))
 
 import { useCreateFlow, type CreateFlowOptions } from '../useCreateFlow'
 import { useYamlEditorSessionStore } from '@/stores/yamlEditorSessionStore'

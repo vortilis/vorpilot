@@ -206,8 +206,18 @@ func desktopScoutConfig() *embedded.Config {
 	// Scout's default is 0 (unlimited) so servers are unaffected; this is the desktop
 	// value. It cannot be an env var: SCOUT_CLUSTER_* is only read on the standalone
 	// path, never in embedded. A hung plugin does NOT hold its slot for its whole life
-	// (scout caps the hold), so six slow logins cannot block the rest.
-	cfg.Lifecycle.ClusterManager.MaxConcurrentExecLaunches = 20
+	// (scout caps the hold), so a few slow logins cannot block the rest.
+	//
+	// One launch per logical CPU (a hardware thread, where the CPU has them). The
+	// width can follow the machine because the plugins that used to make up a
+	// storm no longer launch: a cluster whose server does not answer a TCP
+	// handshake (a VPN that is down) gets its verdict without its plugin. What
+	// remains is plugins for reachable clusters, whose tokens are actually used.
+	cfg.Lifecycle.ClusterManager.MaxConcurrentExecLaunches = runtime.NumCPU()
+	// Plugins that never prompt (gcloud, aws, …) launch below normal priority when
+	// no one is waiting at a prompt, so the app's own window keeps the CPU it
+	// needs; anything that may open a browser keeps normal priority.
+	cfg.Lifecycle.ClusterManager.LowPriorityExecLaunches = true
 	// We say when the first validation pass runs, instead of scout starting it on its
 	// own.
 	//

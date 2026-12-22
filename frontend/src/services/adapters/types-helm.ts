@@ -116,6 +116,11 @@ export interface HelmReleaseDetail {
   readme: string
   /** The latest revision: APIs the release uses that the cluster no longer serves ("group/version Kind"); helm upgrade fails until they are mapped. */
   unservedApis: string[]
+  /**
+   * The latest revision: an operation on the release may still be running (pending-* or uninstalling,
+   * recent enough). False for an older such record — the release is stuck — and from a Scout that predates the field.
+   */
+  operationRunning: boolean
 }
 
 /** What deleting a claim does to its volume: '' it stays (or none is bound). */

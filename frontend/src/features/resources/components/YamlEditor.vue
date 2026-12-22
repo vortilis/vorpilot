@@ -183,7 +183,8 @@
  * - Full/Clean view toggle: full manifest (default) or clean (no runtime metadata)
  * - Content-based conflict detection (compares clean snapshots, not resourceVersion)
  * - Theme sync with app themes (dark/light/monokai/dracula)
- * - Conflict detection and resolution dialog
+ * - Conflict detection and resolution dialog (a local Dialog: queued notices of
+ *   the action dialogs store are held while it is open, useYamlLoadSave)
  * - Side-by-side diff view for comparing changes (Ctrl+D)
  * - Keyboard shortcuts: ESC, E (view → edit), Ctrl+S/Cmd+S (save), Ctrl+D/Cmd+D (diff)
  * - Wildcard keyboard handler blocks table actions when active

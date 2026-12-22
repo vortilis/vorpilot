@@ -66,6 +66,8 @@ func (env envSource) loadClusterConfig(config *LifecycleConfig) {
 	env.loadPositiveIntEnv("SCOUT_CLUSTER_VALIDATION_WORKERS", &config.ClusterManager.ValidationWorkers)
 	env.loadPositiveIntEnv("SCOUT_CLUSTER_INITIAL_VALIDATION_WORKERS", &config.ClusterManager.InitialValidationWorkers)
 	env.loadPositiveIntEnv("SCOUT_CLUSTER_MAX_CONCURRENT_EXEC_LAUNCHES", &config.ClusterManager.MaxConcurrentExecLaunches)
+	config.ClusterManager.LowPriorityExecLaunches = env.getEnvBool(
+		"SCOUT_CLUSTER_LOW_PRIORITY_EXEC_LAUNCHES", config.ClusterManager.LowPriorityExecLaunches)
 	config.ClusterManager.InitialValidationOnDemand = env.getEnvBool(
 		"SCOUT_CLUSTER_INITIAL_VALIDATION_ON_DEMAND", config.ClusterManager.InitialValidationOnDemand)
 	env.loadPositiveDurationEnv("SCOUT_KUBECONFIG_DEBOUNCE_INTERVAL", &config.ClusterManager.DebounceInterval)

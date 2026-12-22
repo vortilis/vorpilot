@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/url"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -187,6 +188,7 @@ type ClusterManager struct {
 	stampRevalidation    stampRevalidator                                                    // re-check of data-path auth marks where it does not (stamp_revalidation.go)
 	validateClusterFn    func(ctx context.Context, clusterID string) error                   // test seam; nil → cm.ValidateClusterHealth
 	reachabilityDialFn   func(network, addr string, timeout time.Duration) (net.Conn, error) // test seam; nil → net.DialTimeout
+	envProxyFn           func(*url.URL) (*url.URL, error)                                    // test seam; nil → the process environment's proxy rule (envProxyApplies)
 	lastValidation       time.Time                                                           // time of the last full validation
 
 	// The first validation pass can be driven by the host instead of firing at
@@ -401,7 +403,8 @@ func NewClusterManager(managerConfig *config.ClusterManagerConfig, logger *logpk
 	// from the environment — SCOUT_CLUSTER_* is only read on the standalone path, and
 	// the problem this solves (a desktop kubeconfig with dozens of exec clusters
 	// starving the UI thread at startup) is the embedded one. Zero = unlimited, so a
-	// server keeps today's behaviour untouched.
+	// server keeps today's behaviour untouched. The same holds for the lowered
+	// launch priority.
 	manager.execAuthEngine = execauth.NewEngine(
 		manager.ctx,
 		execauth.InteractiveTimeout(),
@@ -414,6 +417,7 @@ func NewClusterManager(managerConfig *config.ClusterManagerConfig, logger *logpk
 		// ⚠️ There are TWO NewEngine sites in this file — both must pass it, or the
 		// apparatus is silently off in one construction path.
 		execauth.WithRemintInterval(execauth.RemintInterval()),
+		execauth.WithLowPriorityLaunches(manager.managerConfig.LowPriorityExecLaunches),
 	)
 	// Early detect: wire the soft-hold callback so the engine's on-launch detect
 	// timer (fires after NonInteractiveTimeout if the cooldown is still armed) reds +
@@ -570,6 +574,7 @@ func (manager *ClusterManager) initEmbeddedExecAuth(logger *logpkg.Logger) {
 		// ⚠️ There are TWO NewEngine sites in this file — both must pass it, or the
 		// apparatus is silently off in one construction path.
 		execauth.WithRemintInterval(execauth.RemintInterval()),
+		execauth.WithLowPriorityLaunches(manager.managerConfig.LowPriorityExecLaunches),
 	)
 	// Early detect: wire the soft-hold callback so the engine's on-launch detect
 	// timer (fires after NonInteractiveTimeout if the cooldown is still armed) reds +

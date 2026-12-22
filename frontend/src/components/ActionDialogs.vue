@@ -6,10 +6,14 @@
  * - Generic confirmation dialog (for cordon, uncordon, delete, etc.)
  * - DrainConfirmDialog (drain options)
  * - DrainProgressDialog (drain progress)
+ * - Notices (store.visibleNotice): one-button dialogs an operation queued,
+ *   e.g. the API server's warnings after an apply. One at a time; OK, Enter,
+ *   Esc or a click outside closes exactly that one. The local drain-close
+ *   confirmation holds them while it is open.
  *
  * Mounted in App.vue to be available globally.
  */
-import { computed, ref } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useActionDialogsStore } from '@/stores/actionDialogsStore'
 import { useNodeAction, type DrainProgress } from '@/composables/useNodeAction'
@@ -83,6 +87,18 @@ function handleConfirmSecondary(): void {
 
 function handleConfirmCancel(): void {
   store.resolveConfirm('cancel')
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Notices
+// ─────────────────────────────────────────────────────────────────────────────
+
+const visibleNotices = computed(() => (store.visibleNotice ? [store.visibleNotice] : []))
+
+// ConfirmDialog emits update:open(false) for OK, Enter, Esc and a click
+// outside alike — listening to it alone closes the notice exactly once.
+function handleNoticeOpen(id: number, open: boolean): void {
+  if (!open) store.dismissNotice(id)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -484,6 +500,18 @@ function handleDrainProgressClose(): void {
 // State for close confirmation dialog
 const showCloseConfirm = ref(false)
 
+// The close confirmation is local, not in the store: hold notices while it is
+// open so one does not cover it.
+let releaseCloseConfirmHold: (() => void) | null = null
+watch(showCloseConfirm, (open) => {
+  if (open) releaseCloseConfirmHold ??= store.holdNotices()
+  else {
+    releaseCloseConfirmHold?.()
+    releaseCloseConfirmHold = null
+  }
+})
+onUnmounted(() => releaseCloseConfirmHold?.())
+
 /**
  * Handle request to close drain progress during active operation.
  * Shows confirmation dialog before closing.
@@ -598,7 +626,9 @@ function handleGitOpsChoice(choice: GitOpsChoice): void {
 // Route Change Handler
 // ─────────────────────────────────────────────────────────────────────────────
 
-// Close dialogs on route change (except active drain progress)
+// Close dialogs on route change (except active drain progress). The notice
+// queue is left alone: a notice reports what was already done, and the create
+// form queues one right before it navigates to the created object.
 router.afterEach(() => {
   // Don't close confirmation if it's open
   if (store.isConfirmOpen) {
@@ -646,10 +676,26 @@ router.afterEach(() => {
     :checkbox-id="store.confirmState?.checkbox?.id"
     :checked="store.checkboxState"
     :kubectl-commands="store.confirmState.kubectlCommands ? [...store.confirmState.kubectlCommands] : undefined"
+    :cluster-warnings="store.confirmState.clusterWarnings ? [...store.confirmState.clusterWarnings] : undefined"
     @update:checked="store.setCheckboxState"
     @confirm="handleConfirm"
     @secondary="handleConfirmSecondary"
     @cancel="handleConfirmCancel"
+  />
+
+  <!-- Notice: the head of the queue, one button (a list of one, so the
+       handler closes the notice this dialog shows) -->
+  <ConfirmDialog
+    v-for="shown in visibleNotices"
+    :key="shown.id"
+    :open="true"
+    :title="shown.title"
+    :message="shown.message"
+    :resource-names="[]"
+    :cluster-warnings="shown.clusterWarnings ? [...shown.clusterWarnings] : undefined"
+    confirm-label="OK"
+    hide-cancel
+    @update:open="handleNoticeOpen(shown.id, $event)"
   />
 
   <!-- Drain Confirm Dialog -->

@@ -30,8 +30,15 @@ vi.mock('@/composables/useNotifications', () => ({
   useNotifications: () => ({ success: successSpy, error: showErrorSpy, warning: warningSpy }),
 }))
 
+const releaseHold = vi.fn()
+const holdNotices = vi.fn(() => releaseHold)
 vi.mock('@/stores/actionDialogsStore', () => ({
-  useActionDialogsStore: () => ({ confirm, confirmWithCheckbox }),
+  useActionDialogsStore: () => ({ confirm, confirmWithCheckbox, holdNotices }),
+}))
+
+const noticeUnseen = vi.fn()
+vi.mock('@/composables/useApplyWarningsNotice', () => ({
+  useApplyWarningsNotice: () => ({ noticeUnseen }),
 }))
 
 vi.mock('../useDeployValidation', () => ({
@@ -98,6 +105,9 @@ describe('useYamlLoadSave — edit flow', () => {
     confirmWithCheckbox.mockReset()
     confirm.mockReset()
     showDeployDryRunErrors.mockReset()
+    noticeUnseen.mockReset()
+    holdNotices.mockClear()
+    releaseHold.mockReset()
     // No conflict: getManifest returns the same string as cleanSnapshot.
     getManifest.mockResolvedValue({ manifest: 'clean-snapshot', resourceVersion: '123' })
     confirmWithCheckbox.mockResolvedValue({ result: 'confirm', checkboxValue: false })
@@ -259,5 +269,66 @@ describe('useYamlLoadSave — edit flow', () => {
     await ops.forceApply()
     expect(successSpy).toHaveBeenCalledWith('Resource updated (forced)')
     expect(applyManifest).toHaveBeenCalledWith(expect.objectContaining({ force: true }))
+  })
+})
+
+describe('useYamlLoadSave — the API server\'s warnings', () => {
+  const warned = (warnings: string[]) => ({
+    success: true, status: 'SUCCESS',
+    results: [{
+      documentIndex: 0, apiVersion: 'apps/v1', kind: 'Deployment', name: 'web', namespace: 'default',
+      status: 'SUCCESS', warnings,
+    }],
+  })
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    applyManifest.mockReset()
+    confirm.mockReset()
+    confirmWithCheckbox.mockReset()
+    noticeUnseen.mockReset()
+    holdNotices.mockClear()
+    releaseHold.mockReset()
+    getManifest.mockResolvedValue({ manifest: 'clean-snapshot', resourceVersion: '123' })
+    confirm.mockResolvedValue('confirm')
+  })
+
+  it('the confirmation shows the dry-run\'s; the notice gets the dry-run\'s and the write\'s', async () => {
+    const { ops } = makeSave(SINGLE_DOC)
+    applyManifest
+      .mockResolvedValueOnce(warned(['dry-run warns']))
+      .mockResolvedValueOnce(warned(['dry-run warns', 'write warns']))
+    await ops.saveManifest()
+    expect(confirm.mock.calls[0][0].clusterWarnings).toEqual(['Deployment/web: dry-run warns'])
+    expect(noticeUnseen).toHaveBeenCalledTimes(1)
+    const { clusterId, title, before, after } = noticeUnseen.mock.calls[0][0]
+    expect([clusterId, title]).toEqual(['c1', 'The cluster warned while applying'])
+    expect(before.rows.map((r: { text: string }) => r.text)).toEqual(['dry-run warns'])
+    expect(after.rows.map((r: { text: string }) => r.text)).toEqual(['dry-run warns', 'write warns'])
+  })
+
+  it('no warnings → no block in the confirmation', async () => {
+    const { ops } = makeSave(SINGLE_DOC)
+    applyManifest.mockResolvedValue({ success: true, status: 'SUCCESS' })
+    await ops.saveManifest()
+    expect(confirm.mock.calls[0][0].clusterWarnings).toBeUndefined()
+  })
+
+  it('forceApply: every warning of its write is new (no dry-run)', async () => {
+    const { ops } = makeSave(SINGLE_DOC)
+    applyManifest.mockResolvedValueOnce(warned(['forced warns']))
+    await ops.forceApply()
+    const { before, after } = noticeUnseen.mock.calls[0][0]
+    expect(before).toBeUndefined()
+    expect(after.rows.map((r: { text: string }) => r.text)).toEqual(['forced warns'])
+  })
+
+  it('the conflict dialog holds notices while open, and releases them once', async () => {
+    const { state } = makeSave(SINGLE_DOC)
+    expect(holdNotices).not.toHaveBeenCalled()
+    state.showConflictDialog.value = true
+    expect(holdNotices).toHaveBeenCalledTimes(1)
+    state.showConflictDialog.value = false
+    expect(releaseHold).toHaveBeenCalledTimes(1)
   })
 })

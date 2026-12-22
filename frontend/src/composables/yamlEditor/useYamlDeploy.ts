@@ -6,8 +6,11 @@
  * - YAML syntax validation
  * - Namespace warnings and injection
  * - Dry-run validation
- * - User confirmation with force apply checkbox
+ * - User confirmation with force apply checkbox, and the API server's
+ *   warnings of the dry-run in it
  * - Apply with partial success support
+ * - A notice with the warnings the write drew beyond those
+ *   (useApplyWarningsNotice)
  * - History recording
  *
  * Built-in templates: when the active template is one of them, the
@@ -43,6 +46,8 @@ import {
   forbiddenHintLine,
 } from '@/features/resources/composables/useBuiltinPodSet'
 import type { ApplyManifestResponse } from '@/services/adapters/types'
+import { APPLY_WARNED_TITLE, applyWarnings, confirmWarningLines, type ApplyWarnings } from '@/lib/applyWarnings'
+import { useApplyWarningsNotice } from '@/composables/useApplyWarningsNotice'
 import type { YamlEditorProps, YamlEditorStateReturn } from './types'
 import type { YamlTemplate } from '@/stores/yamlTemplatesStore'
 import { useDeployValidation } from './useDeployValidation'
@@ -72,6 +77,7 @@ export function useYamlDeploy(options: YamlDeployOptions) {
   const templatesStore = useYamlTemplatesStore()
   const deployValidation = useDeployValidation()
   const podSet = useBuiltinPodSet()
+  const warningsNotice = useApplyWarningsNotice()
 
   /**
    * Deploy manifest in createMode.
@@ -145,6 +151,8 @@ export function useYamlDeploy(options: YamlDeployOptions) {
 
       let result: ApplyManifestResponse
       let hintShown = false
+      // The API server's warnings the confirmation showed (lib/applyWarnings.ts)
+      let shownWarnings: ApplyWarnings
       if (builtinMode) {
         // [4-7] Built-in: the flow shared with macro slot 1
         const outcome = await podSet.runBuiltinDeploy({
@@ -159,7 +167,7 @@ export function useYamlDeploy(options: YamlDeployOptions) {
           },
         })
         if (outcome.status === 'stopped') return
-        ;({ result, hintShown } = outcome)
+        ;({ result, hintShown, shownWarnings } = outcome)
       } else {
         const dryRunResult = await client.applyManifest({
           clusterId: targetClusterId,
@@ -198,6 +206,7 @@ export function useYamlDeploy(options: YamlDeployOptions) {
         if (updated > 0) parts.push(`${updated} to update`)
         if (unchanged > 0) parts.push(`${unchanged} unchanged`)
         const detailMessage = parts.join(', ')
+        shownWarnings = applyWarnings(results)
 
         // [6] User confirmation with force apply checkbox
         const { result: confirmResult, checkboxValue: forceChecked } = await dialogStore.confirmWithCheckbox({
@@ -207,6 +216,7 @@ export function useYamlDeploy(options: YamlDeployOptions) {
             (r) => `${r.kind}/${r.name} (${(r.action ?? 'unknown').toLowerCase()})`
           ),
           notes,
+          clusterWarnings: confirmWarningLines(shownWarnings),
           confirmLabel: 'Deploy',
           danger: updated > 0,
           checkbox: {
@@ -242,6 +252,15 @@ export function useYamlDeploy(options: YamlDeployOptions) {
           showError(`${r.kind}/${r.name}`, r.errorMessage || 'Failed to apply')
         }
       }
+
+      // What the write drew beyond the confirmation's warnings: documents the
+      // dry-run deferred (a namespace this manifest creates), a changed cluster
+      warningsNotice.noticeUnseen({
+        clusterId: targetClusterId,
+        title: APPLY_WARNED_TITLE,
+        before: shownWarnings,
+        after: applyWarnings(result.results),
+      })
 
       // Show success notification (keep manifest in editor for re-deploy)
       if (successCount > 0) {

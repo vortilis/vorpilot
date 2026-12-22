@@ -43,6 +43,29 @@ export interface ReleaseEntry {
 
 export const RELEASES: readonly ReleaseEntry[] = [
   {
+    version: '0.17.0',
+    items: [
+      {
+        title: 'More create pages',
+        text: 'Namespaces with Pod Security levels and default network policies, ServiceAccounts, StorageClasses, ResourceQuotas and LimitRanges.',
+        icon: 'FilePlus2',
+      },
+      {
+        title: 'Warnings from the API server',
+        text: 'Deploy, save and create show what the API server warns about, such as a deprecated API. A create that draws warnings waits for Create anyway.',
+        icon: 'Sparkles',
+      },
+      {
+        title: 'A running Helm operation',
+        text: 'A release\'s page shows an operation that is still running as progress; rollback and uninstall wait until it ends.',
+        screen: 'helm-releases',
+      },
+    ],
+    also: [
+      'Exec plugins are not launched in the background while a cluster\'s API server does not answer',
+    ],
+  },
+  {
     version: '0.16.0',
     items: [
       {

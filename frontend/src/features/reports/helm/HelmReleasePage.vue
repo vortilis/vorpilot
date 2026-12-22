@@ -8,7 +8,10 @@
  * picked another. Upgrade (another chart version), Edit values, Redeploy and
  * Uninstall act on the latest; a release stuck in
  * pending-* offers a rollback to its last good revision; one whose records
- * name APIs the cluster no longer serves offers to map them. Read and changed with
+ * name APIs the cluster no longer serves offers to map them. While an
+ * operation on it may still be running (Scout's operation_running — after a
+ * reload, or one started elsewhere) the page offers no operation, says so and
+ * reads the release again every few seconds until it ends. Read and changed with
  * the user's own permissions; without access to Secrets the page says so and
  * nothing else.
  */
@@ -38,8 +41,15 @@ import { hookFailed, isPending, lastGoodRevision, needsFailureReason } from './h
 import { useClusterDisplayName } from '@/lib/clusterDisplay'
 import { useScoutClient } from '@/services/scoutClient'
 
+/** How often the page reads a release whose operation is running. */
+const RUNNING_POLL_MS = 5000
+
 const route = useRoute()
 const clusterName = useClusterDisplayName()
+// An operation the page started keeps its stream while the page lives; the
+// operation itself runs on in Scout whatever happens here.
+const pageLife = new AbortController()
+onUnmounted(() => pageLife.abort())
 const target = computed<HelmReleaseRef>(() => ({
   cluster: route.params.cluster as string,
   namespace: route.params.namespace as string,
@@ -93,6 +103,67 @@ watch(pending, stuck => {
   if (stuck && !history.value && !historyLoading.value) void loadHistory()
 }, { immediate: true })
 
+// Scout's word that an operation on the release may still be running — a
+// pending-* or uninstalling record recent enough (a reload mid-operation, or
+// one started elsewhere). Nothing is offered over it, on any revision shown: a
+// rollback would run on top of it. A pending record without it is stuck. A
+// Scout that predates the field never sends it, and the page behaves as before.
+//
+// runningStatus is the latest revision's status while its operation runs, ''
+// otherwise. It comes from every detail of the latest revision and stays while
+// an older one is shown. While it is set the page reads the latest revision's
+// detail alone every few seconds — not the history or the failure, which are
+// read once when it ends. Scout stops saying "running" once the operation's
+// time is up, which bounds the polling; a generation stops a superseded chain.
+const runningStatus = ref('')
+watch(detail, d => {
+  if (revision.value === 0) runningStatus.value = d?.operationRunning ? d.summary.status : ''
+}, { immediate: true })
+const running = computed(() => runningStatus.value !== '')
+// The revision shown is the one being written: its Overview and its tab speak of
+// progress, not failure (an older revision shown keeps its own words).
+const shownRunning = computed(() => latestShown.value && running.value)
+const stuck = computed(() => pending.value && !running.value)
+const offerOperations = computed(() => operationsSupported && !running.value)
+let runningPoll: ReturnType<typeof setTimeout> | undefined
+let pollGeneration = 0
+
+async function readLatest(): Promise<HelmReleaseDetail | null> {
+  const t = target.value
+  try {
+    return (await client.getHelmRelease?.(t.cluster, t.namespace, t.name, 0)) ?? null
+  } catch {
+    return null
+  }
+}
+
+function pollWhileRunning(generation: number) {
+  runningPoll = setTimeout(async () => {
+    runningPoll = undefined
+    const latest = await readLatest()
+    if (generation !== pollGeneration || pageLife.signal.aborted) return
+    if (latest?.operationRunning) {
+      runningStatus.value = latest.summary.status
+      pollWhileRunning(generation)
+      return
+    }
+    // Ended (or unreadable): one full read shows what it left.
+    runningStatus.value = ''
+    if (revision.value === 0) void refresh()
+    else void loadHistory()
+  }, RUNNING_POLL_MS)
+}
+watch(running, on => {
+  pollGeneration++
+  clearTimeout(runningPoll)
+  runningPoll = undefined
+  if (on) pollWhileRunning(pollGeneration)
+}, { immediate: true })
+onUnmounted(() => {
+  pollGeneration++
+  clearTimeout(runningPoll)
+})
+
 const valuesSupported = !!client.previewHelmValues
 // The dialog keeps the revision it was opened on: the page reloads after the
 // upgrade, and the finished dialog must still show what it applied against.
@@ -143,11 +214,6 @@ function afterOperation() {
   }
   void refresh()
 }
-
-// An operation the page started keeps its stream while the page lives; the
-// operation itself runs on in Scout whatever happens here.
-const pageLife = new AbortController()
-onUnmounted(() => pageLife.abort())
 </script>
 
 <template>
@@ -168,7 +234,7 @@ onUnmounted(() => pageLife.abort())
           </span>
           <Button v-if="revision !== 0" variant="ghost" size="sm" @click="viewRevision(0)">Back to latest</Button>
         </template>
-        <template v-if="operationsSupported && latestShown">
+        <template v-if="offerOperations && latestShown">
           <Button v-if="canUpgradeChart" variant="ghost" size="sm" data-testid="helm-upgrade-chart" @click="openUpgrade()">
             <ArrowUpCircle class="size-4" />
             <span class="ml-2">Upgrade</span>
@@ -217,7 +283,17 @@ onUnmounted(() => pageLife.abort())
 
     <template v-else>
       <div
-        v-if="operationsSupported && pending"
+        v-if="running"
+        class="mx-4 mt-2 flex items-center gap-2 rounded-sm bg-status-info/10 px-3 py-2 text-sm text-status-info"
+        data-testid="helm-running-banner"
+      >
+        <RefreshCw class="size-4 shrink-0 animate-spin" />
+        <span class="flex-1">
+          An operation on this release is running ({{ runningStatus }}). This page refreshes when it ends.
+        </span>
+      </div>
+      <div
+        v-else-if="operationsSupported && stuck"
         class="mx-4 mt-2 flex items-center gap-2 rounded-sm bg-status-warning/10 px-3 py-2 text-sm text-status-warning"
         data-testid="helm-pending-banner"
       >
@@ -241,7 +317,7 @@ onUnmounted(() => pageLife.abort())
           until they are mapped.
         </span>
         <Button
-          v-if="operationsSupported" size="sm" variant="outline" data-testid="helm-map-apis"
+          v-if="offerOperations" size="sm" variant="outline" data-testid="helm-map-apis"
           @click="mapOpen = true"
         >
           Map removed APIs
@@ -251,7 +327,12 @@ onUnmounted(() => pageLife.abort())
         <Tabs :model-value="tab" @update:model-value="(v) => (tab = v as Tab)">
           <TabsList class="h-8">
             <TabsTrigger value="overview" class="text-xs">Overview</TabsTrigger>
-            <TabsTrigger v-if="showFailure" value="failure" class="text-xs text-status-error">Failure</TabsTrigger>
+            <TabsTrigger
+              v-if="showFailure" value="failure" class="text-xs" :class="{ 'text-status-error': !shownRunning }"
+              data-testid="helm-tab-failure"
+            >
+              {{ shownRunning ? 'Progress' : 'Failure' }}
+            </TabsTrigger>
             <TabsTrigger value="history" class="text-xs">History</TabsTrigger>
             <TabsTrigger value="values" class="text-xs">Values</TabsTrigger>
             <TabsTrigger v-if="detail.subcharts.length > 0" value="subcharts" class="text-xs">
@@ -266,7 +347,7 @@ onUnmounted(() => pageLife.abort())
 
       <div class="flex-1 min-h-0">
         <HelmOverviewTab
-          v-if="tab === 'overview'" :detail="detail" :can-upgrade="canUpgradeChart"
+          v-if="tab === 'overview'" :detail="detail" :can-upgrade="canUpgradeChart" :running="shownRunning"
           @show-failure="tab = 'failure'" @upgrade="openUpgrade"
         />
         <HelmFailureTab
@@ -275,6 +356,7 @@ onUnmounted(() => pageLife.abort())
           :failure="failure"
           :loading="failureLoading"
           :error="failureError"
+          :running="shownRunning"
           @load="loadFailure"
         />
         <HelmHistoryTab
@@ -284,7 +366,7 @@ onUnmounted(() => pageLife.abort())
           :loading="historyLoading"
           :error="historyError"
           :current="revision"
-          :can-roll-back="operationsSupported"
+          :can-roll-back="offerOperations"
           @load="loadHistory"
           @view="viewRevision"
           @rollback="openRollback"

@@ -98,6 +98,13 @@ func NewReader(clusterID string, config *rest.Config, resolver Resolver, readabl
 	return newReader(clusterID, meta, core, dyn, resolver, readable), nil
 }
 
+// NewReaderWithClients is NewReader with the clients given: the service tests
+// read fake release Secrets through it.
+func NewReaderWithClients(clusterID string, meta metadata.Interface, core kubernetes.Interface, dyn dynamic.Interface,
+	resolver Resolver, readable ReadableNamespaces) *Reader {
+	return newReader(clusterID, meta, core, dyn, resolver, readable)
+}
+
 // newReader is NewReader with the clients given (tests pass fakes).
 func newReader(clusterID string, meta metadata.Interface, core kubernetes.Interface, dyn dynamic.Interface, resolver Resolver, readable ReadableNamespaces) *Reader {
 	return &Reader{

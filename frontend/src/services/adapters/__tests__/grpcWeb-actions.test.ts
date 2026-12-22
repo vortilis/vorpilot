@@ -197,4 +197,31 @@ describe('grpcWeb-actions applyManifest reason mapping', () => {
     const sent = (fakeClient.applyManifest as ReturnType<typeof vi.fn>).mock.calls[0][0]
     expect(sent.mode).toBe(2) // CREATE
   })
+
+  it('maps warnings per document; empty and 0 (or a hub without the fields) → undefined', async () => {
+    const fakeClient = {
+      applyManifest: vi.fn().mockResolvedValue({
+        status: 0,
+        errorMessage: '',
+        results: [
+          { ...doc('warned', ''), status: 0, warnings: ['would violate PodSecurity'], warningsOmitted: 2 },
+          { ...doc('quiet', ''), status: 0, warnings: [], warningsOmitted: 0 },
+          { ...doc('old-hub', ''), status: 0 },
+        ],
+        total: 3,
+        successful: 3,
+        failed: 0,
+        unchanged: 0,
+        conflicts: [],
+      }),
+    } as unknown as Client<typeof ActionService>
+
+    const res = await applyManifest(fakeClient, { clusterId: 'c', manifest: 'm' })
+    expect(res.results?.[0].warnings).toEqual(['would violate PodSecurity'])
+    expect(res.results?.[0].warningsOmitted).toBe(2)
+    for (const i of [1, 2]) {
+      expect(res.results?.[i].warnings).toBeUndefined()
+      expect(res.results?.[i].warningsOmitted).toBeUndefined()
+    }
+  })
 })

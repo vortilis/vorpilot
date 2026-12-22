@@ -158,6 +158,7 @@ export async function getHelmRelease(
     resources: resp.resources.map(mapResource),
     readme: resp.readme,
     unservedApis: [...resp.unservedApis],
+    operationRunning: resp.operationRunning,
   }
 }
 

@@ -122,6 +122,11 @@ func (h *OperationHandler) GetDynamicClient(
 	if err != nil {
 		return nil, nil, err
 	}
+	// Before the pool: a pooled client keeps the config it was built from, and
+	// the pool's contract is that every one of its clients reports warnings to
+	// the request's collector (apply_warnings.go). The config is this call's own
+	// copy, so setting a field on it touches no other caller.
+	installWarningHandler(config)
 
 	// Get dynamic client from pool
 	client, cleanup, err := h.clientPool.GetDynamicClient(clusterID, config)

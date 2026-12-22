@@ -72,6 +72,11 @@ vi.mock('@/stores/discoveryStore', () => ({
   useDiscoveryStore: () => ({ isNamespaced: () => true }),
 }))
 
+const noticeUnseen = vi.fn()
+vi.mock('@/composables/useApplyWarningsNotice', () => ({
+  useApplyWarningsNotice: () => ({ noticeUnseen }),
+}))
+
 // Templates store is the central piece for this test — keep it reactive.
 const mockTemplates = ref<Array<{ id: string; macroNumber?: number; shortName: string; description?: string; content: string }>>([])
 
@@ -261,6 +266,27 @@ describe('useMacroToolbar — deploy flow', () => {
     expect(showDeployDryRunErrors).not.toHaveBeenCalled()
     expect(confirmWithCheckbox.mock.calls[0][0].notes).toContain(
       '⚠ Deployment/web: .spec.replicas is managed by kube-controller-manager')
+  })
+
+  test('a custom slot: the dry-run\'s warnings in the confirmation, the write\'s compared with them', async () => {
+    noticeUnseen.mockReset()
+    const warned = (warnings: string[]) => ({
+      success: true, status: 'SUCCESS', successful: 1,
+      results: [{
+        documentIndex: 0, apiVersion: 'apps/v1', kind: 'Deployment', name: 'web', namespace: 'default',
+        status: 'SUCCESS', action: 'CREATED', warnings,
+      }],
+    })
+    applyManifest.mockResolvedValueOnce(warned(['dry'])).mockResolvedValueOnce(warned(['dry', 'write']))
+    confirmWithCheckbox.mockResolvedValue({ result: 'confirm', checkboxValue: false })
+
+    await useMacroToolbar({ clusterId: 'c1' }).executeMacro(2)
+
+    expect(confirmWithCheckbox.mock.calls[0][0].clusterWarnings).toEqual(['Deployment/web: dry'])
+    const { clusterId, before, after } = noticeUnseen.mock.calls[0][0]
+    expect(clusterId).toBe('c1')
+    expect(before.rows.map((r: { text: string }) => r.text)).toEqual(['dry'])
+    expect(after.rows.map((r: { text: string }) => r.text)).toEqual(['dry', 'write'])
   })
 })
 

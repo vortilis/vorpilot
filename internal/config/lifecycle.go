@@ -402,13 +402,23 @@ type ClusterManagerConfig struct {
 	// desktop-specific: on a server the kubeconfig is a pod SA or Silent plugins,
 	// and a width of 6 there would stretch the pass to 17 waves, risking not
 	// fitting into ValidationHardTimeout. Only an embedded host sets the value
-	// (the Desktop app: 6).
+	// (the Desktop app: the number of logical CPUs).
 	//
 	// ⚠️ Validation of the value lives in the consumer, execauth.WithMaxConcurrentLaunches,
 	// not in LifecycleConfig.Validate(): on the embedded path Validate() is not
 	// called at all (the only production call is LoadLifecycleConfigFromEnv).
 	// ENV (standalone only): SCOUT_CLUSTER_MAX_CONCURRENT_EXEC_LAUNCHES
 	MaxConcurrentExecLaunches int `json:"max_concurrent_exec_launches"`
+
+	// LowPriorityExecLaunches runs non-interactive launches of Silent-class exec
+	// plugins (gcloud, aws, …) below normal scheduling priority, so that what does
+	// launch yields the CPU to the user's foreground work
+	// (execauth.WithLowPriorityLaunches). Interactive launches and plugins that may
+	// open a browser keep normal priority: the browser would inherit the lowered one.
+	//
+	// Default false — a server has no foreground to protect. The Desktop app
+	// turns it on. ENV (standalone only): SCOUT_CLUSTER_LOW_PRIORITY_EXEC_LAUNCHES
+	LowPriorityExecLaunches bool `json:"low_priority_exec_launches"`
 
 	// InitialValidationOnDemand hands the moment of the FIRST validation pass to
 	// the host: scout does not start it at startup but waits for a request —

@@ -1,8 +1,10 @@
 /**
  * useCreatePage.ts — what every create page does around its form
  * (CreatePageShell): the namespace that follows the sidebar's until the user
- * picks one here, the create (useCreateFlow), the preview, the question before
- * leaving, the reload question on Server and the keys.
+ * picks one here, the create (useCreateFlow), the preview (with the objects
+ * made after this one, model.dependents), the question before leaving (it
+ * names those objects too), the reload question on Server (asked during a
+ * create even with nothing entered) and the keys.
  *
  * Leaving and keys follow createPageRules.ts: leaving with something entered
  * asks first (not for a sidebar namespace switch, not after a create or Open
@@ -20,7 +22,14 @@
  * Cancel goes back in history when the page was opened from this kind's
  * list (its alias, namespace and filter stay as they were); otherwise to the
  * kind's list with the sidebar's namespace. A create replaces the page with
- * the new object's, so Back from there never returns to the used form.
+ * the new object's, so Back from there never returns to the used form; a
+ * create that ends while the leave question is open waits for its answer.
+ *
+ * A dry-run that passes with the API server's warnings stops the create
+ * (useCreateFlow): Cmd+Enter then means Create anyway, as the button does. The
+ * notice of what the create drew beyond them is queued before onCreated, so it
+ * opens on the new object's page — after the leave question, which is a
+ * confirmation and holds it.
  */
 import { computed, onMounted, onUnmounted, ref, watch, type ComputedRef, type Ref } from 'vue'
 import {
@@ -39,6 +48,7 @@ import { objectName } from '../createForm/objectNames'
 import { cloneObject, pruneObject } from '../createForm/objectBuild'
 import { isLeavingUpdate, keyAction, mustAskToLeave } from '../createForm/createPageRules'
 import { leaveLocation, resourceKeyOf, type CreateTarget } from '../createForm/createTargets'
+import { withDependents, type Dependents } from '../createForm/dependents'
 import type { ApplyManifestResponse } from '@/services/adapters/types'
 import { useCreateFlow, type CreateSubject } from './useCreateFlow'
 
@@ -70,9 +80,17 @@ export interface CreatePageModel {
   afterCreate?(): void
   /** Called once the create exists, with what the form may read of it. */
   bindFlow?(binding: CreatePageBinding): void
+  /** The objects made after this one (useCreateFlow); the preview and Open in YAML show them too. */
+  dependents?(): Dependents | null
+  /** Why Create is blocked now ('' when it is not); the form shows the reason where it applies. */
+  blocked?(): string
+  /** Asked before Open in YAML, with the dependents it would carry; false stays on the page. */
+  confirmOpenInYaml?(dependents: Dependents | null): Promise<boolean>
 }
 
-type PageExtra = 'dirty' | 'showFirstError' | 'onIdentityChange' | 'dropFollowed' | 'afterCreate' | 'bindFlow'
+type PageExtra =
+  | 'dirty' | 'showFirstError' | 'onIdentityChange' | 'dropFollowed' | 'afterCreate' | 'bindFlow' | 'dependents' | 'blocked'
+  | 'confirmOpenInYaml'
 
 /** The frame's view of a form (useCreateDoc's state), with what the kind adds. */
 export function pageModel(
@@ -115,8 +133,10 @@ export function useCreatePage(options: CreatePageOptions) {
 
   // ─── create, preview ───────────────────────────────────────────────────────
   let leaving = false
+  /** The leave question while it is open: its answer (true: leave). */
+  let asking: Promise<boolean> | null = null
   const showPreview = ref(false)
-  const preview = computed(() => (showPreview.value ? model.manifest(true) : ''))
+  const preview = computed(() => (showPreview.value ? withDependents(model.manifest(true), model.dependents?.() ?? null) : ''))
 
   function hideForErrors(): void {
     showPreview.value = false
@@ -141,13 +161,22 @@ export function useCreatePage(options: CreatePageOptions) {
     },
     onCreated: subject => {
       leaving = true
-      void router.replace({
+      const toObject = () => void router.replace({
         path: `/c/${encodeURIComponent(options.clusterId)}/${encodeURIComponent(resourceKey)}/${encodeURIComponent(subject.name)}`,
         query: subject.namespace ? { ns: subject.namespace } : undefined,
       })
+      // The leave question is open (Back or a link during the create): a
+      // navigation now would cut the one waiting for the answer and leave the
+      // address and the page apart. The answer decides: Leave goes where the
+      // user asked, Stay goes to the new object.
+      if (asking) void asking.then(left => { if (!left) toObject() })
+      else toObject()
     },
     beforeOpenInYaml: () => { leaving = true },
     afterCreate: () => model.afterCreate?.(),
+    dependents: model.dependents && (() => model.dependents!()),
+    blocked: model.blocked && (() => model.blocked!()),
+    confirmOpenInYaml: model.confirmOpenInYaml && (dependents => model.confirmOpenInYaml!(dependents)),
   })
   const generalErrors = computed(() => [...model.generalErrors.value, ...flow.generalErrors.value])
 
@@ -192,12 +221,27 @@ export function useCreatePage(options: CreatePageOptions) {
 
   async function mayLeave(): Promise<boolean> {
     if (!mustAskToLeave({ leaving, clusterLeft: clusterLeft(), dirty: isDirty() })) return true
+    asking = askToLeave()
+    try {
+      return await asking
+    } finally {
+      asking = null
+    }
+  }
+
+  async function askToLeave(): Promise<boolean> {
+    // During a create, the set it fixed; else what the form would make now.
+    const dependents = (flow.busy.value ? flow.pending.value : model.dependents?.())?.objects ?? []
+    let message = 'What you entered on this page will be lost.'
+    if (flow.creatingDependents.value) {
+      message = `The ${target.kind} exists; the objects after it are still being created. ${message}`
+    } else if (flow.creating.value) {
+      message = `The create is under way: the object may still appear. ${message}`
+    }
     const answer = await dialogs.confirm({
       title: `Leave without creating the ${target.kind}?`,
-      message: flow.creating.value
-        ? 'The create is under way: the object may still appear. What you entered on this page will be lost.'
-        : 'What you entered on this page will be lost.',
-      resourceNames: [`${target.kind} ${objectName(doc) || '(unnamed)'}`],
+      message,
+      resourceNames: [`${target.kind} ${objectName(doc) || '(unnamed)'}`, ...dependents.map(dep => `${dep.kind} ${dep.name}`)],
       confirmLabel: 'Leave',
       warning: true,
     })
@@ -251,14 +295,25 @@ export function useCreatePage(options: CreatePageOptions) {
     if (await router.push(leaveLocation(options.clusterId, resourceKey, context.namespace))) stayed()
   }
 
+  /**
+   * A reload during a create cuts it on Server (the second call above all):
+   * asked even with nothing entered, and even after the page is left, until
+   * the create ends.
+   */
+  let unmounted = false
   function onBeforeUnload(event: BeforeUnloadEvent): void {
-    if (leaving || !isDirty()) return
+    if (!flow.creating.value && (leaving || unmounted || !isDirty())) return
     event.preventDefault()
     event.returnValue = ''
   }
   if (!isDesktopMode()) {
+    const remove = () => window.removeEventListener('beforeunload', onBeforeUnload)
     onMounted(() => window.addEventListener('beforeunload', onBeforeUnload))
-    onUnmounted(() => window.removeEventListener('beforeunload', onBeforeUnload))
+    onUnmounted(() => {
+      unmounted = true
+      if (flow.creating.value) void flow.settled().then(remove)
+      else remove()
+    })
   }
 
   // ─── keys ──────────────────────────────────────────────────────────────────

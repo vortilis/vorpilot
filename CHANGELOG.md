@@ -24,6 +24,22 @@ app tells its users after an update is not this file but its own notes,
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-22
+
+### Desktop and Server CE — added
+
+- Create pages for Namespaces (Pod Security levels, default NetworkPolicies), ServiceAccounts, StorageClasses, ResourceQuotas and LimitRanges.
+- Deploy, saving YAML, create and the actions' confirmations show the warnings the API server returns, such as a deprecated API; a create whose dry run draws warnings waits for Create anyway.
+- Helm: a release's page shows an operation that is still running as progress, not as a failure, and refuses rollback, uninstall and API mapping until it ends.
+
+### Server CE — added
+
+- The browser asks before a reload or a closed tab while a bulk action, a drain or a Helm operation is under way.
+
+### Desktop — fixed
+
+- Exec credential plugins are no longer launched in the background while a cluster's API server does not answer, and background launches run at low priority, one per CPU at a time.
+
 ## [0.16.0] - 2026-12-20
 
 ### Desktop and Server CE — added

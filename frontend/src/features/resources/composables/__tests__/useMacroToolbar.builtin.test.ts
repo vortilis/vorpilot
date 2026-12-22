@@ -58,6 +58,8 @@ vi.mock('@/stores/discoveryStore', () => ({
   useDiscoveryStore: () => ({ isNamespaced: (rt: string) => !['namespaces', 'clusterrolebindings', 'nodes'].includes(rt) }),
 }))
 vi.mock('@/composables/useIdentity', () => ({ useIdentity: () => ({ get value() { return session } }) }))
+const noticeUnseen = vi.fn()
+vi.mock('@/composables/useApplyWarningsNotice', () => ({ useApplyWarningsNotice: () => ({ noticeUnseen }) }))
 
 const SHELL = `apiVersion: v1
 kind: ServiceAccount
@@ -134,7 +136,7 @@ const sentManifests = () => applyManifest.mock.calls.map((c) => c[0].manifest as
 
 beforeEach(() => {
   for (const m of [applyManifest, getResource, executeDelete, confirm, confirmWithCheckbox, successSpy, errorSpy,
-    warningSpy, showNamespaceWarnings, showDeployDryRunErrors, deleteManifestResources]) m.mockReset()
+    warningSpy, showNamespaceWarnings, showDeployDryRunErrors, deleteManifestResources, noticeUnseen]) m.mockReset()
   identity.value = 'user'
   session.user = 'alice@corp.com'
   context.namespace = 'team-a'
@@ -270,6 +272,36 @@ describe('Shell deploy', () => {
     expect(showDeployDryRunErrors).toHaveBeenCalledTimes(1)
     expect(showDeployDryRunErrors.mock.calls[0][3]).toBeUndefined() // no Shell advice in Shell mode
     expect(sentManifests()[1]).not.toContain('kind: RoleBinding')
+  })
+
+  it('a dropped RoleBinding\'s warnings go nowhere: not in the confirmation, not in the notice\'s base', async () => {
+    applyManifest
+      .mockResolvedValueOnce(response([
+        doc('RoleBinding', 'rb', 'team-a', 'FAILED', { reason: 'Forbidden', warnings: ['rb warns'] }),
+        doc('Pod', 'p', 'team-a', 'FAILED', { reason: 'Forbidden', warnings: ['pod warns'] }),
+      ]))
+      .mockResolvedValue(response([doc('Pod', 'p', 'team-a', 'SUCCESS', { warnings: ['pod warns', 'new'] })]))
+    showDeployDryRunErrors.mockResolvedValue(true)
+
+    await useMacroToolbar({ clusterId: 'c1' }).executeMacro(1)
+
+    expect(confirmWithCheckbox.mock.calls[0][0].clusterWarnings).toEqual(['Pod/p: pod warns'])
+    const { before, after } = noticeUnseen.mock.calls[0][0]
+    expect(before.rows.map((r: { text: string }) => r.text)).toEqual(['pod warns'])
+    expect(after.rows.map((r: { text: string }) => r.text)).toEqual(['pod warns', 'new'])
+  })
+
+  it('a failures dialog comes first, the notice is asked for after it', async () => {
+    applyManifest
+      .mockResolvedValueOnce(response([doc('Pod', 'p', 'team-a', 'SUCCESS')]))
+      .mockResolvedValue(response([doc('Pod', 'p', 'team-a', 'FAILED', { reason: 'Forbidden', warnings: ['w'] })]))
+    const order: string[] = []
+    confirm.mockImplementation(async () => { order.push('failures'); return 'confirm' })
+    noticeUnseen.mockImplementation(() => order.push('notice'))
+
+    await useMacroToolbar({ clusterId: 'c1' }).executeMacro(1)
+
+    expect(order).toEqual(['failures', 'notice'])
   })
 
   it('never targets a node', async () => {
