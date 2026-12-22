@@ -142,6 +142,7 @@ export async function getHelmRelease(clusterId: string, namespace: string, name:
     hooks: hooks(resp.hooks as HelmHook[] | null),
     resources: resp.resources ?? [],
     unservedApis: resp.unservedApis ?? [],
+    // operationRunning rides the spread: a Go bool is always in the JSON.
   } as HelmReleaseDetail
 }
 

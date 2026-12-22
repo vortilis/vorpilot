@@ -45,6 +45,11 @@ describe('the page a kind gets', () => {
     expect(pageKindFor({ group: 'rbac.authorization.k8s.io', version: 'v1', kind: 'RoleBinding' })).toEqual({ family: 'access', name: 'RoleBinding' })
     expect(pageKindFor({ group: 'rbac.authorization.k8s.io', version: 'v1', kind: 'ClusterRoleBinding' }))
       .toEqual({ family: 'access', name: 'ClusterRoleBinding' })
+    expect(pageKindFor({ group: '', version: 'v1', kind: 'ServiceAccount' })).toEqual({ family: 'access', name: 'ServiceAccount' })
+    expect(pageKindFor({ group: 'storage.k8s.io', version: 'v1', kind: 'StorageClass' })).toEqual({ family: 'storage', name: 'StorageClass' })
+    for (const kind of ['Namespace', 'ResourceQuota', 'LimitRange']) {
+      expect(pageKindFor({ group: '', version: 'v1', kind })).toEqual({ family: 'tenancy', name: kind })
+    }
 
     const generic = { family: 'generic' }
     expect(pageKindFor({ group: '', version: 'v2', kind: 'ConfigMap' })).toEqual(generic)
@@ -54,7 +59,8 @@ describe('the page a kind gets', () => {
     expect(pageKindFor({ group: 'policy', version: 'v1beta1', kind: 'PodDisruptionBudget' })).toEqual(generic)
     expect(pageKindFor({ group: 'example.com', version: 'v1', kind: 'Role' })).toEqual(generic)
     expect(pageKindFor({ group: '', version: 'v1', kind: 'toString' })).toEqual(generic)
-    expect(pageKindFor({ group: '', version: 'v1', kind: 'ResourceQuota' })).toEqual(generic)
+    expect(pageKindFor({ group: '', version: 'v1', kind: 'PodTemplate' })).toEqual(generic)
+    expect(pageKindFor({ group: 'storage.k8s.io', version: 'v1beta1', kind: 'StorageClass' })).toEqual(generic)
     expect(pageKindFor({ group: 'apps', version: 'v1beta2', kind: 'Deployment' })).toEqual(generic)
   })
 })

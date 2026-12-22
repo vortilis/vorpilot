@@ -252,6 +252,18 @@ message ResourceApplyResult {
   // Per-field failure causes (if reason = "Invalid" or "BadRequest" and the server
   // passed them). The client shows them next to the form fields.
   repeated FieldCause field_errors = 12;
+
+  // Warnings the API server sent (code 299) while applying this document:
+  // Pod Security "warn", deprecated APIs or fields, a ValidatingAdmissionPolicy
+  // with Warn, an admission webhook. Filled on a dry-run and for a FAILED
+  // document too. At most 5 texts of at most 4 KiB each (a longer one is cut
+  // and ends with "…"); the texts of the whole response are capped at 64 KiB.
+  // A hub that predates the field sends none.
+  repeated string warnings = 13;
+
+  // How many further distinct warnings of this document were left out of
+  // warnings: past its 5 texts or past the response's 64 KiB.
+  int32 warnings_omitted = 14;
 }
 
 // ===================================================================

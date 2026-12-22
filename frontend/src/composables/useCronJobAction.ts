@@ -11,9 +11,11 @@
  * Uses Scout API streaming for real-time progress updates. Groups CronJobs
  * by namespace (one Scout request each), runs a few namespaces at a time
  * (bulkGroups.ts) and stops on an AbortSignal: Scout then starts no further
- * CronJob.
+ * CronJob. A run holds the reload guard (lib/reloadGuard.ts) until it ends: on
+ * Server a reload stops it half-way.
  */
 import { ref } from 'vue'
+import { holdReload } from '@/lib/reloadGuard'
 import { useScoutClient } from '@/services/scoutClient'
 import type { ResourceRef } from '@/composables/keyboard/types'
 import type {
@@ -119,6 +121,7 @@ export function useCronJobAction() {
 
     isExecuting.value = true
     error.value = null
+    const release = holdReload()
 
     try {
       const clusterId = cronjobs[0].clusterId
@@ -133,6 +136,7 @@ export function useCronJobAction() {
       throw err
     } finally {
       isExecuting.value = false
+      release()
     }
   }
 

@@ -10,13 +10,15 @@
  * - a success's note shows on its row; a cancel that caught a workload in
  *   progress leaves the mark (its change may have gone through);
  * - a Suspend of a namespace marked already goes on with its stats; the Resume
- *   question lists only the kinds it brings back.
+ *   question lists only the kinds it brings back;
+ * - the reload guard is held through the whole action, GitOps step included.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { useActionDialogsStore } from '@/stores/actionDialogsStore'
 import { BULK_PROGRESS_ID } from '@/composables/bulkProgressRun'
 import { emptyGitOpsInfo, emptyStats, type SuspendResult, type SuspendUpdate } from '@/composables/namespace/types'
+import { reloadHeld } from '@/lib/reloadGuard'
 import { createNamespaceActions } from '../resourceActions-namespace'
 
 const addNotification = vi.fn()
@@ -92,6 +94,20 @@ describe('namespace Suspend: mark and GitOps after the run', () => {
     namespaceAction.restoreGitOps.mockResolvedValue(undefined)
     namespaceAction.clearSuspendedState.mockResolvedValue(undefined)
     namespaceAction.isNamespaceSuspended.mockResolvedValue(false) // not marked before this run
+  })
+
+  it('holds the reload guard from the GitOps step to the end of the run', async () => {
+    let heldWhileDisabling = false
+    namespaceAction.disableArgoCD.mockImplementation(async () => {
+      heldWhileDisabling = reloadHeld()
+      return { disabled: ['app'], errors: [] }
+    })
+    namespaceAction.suspend.mockResolvedValue(result({ suspended: 1 }))
+    const { suspendNamespace } = actions()
+
+    await suspendNamespace([ns] as never)
+    expect(heldWhileDisabling).toBe(true)
+    expect(reloadHeld()).toBe(false)
   })
 
   it('changed nothing on a namespace an earlier Suspend marked: its mark and GitOps stay', async () => {

@@ -405,7 +405,7 @@ func (cm *ClusterManager) processAddedCluster(ctx context.Context, change Cluste
 		}
 		cm.clustersMutex.Unlock()
 	} else {
-		err := cm.ValidateClusterHealth(ctx, change.ClusterID)
+		err := cm.validateBehindExecGate(ctx, change.ClusterID)
 		cm.processValidationResult(change.ClusterID, err, true)
 		if err == nil {
 			cm.updateDiscoveryCache(ctx, change.ClusterID)
@@ -430,7 +430,7 @@ func (cm *ClusterManager) processModifiedCluster(ctx context.Context, change Clu
 	cm.clustersMutex.RUnlock()
 	if currentStatus != pbv1.ClusterStatus_CLUSTER_STATUS_UNVERIFIED &&
 		!cm.IsBackgroundPaused(change.ClusterID) {
-		err := cm.ValidateClusterHealth(ctx, change.ClusterID)
+		err := cm.validateBehindExecGate(ctx, change.ClusterID)
 		cm.processValidationResult(change.ClusterID, err, true)
 	}
 	cm.notifyChangedCluster(change.ClusterID, pbv1.ClusterUpdate_MODIFIED, change.ChangeType)

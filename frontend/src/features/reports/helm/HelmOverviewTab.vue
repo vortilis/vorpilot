@@ -3,21 +3,24 @@
   dates, Helm's description of the operation, the chart's description and
   kubeVersion, the chart's versions in the configured sources (each offering
   an upgrade when canUpgrade), and the release notes. A failed or pending
-  revision points to the Failure tab.
+  revision points to the Failure tab — as progress, not failure, while its
+  operation still runs (running: Scout's operationRunning for the revision
+  shown), since a pending record is also what a running operation writes.
 -->
 <script setup lang="ts">
 import { computed } from 'vue'
-import { AlertTriangle } from 'lucide-vue-next'
+import { AlertTriangle, RefreshCw } from 'lucide-vue-next'
 import HelmStatusBadge from './HelmStatusBadge.vue'
 import HelmChartVersions from './HelmChartVersions.vue'
 import { needsFailureReason } from './helmView'
 import type { HelmReleaseDetail } from '@/services/adapters/types-helm'
 
-const props = defineProps<{ detail: HelmReleaseDetail; canUpgrade?: boolean }>()
+const props = defineProps<{ detail: HelmReleaseDetail; canUpgrade?: boolean; running?: boolean }>()
 const emit = defineEmits<{ (e: 'show-failure'): void; (e: 'upgrade', source: string, version: string): void }>()
 
 const summary = computed(() => props.detail.summary)
 const troubled = computed(() => needsFailureReason(summary.value.status))
+const failed = computed(() => summary.value.status === 'failed')
 
 function when(iso: string): string {
   return iso ? new Date(iso).toLocaleString() : '—'
@@ -27,15 +30,29 @@ function when(iso: string): string {
 <template>
   <div class="space-y-4 p-4 overflow-auto h-full">
     <div
-      v-if="troubled"
+      v-if="troubled && running && !failed"
+      class="flex items-start gap-2 rounded-sm border border-status-info/40 bg-status-info/10 p-3 text-sm"
+      data-testid="helm-in-progress"
+    >
+      <RefreshCw class="size-4 mt-0.5 text-status-info shrink-0 animate-spin" />
+      <div class="flex-1">
+        <p class="font-medium">The operation is still running</p>
+        <p v-if="summary.description" class="text-muted-foreground mt-0.5 break-words">{{ summary.description }}</p>
+        <button class="mt-1 text-xs underline underline-offset-2" @click="emit('show-failure')">What it waits for</button>
+      </div>
+    </div>
+    <div
+      v-else-if="troubled"
       class="flex items-start gap-2 rounded-sm border border-status-error/40 bg-status-error/10 p-3 text-sm"
       data-testid="helm-why-failed"
     >
       <AlertTriangle class="size-4 mt-0.5 text-status-error shrink-0" />
       <div class="flex-1">
-        <p class="font-medium">This revision {{ summary.status === 'failed' ? 'failed' : 'has not finished' }}</p>
+        <p class="font-medium">This revision {{ failed ? 'failed' : 'has not finished' }}</p>
         <p v-if="summary.description" class="text-muted-foreground mt-0.5 break-words">{{ summary.description }}</p>
-        <button class="mt-1 text-xs underline underline-offset-2" @click="emit('show-failure')">Why it failed</button>
+        <button class="mt-1 text-xs underline underline-offset-2" @click="emit('show-failure')">
+          {{ failed ? 'Why it failed' : 'Why it has not finished' }}
+        </button>
       </div>
     </div>
 

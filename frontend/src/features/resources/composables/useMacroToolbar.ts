@@ -20,7 +20,10 @@
  * template as written.
  *
  * Every macro reads the per-resource results of the real apply: a partial
- * success reports success, and its failures must still be shown.
+ * success reports success, and its failures must still be shown. The confirm
+ * dialog shows the API server's warnings of the dry-run; the warnings the
+ * write drew beyond them follow as a notice (useApplyWarningsNotice), queued
+ * after the failures dialog.
  */
 import { ref, computed, toValue, type MaybeRefOrGetter, type ComputedRef, type Ref } from 'vue'
 import { useScoutClient } from '@/services/scoutClient'
@@ -57,6 +60,8 @@ import { useDeployValidation } from '@/composables/yamlEditor/useDeployValidatio
 import { useManifestDelete } from '@/composables/yamlEditor/useManifestDelete'
 import { useBuiltinPodSet, forbiddenHintLine, BUILTIN_DELETE_PARAMS } from './useBuiltinPodSet'
 import type { ApplyManifestResponse, ResourceRow } from '@/services/adapters/types'
+import { APPLY_WARNED_TITLE, applyWarnings, confirmWarningLines, type ApplyWarnings } from '@/lib/applyWarnings'
+import { useApplyWarningsNotice } from '@/composables/useApplyWarningsNotice'
 
 // ============================================================
 // Types
@@ -117,6 +122,7 @@ export function useMacroToolbar(options: UseMacroToolbarOptions): UseMacroToolba
   const deployValidation = useDeployValidation()
   const manifestDelete = useManifestDelete()
   const podSet = useBuiltinPodSet()
+  const warningsNotice = useApplyWarningsNotice()
 
   const executing = ref(false)
 
@@ -279,6 +285,8 @@ export function useMacroToolbar(options: UseMacroToolbarOptions): UseMacroToolba
       let result: ApplyManifestResponse
       let planned: number
       let hintShown = false
+      // The API server's warnings the confirmation showed (lib/applyWarnings.ts)
+      let shownWarnings: ApplyWarnings
 
       if (builtin) {
         // [5-9] Built-in slot: the flow shared with the YAML editor
@@ -294,7 +302,7 @@ export function useMacroToolbar(options: UseMacroToolbarOptions): UseMacroToolba
           },
         })
         if (outcome.status === 'stopped') return
-        ;({ result, planned, hintShown } = outcome)
+        ;({ result, planned, hintShown, shownWarnings } = outcome)
       } else {
         // [5] Dry-run
         const dryRunResult = await client.applyManifest({
@@ -330,6 +338,7 @@ export function useMacroToolbar(options: UseMacroToolbarOptions): UseMacroToolba
         if (updated > 0) parts.push(`${updated} to update`)
         if (unchanged > 0) parts.push(`${unchanged} unchanged`)
         const detailMessage = parts.join(', ') || `Apply ${results.length} resource(s)`
+        shownWarnings = applyWarnings(results)
 
         // [8] User confirmation with force apply checkbox
         const { result: confirmResult, checkboxValue: forceChecked } = await dialogStore.confirmWithCheckbox({
@@ -337,6 +346,7 @@ export function useMacroToolbar(options: UseMacroToolbarOptions): UseMacroToolba
           message: detailMessage,
           resourceNames: results.map((r) => `${r.kind}/${r.name} (${(r.action ?? 'unknown').toLowerCase()})`),
           notes: infoLines,
+          clusterWarnings: confirmWarningLines(shownWarnings),
           confirmLabel: 'Deploy',
           danger: updated > 0,
           checkbox: {
@@ -376,6 +386,14 @@ export function useMacroToolbar(options: UseMacroToolbarOptions): UseMacroToolba
       } else {
         showError('Deploy failed', result.message)
       }
+      // [11] What the write drew beyond the confirmation's warnings; queued
+      //      after the failures dialog, whatever the slot
+      warningsNotice.noticeUnseen({
+        clusterId,
+        title: APPLY_WARNED_TITLE,
+        before: shownWarnings,
+        after: applyWarnings(result.results),
+      })
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Unknown error'
       showError('Deploy failed', message)

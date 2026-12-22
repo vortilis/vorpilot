@@ -373,6 +373,9 @@ func (cm *ClusterManager) execRestConfig(ctx context.Context, contextName string
 			RespectCooldown: gate.respectCooldown,
 			GateCooldown:    gate.gateCooldown,
 			TTL:             gate.cooldownTTL,
+			// Only a plugin that never prompts may launch at lowered priority:
+			// one that can open a browser would pass the priority on to it.
+			SilentClass: ClassifyExecPlugin(rc.ExecProvider) == Silent,
 		})
 	})
 	if err != nil {

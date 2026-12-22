@@ -17,6 +17,11 @@
  *   @confirm="handleConfirm"
  * />
  * ```
+ *
+ * clusterWarnings shows the API server's warnings (lib/applyWarnings.ts) in a
+ * block of their own, scrolled past a height and interpolated only — they are
+ * the server's text. hideCancel leaves one button: the notices the action
+ * dialogs store queues after an apply have nothing to cancel.
  */
 import { computed, ref, watch, watchEffect, useId, onUnmounted, type ComponentPublicInstance } from 'vue'
 import {
@@ -74,6 +79,10 @@ const props = withDefaults(
     checked?: boolean
     /** The same operation as kubectl commands; shown with a copy button. */
     kubectlCommands?: string[]
+    /** The API server's warnings, one display line each; makes the dialog wide */
+    clusterWarnings?: string[]
+    /** One button only (a notice): no Cancel */
+    hideCancel?: boolean
   }>(),
   {
     confirmLabel: 'Confirm',
@@ -83,8 +92,11 @@ const props = withDefaults(
     wide: false,
     enterAction: 'confirm',
     checked: false,
+    hideCancel: false,
   }
 )
+
+const isWide = computed(() => props.wide || (props.clusterWarnings?.length ?? 0) > 0)
 
 const emit = defineEmits<{
   'update:open': [value: boolean]
@@ -177,7 +189,7 @@ const { dialogRef } = useDialogKeyboard({
     -->
     <DialogContent
       ref="dialogRef"
-      :class="['overflow-hidden', wide ? 'max-w-2xl' : 'max-w-lg']"
+      :class="['overflow-hidden', isWide ? 'max-w-2xl' : 'max-w-lg']"
     >
       <DialogHeader class="pb-3 border-b border-border">
         <DialogTitle :class="['font-medium', { 'title--danger': danger, 'title--warning': warning }]">
@@ -220,6 +232,14 @@ const { dialogRef } = useDialogKeyboard({
         <li v-for="note in notes" :key="note">{{ note }}</li>
       </ul>
 
+      <!-- The API server's warnings: server text, interpolated only -->
+      <div v-if="clusterWarnings?.length" class="cluster-warnings" data-testid="confirm-cluster-warnings">
+        <div class="cluster-warnings__title">The cluster warns</div>
+        <ul class="cluster-warnings__list">
+          <li v-for="(line, i) in clusterWarnings" :key="i">{{ line }}</li>
+        </ul>
+      </div>
+
       <!-- Optional checkbox (e.g., force apply toggle) -->
       <label
         v-if="checkboxLabel"
@@ -239,7 +259,7 @@ const { dialogRef } = useDialogKeyboard({
       <KubectlEquivalent v-if="kubectlCommands?.length" :commands="kubectlCommands" :with-context="isDesktopMode()" />
 
       <DialogFooter>
-        <Button variant="outline" tabindex="-1" @click="handleCancel">
+        <Button v-if="!hideCancel" variant="outline" tabindex="-1" @click="handleCancel">
           Cancel
           <KeyboardHint>Esc</KeyboardHint>
         </Button>
@@ -351,6 +371,33 @@ const { dialogRef } = useDialogKeyboard({
   margin-top: 8px;
   font-size: 0.75rem;
   color: var(--muted-foreground);
+}
+
+.cluster-warnings {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--status-warning);
+  border-radius: var(--radius);
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.cluster-warnings__title {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--status-warning);
+  margin-bottom: 4px;
+}
+
+.cluster-warnings__list {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.cluster-warnings__list li + li {
+  margin-top: 4px;
 }
 
 .option-row {

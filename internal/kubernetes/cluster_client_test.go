@@ -95,6 +95,8 @@ func TestReachabilityHostPort(t *testing.T) {
 	}{
 		{"https://10.0.0.1:6443", "10.0.0.1:6443", true},           // explicit port kept
 		{"https://example.com", "example.com:443", true},           // no port → :443
+		{"http://example.com", "example.com:80", true},             // http without port → :80
+		{"HTTP://example.com", "example.com:80", true},             // scheme is case-insensitive
 		{"https://[2001:db8::1]:6443", "[2001:db8::1]:6443", true}, // IPv6 bracketed
 		{"https://[2001:db8::1]", "[2001:db8::1]:443", true},       // IPv6 + default port
 		{"", "", false},           // empty → skip

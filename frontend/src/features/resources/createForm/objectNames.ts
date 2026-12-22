@@ -88,6 +88,12 @@ export function derivedName(base: string, suffix: string): string {
   return `${head}-${suffix}`
 }
 
+/** "Other quotas here: a, b. All of them apply." — the other objects of a kind in the namespace, or ''. */
+export function othersHere(what: string, names: readonly string[], truncated: boolean, tail: string): string {
+  if (names.length === 0) return ''
+  return `Other ${what} here: ${names.join(', ')}${truncated ? ' and more' : ''}. ${tail}`
+}
+
 /** The check of a name most kinds take: required, a DNS subdomain. */
 export function requiredSubdomainError(doc: FormDoc): string | null {
   const name = objectName(doc).trim()

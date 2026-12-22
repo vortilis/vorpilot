@@ -3,9 +3,11 @@
  * CreateView — the create page of a kind (/c/:cluster/create/:resourceType?ns=,
  * the type being the kind's key, group.plural): its own form for a workload, a
  * ConfigMap, a Secret, a Service, an Ingress, a NetworkPolicy, a
- * PersistentVolumeClaim, a HorizontalPodAutoscaler, a PodDisruptionBudget, a
- * Role, a ClusterRole or one of their bindings, and the generic page for any
- * other kind people create by hand. Finds what it creates from the URL
+ * PersistentVolumeClaim, a StorageClass, a HorizontalPodAutoscaler, a
+ * PodDisruptionBudget, a Role, a ClusterRole or one of their bindings, a
+ * ServiceAccount, a Namespace, a ResourceQuota or a LimitRange, and the
+ * generic page for any other kind
+ * people create by hand. Finds what it creates from the URL
  * (useCreateTarget: discovery, once), then mounts the kind's page. ?ns= is
  * read once here as the namespace to start with; the route's view is keyed on
  * its path alone (meta.queryNotTarget), so a namespace switch in the sidebar
@@ -36,6 +38,11 @@ import NetworkPolicyCreatePage from '../components/createPage/NetworkPolicyCreat
 import PdbCreatePage from '../components/createPage/PdbCreatePage.vue'
 import RoleCreatePage from '../components/createPage/RoleCreatePage.vue'
 import BindingCreatePage from '../components/createPage/BindingCreatePage.vue'
+import StorageClassCreatePage from '../components/createPage/StorageClassCreatePage.vue'
+import ServiceAccountCreatePage from '../components/createPage/ServiceAccountCreatePage.vue'
+import NamespaceCreatePage from '../components/createPage/NamespaceCreatePage.vue'
+import ResourceQuotaCreatePage from '../components/createPage/ResourceQuotaCreatePage.vue'
+import LimitRangeCreatePage from '../components/createPage/LimitRangeCreatePage.vue'
 import { useCreateTarget } from '../composables/useCreateTarget'
 import { apiVersionOf, createPageLocation, leaveLocation } from '../createForm/createTargets'
 
@@ -144,6 +151,36 @@ watch(state, current => {
     />
     <SecretCreatePage
       v-else-if="state.page.name === 'Secret'"
+      :cluster-id="clusterId"
+      :target="state.target"
+      :start-namespace="startNamespace"
+    />
+    <StorageClassCreatePage
+      v-else-if="state.page.name === 'StorageClass'"
+      :cluster-id="clusterId"
+      :target="state.target"
+      :start-namespace="startNamespace"
+    />
+    <ServiceAccountCreatePage
+      v-else-if="state.page.name === 'ServiceAccount'"
+      :cluster-id="clusterId"
+      :target="state.target"
+      :start-namespace="startNamespace"
+    />
+    <NamespaceCreatePage
+      v-else-if="state.page.name === 'Namespace'"
+      :cluster-id="clusterId"
+      :target="state.target"
+      :start-namespace="startNamespace"
+    />
+    <ResourceQuotaCreatePage
+      v-else-if="state.page.name === 'ResourceQuota'"
+      :cluster-id="clusterId"
+      :target="state.target"
+      :start-namespace="startNamespace"
+    />
+    <LimitRangeCreatePage
+      v-else-if="state.page.name === 'LimitRange'"
       :cluster-id="clusterId"
       :target="state.target"
       :start-namespace="startNamespace"

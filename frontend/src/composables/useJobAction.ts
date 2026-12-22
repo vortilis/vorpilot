@@ -9,9 +9,11 @@
  * Uses Scout API streaming for real-time progress updates. Groups Jobs by
  * namespace (one Scout request each), runs a few namespaces at a time
  * (bulkGroups.ts) and stops on an AbortSignal: Scout then starts no further
- * Job.
+ * Job. A run holds the reload guard (lib/reloadGuard.ts) until it ends: on
+ * Server a reload stops it half-way.
  */
 import { ref } from 'vue'
+import { holdReload } from '@/lib/reloadGuard'
 import { useScoutClient } from '@/services/scoutClient'
 import type { ResourceRef } from '@/composables/keyboard/types'
 import type {
@@ -117,6 +119,7 @@ export function useJobAction() {
 
     isExecuting.value = true
     error.value = null
+    const release = holdReload()
 
     try {
       const clusterId = jobs[0].clusterId
@@ -131,6 +134,7 @@ export function useJobAction() {
       throw err
     } finally {
       isExecuting.value = false
+      release()
     }
   }
 

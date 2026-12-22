@@ -41,6 +41,8 @@ vi.mock('../useDeployValidation', () => ({
   useDeployValidation: () => ({ checkNamespaceWarnings: () => [], showNamespaceWarnings: vi.fn(), showDeployDryRunErrors: vi.fn() }),
 }))
 vi.mock('../useManifestDelete', () => ({ useManifestDelete: () => ({ deleteManifestResources }) }))
+const noticeUnseen = vi.fn()
+vi.mock('@/composables/useApplyWarningsNotice', () => ({ useApplyWarningsNotice: () => ({ noticeUnseen }) }))
 vi.mock('@/features/resources/composables/useBuiltinPodSet', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/features/resources/composables/useBuiltinPodSet')>()),
   useBuiltinPodSet: () => podSet,
@@ -93,7 +95,7 @@ function editor(active: string | null, manifest: string) {
 
 beforeEach(() => {
   setActivePinia(createPinia())
-  for (const m of [applyManifest, confirmWithCheckbox, errorSpy, successSpy, addEntry, deleteManifestResources, ...Object.values(podSet)]) m.mockReset()
+  for (const m of [applyManifest, confirmWithCheckbox, errorSpy, successSpy, addEntry, deleteManifestResources, noticeUnseen, ...Object.values(podSet)]) m.mockReset()
   podSet.prepare.mockImplementation((mode: string, content: string) =>
     mode === 'shell' ? { ok: true, manifest: RENDERED } : { ok: true, manifest: content })
   confirmWithCheckbox.mockResolvedValue({ result: 'confirm', checkboxValue: false })
@@ -147,6 +149,16 @@ describe('editor Deploy — built-in', () => {
     podSet.runBuiltinDeploy.mockResolvedValue({ status: 'applied', result: partial, hintShown: true, planned: 2 })
     await editor('debugPod', NODE).deploy.deployManifest()
     expect(podSet.showApplyFailures).toHaveBeenCalledWith(partial, undefined)
+  })
+
+  it('the notice compares the write with the warnings the flow\'s confirmation showed', async () => {
+    const shownWarnings = { rows: [{ key: 'k', docKey: 'd', resource: 'Pod/p', text: 'shown' }], omitted: [] }
+    const result = response([{ ...doc('Pod', 'p', 'SUCCESS'), warnings: ['shown', 'recreated pod warns'] }])
+    podSet.runBuiltinDeploy.mockResolvedValue({ status: 'applied', result, hintShown: false, planned: 1, shownWarnings })
+    await editor('shellPod', RAW).deploy.deployManifest()
+    const { before, after } = noticeUnseen.mock.calls[0][0]
+    expect(before).toBe(shownWarnings)
+    expect(after.rows.map((r: { text: string }) => r.text)).toEqual(['shown', 'recreated pod warns'])
   })
 })
 

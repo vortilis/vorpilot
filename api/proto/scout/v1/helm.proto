@@ -698,6 +698,14 @@ message GetHelmReleaseResponse {
   // upgrades from that the cluster no longer serves ("group/version Kind"):
   // helm upgrade fails until they are mapped (MAP_APIS).
   repeated string unserved_apis = 14;
+  // operation_running: for the latest revision, an operation on the release
+  // may still be running — the record is pending-* or uninstalling and either
+  // this Scout runs the operation or the record is recent: within the operation
+  // timeout plus a margin of its start, or with hooks, three timeouts of its
+  // latest hook start. False for an older such record, which is then taken as
+  // stuck — a bound, not knowledge: an operation run with a longer timeout
+  // elsewhere (helm --timeout) may outlast it.
+  bool operation_running = 15;
 }
 
 message GetHelmReleaseFailureRequest {

@@ -70,11 +70,44 @@ func (r *Release) ServerSideApply() bool { return r.ApplyMethod == "ssa" }
 
 // Info is the release's status and timeline.
 type Info struct {
-	FirstDeployed Time   `json:"first_deployed"`
-	LastDeployed  Time   `json:"last_deployed"`
-	Description   string `json:"description"`
-	Status        string `json:"status"`
-	Notes         string `json:"notes"`
+	FirstDeployed Time `json:"first_deployed"`
+	LastDeployed  Time `json:"last_deployed"`
+	// Deleted is when an uninstall began (Helm writes it with the
+	// uninstalling status; LastDeployed then still names the last deploy).
+	Deleted     Time   `json:"deleted"`
+	Description string `json:"description"`
+	Status      string `json:"status"`
+	Notes       string `json:"notes"`
+}
+
+// InFlight reports whether the record is one Helm writes when an operation
+// starts and rewrites when it ends — pending-install, pending-upgrade,
+// pending-rollback or uninstalling — and when that operation started. A record
+// left in such a state by an operation that died stays so for good: only its age
+// tells a running operation from a stuck one. started is zero when Helm wrote no
+// time.
+func (r *Release) InFlight() (started time.Time, inFlight bool) {
+	switch {
+	case r.Info.Status == "uninstalling":
+		return r.Info.Deleted.Time, true
+	case strings.HasPrefix(r.Info.Status, "pending-"):
+		return r.Info.LastDeployed.Time, true
+	}
+	return time.Time{}, false
+}
+
+// LastHookStart is the latest hook start Helm recorded at or after since —
+// Helm writes the record as each hook starts, so it marks the operation's
+// latest progress; zero when no hook started since. Starts before since are
+// an earlier operation's (a rollback copies the old revision's hooks).
+func (r *Release) LastHookStart(since time.Time) time.Time {
+	var last time.Time
+	for _, h := range r.Hooks {
+		if t := h.LastRun.StartedAt.Time; !t.Before(since) && t.After(last) {
+			last = t
+		}
+	}
+	return last
 }
 
 // Chart is the stored chart: its metadata, default values and README

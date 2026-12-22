@@ -15,6 +15,7 @@ import {
   getProtectionReason,
 } from '@/utils/protectedNamespaces'
 import { BULK_PROGRESS_ID } from '@/composables/bulkProgressRun'
+import { holdReload } from '@/lib/reloadGuard'
 import type { ProgressItemStatus } from '@/stores/actionDialogsStore'
 import type { NotificationType } from '@/stores/notificationStore'
 
@@ -603,7 +604,23 @@ export function createNamespaceActions(ctx: NamespaceContext) {
   }
 
   return {
-    suspendNamespace,
-    resumeNamespace,
+    suspendNamespace: heldForReload(suspendNamespace),
+    resumeNamespace: heldForReload(resumeNamespace),
+  }
+}
+
+/**
+ * The action holds the reload guard (lib/reloadGuard.ts) from its first step
+ * to its last, not only while its streams run: Suspend turns GitOps off before
+ * it asks, and a reload between that and the end would leave it off.
+ */
+function heldForReload(action: (resources: ResourceRef[]) => Promise<ActionResult>) {
+  return async (resources: ResourceRef[]): Promise<ActionResult> => {
+    const release = holdReload()
+    try {
+      return await action(resources)
+    } finally {
+      release()
+    }
   }
 }

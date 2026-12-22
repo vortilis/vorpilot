@@ -82,7 +82,13 @@ func (cm *ClusterManager) TriggerSingleValidation(clusterName string) (found boo
 		return true
 	}
 
-	// The same pattern as the worker in validateAllClusters
+	// The same pattern as the worker in validateAllClusters, gate included: a
+	// wake with the VPN still down must not launch the open cluster's plugin.
+	if gateErr := cm.execLaunchGate(clusterName); gateErr != nil {
+		cm.processValidationResult(clusterName, gateErr, false)
+		cm.logSingleValidationDone(clusterName, true, start, gateErr)
+		return true
+	}
 	validationCtx, cancel := context.WithTimeout(cm.ctx, cm.managerConfig.ValidationTimeout)
 	defer cancel()
 

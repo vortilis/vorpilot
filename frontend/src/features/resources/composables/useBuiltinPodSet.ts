@@ -21,7 +21,11 @@
  *     the RoleBinding: alone, that refusal offers the pod without access; with
  *     other refusals, "Deploy Anyway" leaves the RoleBinding out. It is never
  *     sent once known to fail, nor listed in the confirm dialog;
- *   - a refused Node set gets the advice to try Shell mode, once per run.
+ *   - a refused Node set gets the advice to try Shell mode, once per run;
+ *   - the confirm dialog shows the API server's warnings of the dry-run of the
+ *     documents sent, and the outcome carries them (shownWarnings), so the
+ *     caller's notice after the write tells only what is new — e.g. the
+ *     warnings of a recreated Pod, which the dry-run did not create.
  * - showApplyFailures: the per-resource failures of a real apply (a
  *   PARTIAL_SUCCESS reports success, so they must be read).
  * - BUILTIN_DELETE_PARAMS: Scout puts a 30 s grace period on a delete that
@@ -57,6 +61,7 @@ import {
 } from '@/features/resources/utils/shellPodRender'
 import type { ResourceRef } from '@/composables/keyboard/types'
 import type { ApplyManifestResponse, BulkActionUpdate, ResourceApplyResult } from '@/services/adapters/types'
+import { applyWarnings, confirmWarningLines, type ApplyWarnings } from '@/lib/applyWarnings'
 
 // ============================================================
 // Constants and pure helpers
@@ -158,6 +163,12 @@ export type BuiltinDeployOutcome =
       hintShown: boolean
       /** Resources the dry-run listed (after a dropped RoleBinding). */
       planned: number
+      /**
+       * The API server's warnings the confirmation showed — of the documents
+       * sent, never of a dropped RoleBinding. The caller's notice after the
+       * write leaves them out (useApplyWarningsNotice).
+       */
+      shownWarnings: ApplyWarnings
     }
 
 // ============================================================
@@ -440,12 +451,14 @@ export function useBuiltinPodSet() {
     if (updated > 0) parts.push(`${updated} to update`)
     if (unchanged > 0) parts.push(`${unchanged} unchanged`)
     if (plan.pods.size > 0) parts.push(`${plan.pods.size} to recreate`)
+    const shownWarnings = applyWarnings(results)
 
     const { result: confirmResult, checkboxValue: forceChecked } = await dialogStore.confirmWithCheckbox({
       title: input.confirm.title,
       message: parts.join(', ') || input.confirm.emptyMessage(results.length),
       resourceNames: results.map((r) => `${r.kind}/${r.name} ${recreateNote(plan, r) ?? `(${(r.action ?? 'unknown').toLowerCase()})`}`),
       notes: infoLines,
+      clusterWarnings: confirmWarningLines(shownWarnings),
       confirmLabel: 'Deploy',
       danger: updated > 0 || plan.pods.size > 0,
       checkbox: {
@@ -459,7 +472,7 @@ export function useBuiltinPodSet() {
     // [5] Recreate, then apply
     await recreatePods([...plan.pods.values()], clusterId)
     const result = await client.applyManifest({ clusterId, manifest, dryRun: false, force: forceChecked })
-    return { status: 'applied', result, hintShown, planned: results.length }
+    return { status: 'applied', result, hintShown, planned: results.length, shownWarnings }
   }
 
   return {

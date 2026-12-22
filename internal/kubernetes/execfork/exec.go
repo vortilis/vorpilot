@@ -378,6 +378,14 @@ type Authenticator struct {
 	// (set-if-nil under a.mu) — same data-race hazard as newCmd (a is published
 	// to the cache before the engine installs the hook). See execfork/PATCHES.md (P10).
 	onLaunchDone func()
+
+	// onStarted, when installed by the engine via SetOnStarted, is called with
+	// the plugin's pid right after the process starts and before the fork waits
+	// for it — the one moment the engine can act on the live process (the engine
+	// lowers its scheduling priority). Called under a.mu, like onLaunchDone. nil =
+	// upstream parity. ⚠️ MUST be set ONLY via SetOnStarted (set-if-nil under
+	// a.mu) — same data-race hazard as newCmd. See execfork/PATCHES.md (P13).
+	onStarted func(pid int)
 }
 
 // SetNewCmd installs the Scout ctx-killable command factory. Set-if-nil
@@ -408,6 +416,20 @@ func (a *Authenticator) SetOnLaunchDone(fn func()) {
 	defer a.mu.Unlock()
 	if a.onLaunchDone == nil {
 		a.onLaunchDone = fn
+	}
+}
+
+// SetOnStarted installs the engine's post-start callback, which receives the
+// plugin's pid. Set-if-nil under a.mu for the same reason as SetOnLaunchDone:
+// refreshCredsLocked reads a.onStarted under a.mu, and this Authenticator is
+// published to the cache before the engine installs the hook. The callback runs
+// under a.mu, so it must not take a.mu or block. Scout export. See
+// execfork/PATCHES.md (P13).
+func (a *Authenticator) SetOnStarted(fn func(pid int)) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.onStarted == nil {
+		a.onStarted = fn
 	}
 }
 
@@ -741,7 +763,7 @@ func (a *Authenticator) refreshCredsLocked() error {
 		cmd = exec.Command(a.cmd, a.args...)
 	}
 	// Scout patch: fire the engine's per-launch completion callback on
-	// EVERY return path (success past cmd.Run(), and ALL error returns) while a.mu
+	// EVERY return path (success past cmd.Wait(), and ALL error returns) while a.mu
 	// is still held. refreshCredsLocked holds a.mu through every return,
 	// so the deferred callback runs under a.mu — the engine deregisters the launch
 	// from its live-launch registry PROMPTLY (not at the dur deadline). nil-safe.
@@ -762,7 +784,16 @@ func (a *Authenticator) refreshCredsLocked() error {
 		return err
 	}
 
-	err = cmd.Run()
+	// Scout patch: cmd.Run() split into Start + Wait so the engine's onStarted
+	// hook sees the live pid. Same errors and metric as Run: Run is exactly
+	// Start, then Wait when Start succeeded. See execfork/PATCHES.md (P13).
+	err = cmd.Start()
+	if err == nil {
+		if a.onStarted != nil {
+			a.onStarted(cmd.Process.Pid)
+		}
+		err = cmd.Wait()
+	}
 	incrementCallsMetric(err)
 	if err != nil {
 		return a.wrapCmdRunErrorLocked(err)

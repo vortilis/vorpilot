@@ -386,7 +386,7 @@ installations. To change one, set it under `scout.env` in `vpce-values.yaml`
 
 | Variable | Default | What it bounds |
 |---|---|---|
-| `SCOUT_HELM_OPERATION_TIMEOUT` | `5m` | one rollback, upgrade, uninstall or install, waiting for the resources included (Helm's `--timeout`) |
+| `SCOUT_HELM_OPERATION_TIMEOUT` | `5m` | one rollback, upgrade, uninstall or install, waiting for the resources included (Helm's `--timeout`). It also sets how long a release left in `pending-*` or `uninstalling` counts as busy: this timeout plus a minute after the operation started, or three timeouts after its latest hook started. Until then the release page shows the operation as running, and rollback, uninstall and API mapping are refused. After that the release counts as stuck and can be rolled back. An operation started elsewhere with a longer timeout (`helm --timeout`, a GitOps controller) can still be running at that point. |
 | `SCOUT_HELM_SOURCE_TIMEOUT` | `30s` | one request to a chart repository, registry or Artifact Hub |
 | `SCOUT_HELM_INDEX_TTL` | `10m` | how long a repository's index or a registry's tag list is kept before it is read again |
 | `SCOUT_HELM_SOURCE_ERROR_TTL` | `1m` | how long a source that did not answer is left alone before it is asked again |

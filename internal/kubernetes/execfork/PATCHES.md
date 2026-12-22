@@ -424,6 +424,32 @@ rotate.
 Cert mode is untouched: `credGen` never advances there (no tokens), and the Scout 401-RT
 is not installed on the cert path at all.
 
+### P13 — post-start callback with the plugin's pid
+
+The engine can lower a background plugin's scheduling priority (`execauth`
+`WithLowPriorityLaunches`). On Windows that is a creation flag set in the P4 factory;
+on Unix there is no such flag — priority can only be set on a running process, and
+upstream's `cmd.Run()` never hands the process back. This patch gives the engine the
+pid between start and wait.
+
+- **Add** an unexported field `onStarted func(pid int)` next to `onLaunchDone`.
+  nil = upstream parity.
+- **Add** an exported `SetOnStarted(fn)` setter: set-if-nil under `a.mu`, the same
+  shape and hazard as `SetNewCmd` / `SetOnLaunchDone`.
+- **Patch `refreshCredsLocked`**: `err = cmd.Run()` becomes
+  ```go
+  err = cmd.Start()
+  if err == nil {
+      if a.onStarted != nil {
+          a.onStarted(cmd.Process.Pid)
+      }
+      err = cmd.Wait()
+  }
+  ```
+  `exec.Cmd.Run` is exactly `Start`, then `Wait` when `Start` succeeded, so the error
+  returned, the calls metric and `wrapCmdRunErrorLocked` see the same values as before.
+  The callback runs under `a.mu` and must not block.
+
 ## Re-vendor procedure (on client-go upgrade)
 
 1. `DIR=$(go list -m -f '{{.Dir}}' k8s.io/client-go)`
@@ -431,7 +457,7 @@ is not installed on the cert path at all.
    vendored files.
 3. Re-add the provenance block under the Apache header in each file, bumping the
    version.
-4. Re-apply patches **P1–P4 + P7(getCreds-gate only) + P10 + P11 + P12** above in order.
+4. Re-apply patches **P1–P4 + P7(getCreds-gate only) + P10 + P11 + P12 + P13** above in order.
    **RETIRED slots — do NOT re-apply:** P5 (`Token()` accessor), P6
    (`InstallOnRestConfig`/`UpdateTransportConfig` token-wrap + connrotation dial),
    the P7 RT-SIDE (roundTripper `acquireAllowed`/`cooldownActive` fields + RoundTrip),

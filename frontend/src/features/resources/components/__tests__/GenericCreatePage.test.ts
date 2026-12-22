@@ -66,7 +66,7 @@ const resource = (group: string, name: string, kind: string, namespaced: boolean
 const WIDGETS_A = resource('a.example.com', 'widgets', 'Widget', true)
 const WIDGETS_B = resource('b.example.com', 'widgets', 'Widget', true)
 const RESOURCES = [
-  resource('', 'resourcequotas', 'ResourceQuota', true),
+  resource('', 'podtemplates', 'PodTemplate', true),
   resource('', 'namespaces', 'Namespace', false),
   resource('scheduling.k8s.io', 'priorityclasses', 'PriorityClass', false),
   resource('', 'nodes', 'Node', false),
@@ -183,18 +183,18 @@ afterEach(() => {
 
 describe('the generic page', () => {
   it('opens from a link for a kind without a form of its own; without a schema the frame’s fields remain', async () => {
-    const { wrapper } = await open('/c/prod/create/resourcequotas?ns=team-a')
-    expect(wrapper.text()).toContain('Create ResourceQuota')
+    const { wrapper } = await open('/c/prod/create/podtemplates?ns=team-a')
+    expect(wrapper.text()).toContain('Create PodTemplate')
     expect(wrapper.find('[data-testid="create-namespace"]').text()).toContain('team-a')
     expect(wrapper.text()).toContain('Annotations')
     expect(wrapper.find('[data-testid="generic-schema-note"]').text())
-      .toBe('This form sets the name, labels and annotations. If ResourceQuota needs more, open it in YAML and add the rest.')
+      .toBe('This form sets the name, labels and annotations. If PodTemplate needs more, open it in YAML and add the rest.')
   })
 
   it('starts in the sidebar’s namespace without ?ns=; any other kind’s name is a DNS subdomain', async () => {
     context.namespace = 'team-b'
-    scout.applyManifest.mockResolvedValue(answer('CREATED', 'ResourceQuota'))
-    const { wrapper } = await open('/c/prod/create/resourcequotas')
+    scout.applyManifest.mockResolvedValue(answer('CREATED', 'PodTemplate'))
+    const { wrapper } = await open('/c/prod/create/podtemplates')
     expect(wrapper.find('[data-testid="create-namespace"]').text()).toContain('team-b')
     await name(wrapper, 'Bad_Name')
     await button(wrapper, 'Create').trigger('click')
@@ -320,8 +320,8 @@ describe('the generic page', () => {
   })
 
   it('reports an older hub’s UPDATED answer instead of taking it for a create', async () => {
-    scout.applyManifest.mockResolvedValue(answer('UPDATED', 'ResourceQuota'))
-    const { wrapper, router } = await open('/c/prod/create/resourcequotas?ns=team-a')
+    scout.applyManifest.mockResolvedValue(answer('UPDATED', 'PodTemplate'))
+    const { wrapper, router } = await open('/c/prod/create/podtemplates?ns=team-a')
     const replace = vi.spyOn(router, 'replace')
     await name(wrapper, 'q')
     await button(wrapper, 'Create').trigger('click')
@@ -334,9 +334,9 @@ describe('the generic page', () => {
 describe('Cancel', () => {
   it('goes back to the list it came from, once', async () => {
     const router = makeRouter()
-    await router.push('/c/prod/resourcequotas?ns=team-a&filter=web')
-    const { wrapper } = await open('/c/prod/create/resourcequotas?ns=team-a', router)
-    window.history.replaceState({ back: '/c/prod/resourcequotas?ns=team-a&filter=web' }, '')
+    await router.push('/c/prod/podtemplates?ns=team-a&filter=web')
+    const { wrapper } = await open('/c/prod/create/podtemplates?ns=team-a', router)
+    window.history.replaceState({ back: '/c/prod/podtemplates?ns=team-a&filter=web' }, '')
     const back = vi.spyOn(router, 'back')
     const push = vi.spyOn(router, 'push')
     await button(wrapper, 'Cancel').trigger('click')
@@ -344,48 +344,48 @@ describe('Cancel', () => {
     await flushPromises()
     expect(back).toHaveBeenCalledTimes(1)
     expect(push).not.toHaveBeenCalled()
-    expect(router.currentRoute.value.fullPath).toBe('/c/prod/resourcequotas?ns=team-a&filter=web')
+    expect(router.currentRoute.value.fullPath).toBe('/c/prod/podtemplates?ns=team-a&filter=web')
   })
 
   it('works again after the user chose to stay, or after another guard stopped the way back', async () => {
     const router = makeRouter()
-    await router.push('/c/prod/resourcequotas?ns=team-a')
-    const { wrapper } = await open('/c/prod/create/resourcequotas?ns=team-a', router)
-    window.history.replaceState({ back: '/c/prod/resourcequotas?ns=team-a' }, '')
+    await router.push('/c/prod/podtemplates?ns=team-a')
+    const { wrapper } = await open('/c/prod/create/podtemplates?ns=team-a', router)
+    window.history.replaceState({ back: '/c/prod/podtemplates?ns=team-a' }, '')
     await name(wrapper, 'q')
     await button(wrapper, 'Cancel').trigger('click')
     await flushPromises()
     expect(confirm).toHaveBeenCalledTimes(1)
-    expect(router.currentRoute.value.path).toBe('/c/prod/create/resourcequotas')
+    expect(router.currentRoute.value.path).toBe('/c/prod/create/podtemplates')
 
     confirm.mockResolvedValueOnce('confirm')
     const stop = router.beforeEach(() => false)
     await button(wrapper, 'Cancel').trigger('click')
     await flushPromises()
     expect(confirm).toHaveBeenCalledTimes(2)
-    expect(router.currentRoute.value.path).toBe('/c/prod/create/resourcequotas')
+    expect(router.currentRoute.value.path).toBe('/c/prod/create/podtemplates')
 
     stop()
     confirm.mockResolvedValueOnce('confirm')
     await button(wrapper, 'Cancel').trigger('click')
     await flushPromises()
     expect(confirm).toHaveBeenCalledTimes(3) // still something entered: asked again
-    expect(router.currentRoute.value.fullPath).toBe('/c/prod/resourcequotas?ns=team-a')
+    expect(router.currentRoute.value.fullPath).toBe('/c/prod/podtemplates?ns=team-a')
   })
 
   it('an address typed after an object’s page keeps that page’s back: not taken for the list', async () => {
     const router = makeRouter()
-    await router.push('/c/prod/resourcequotas?ns=team-a')
-    await router.push('/c/prod/resourcequotas/q1?ns=team-a')
-    const { wrapper } = await open('/c/prod/create/resourcequotas?ns=team-a', router)
+    await router.push('/c/prod/podtemplates?ns=team-a')
+    await router.push('/c/prod/podtemplates/q1?ns=team-a')
+    const { wrapper } = await open('/c/prod/create/podtemplates?ns=team-a', router)
     // What the router writes for a typed address: the previous entry's back.
-    window.history.replaceState({ back: '/c/prod/resourcequotas?ns=team-a' }, '')
+    window.history.replaceState({ back: '/c/prod/podtemplates?ns=team-a' }, '')
     context.namespace = 'team-b'
     const back = vi.spyOn(router, 'back')
     await button(wrapper, 'Cancel').trigger('click')
     await flushPromises()
     expect(back).not.toHaveBeenCalled()
-    expect(router.currentRoute.value.fullPath).toBe('/c/prod/resourcequotas?ns=team-b')
+    expect(router.currentRoute.value.fullPath).toBe('/c/prod/podtemplates?ns=team-b')
   })
 
   it('otherwise opens the list by the kind’s key with the sidebar’s namespace', async () => {

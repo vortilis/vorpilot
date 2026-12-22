@@ -248,7 +248,8 @@ func (cm *ClusterManager) KickInitialValidation() (kicked bool, count int) {
 // share of clusters is routed to a reachability bucket, and those dials ride the
 // same semaphore and the same hard timeout.
 //
-// bucket names the arm ("full" / "reach" / "unverified_reach" / "healthy_reach")
+// bucket names the arm ("full" / "reach" / "unverified_reach" / "healthy_reach",
+// and "exec_gate" for a full item the exec launch gate settled with its dial)
 // so a slow pass can be attributed without re-reading the dispatch code. Debug —
 // one line per cluster per pass.
 func (cm *ClusterManager) logWorkerDuration(clusterID, bucket string, d time.Duration, err error) {
@@ -362,9 +363,16 @@ func (d *validationDispatcher) runFullValidation(id string) {
 			validateFn = d.manager.validateClusterHealthForcedPass
 		}
 	}
+	workerStart := time.Now()
+	// An unreachable exec cluster takes the verdict the failed GET would give,
+	// without launching its plugin (exec_launch_gate.go).
+	if gateErr := d.manager.execLaunchGate(id); gateErr != nil {
+		d.manager.logWorkerDuration(id, "exec_gate", time.Since(workerStart), gateErr)
+		d.manager.processValidationResultGen(id, gateErr, false, d.gen)
+		return
+	}
 	validationCtx, cancel := context.WithTimeout(d.ctx, d.manager.managerConfig.ValidationTimeout)
 	defer cancel()
-	workerStart := time.Now()
 	err := validateFn(validationCtx, id)
 	d.manager.logWorkerDuration(id, "full", time.Since(workerStart), err)
 	d.manager.processValidationResultGen(id, err, false, d.gen)

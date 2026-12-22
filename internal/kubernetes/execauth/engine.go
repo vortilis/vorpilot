@@ -255,6 +255,10 @@ type Engine struct {
 	priorityMu       sync.Mutex
 	priorityAcquires map[string]int
 
+	// lowPriorityLaunches lowers background launches' scheduling priority
+	// (engine_launch_priority.go). Set once at NewEngine; read-only thereafter.
+	lowPriorityLaunches bool
+
 	log TypedLogger
 }
 
@@ -363,7 +367,7 @@ func NewEngine(parent context.Context, interactiveTimeout, nonInteractiveTimeout
 // no-op. The closure derives a FRESH bounded ctx PER invocation — never a
 // captured stale ctx — and installs the platform kill plumbing
 // (engineConfigureSubprocess configures the command completely before the fork
-// invokes cmd.Run(); see engine_subprocess_*.go).
+// starts it; see engine_subprocess_*.go).
 //
 // cooldownTTL is the gate lifetime a launch through THIS Authenticator
 // arms — markLaunchCooldown's second argument. ⚠️ Unlike dur it is NOT a process
@@ -412,7 +416,7 @@ func (e *Engine) effConfigForLaunch(cfg *clientcmdapi.ExecConfig, reqInteractive
 	return &c
 }
 
-func (e *Engine) installLaunchPlumbing(a *execfork.Authenticator, contextName string, dur, cooldownTTL time.Duration) {
+func (e *Engine) installLaunchPlumbing(a *execfork.Authenticator, contextName string, dur, cooldownTTL time.Duration, lowPriority bool) {
 	engineCtx := e.engineCtx
 	killGrace := e.killGrace
 	// Per-Authenticator stash of the CURRENT in-flight launch's id. The
@@ -462,6 +466,7 @@ func (e *Engine) installLaunchPlumbing(a *execfork.Authenticator, contextName st
 	// on the fork side, so the repeated calls this function makes across launches
 	// are a no-op after the first. Zero interval = apparatus off.
 	a.SetRemintInterval(e.remintInterval)
+	e.installLaunchPriority(a, contextName, lowPriority)
 	a.SetNewCmd(func(name string, args ...string) *exec.Cmd {
 		// Fresh bounded ctx PER launch (one launch = one refreshCredsLocked).
 		// The cancel cannot be deferred past the fork's cmd.Run() from inside
@@ -525,11 +530,14 @@ func (e *Engine) installLaunchPlumbing(a *execfork.Authenticator, contextName st
 		// registry entry now carries it so the completion sites can report PID and
 		// exit code. Moving these two lines up is behaviour-neutral: nothing between
 		// them and registerLaunch depends on ordering (registerLaunch only needs the
-		// cancel from the WithTimeout above), and the fork does not call cmd.Run()
+		// cancel from the WithTimeout above), and the fork does not start the command
 		// until this closure returns, so the window in which CancelAllForCluster can
 		// see the launch is unchanged. Do NOT "restore" the old order.
 		c := exec.CommandContext(ctx, name, args...)
 		engineConfigureSubprocess(c, killGrace) // installs platform cmd.Cancel + WaitDelay
+		if lowPriority {
+			lowerPriorityAtCreation(c) // Windows creation flag; Unix lowers after start
+		}
 		launchID := e.registerLaunch(contextName, cancel, name, c)
 		// Stash the CURRENT launch's id so the onLaunchDone callback (installed above)
 		// deregisters the right one. Single-flight under a.mu ⇒ one in-flight launch
@@ -682,6 +690,11 @@ type CooldownOpts struct {
 	// class-AGNOSTIC because ClassifyExecPlugin lives one layer up and importing it
 	// here would be an import cycle.
 	TTL time.Duration
+
+	// SilentClass marks a plugin that never prompts (the Silent class, decided in
+	// package kubernetes for the same import-cycle reason as TTL). Only such a
+	// launch may run at lowered priority (engine_launch_priority.go).
+	SilentClass bool
 }
 
 // GetCredsEager is the EAGER sibling of WrapperFor:
@@ -731,7 +744,7 @@ func (e *Engine) GetCredsEager(
 	// SAME shared launch plumbing as WrapperFor (kill/cooldown/orphan-safety).
 	// Runs BEFORE GetCredsEager below, so the P12 re-mint interval is installed
 	// before the first getCreds consults it.
-	e.installLaunchPlumbing(a, contextName, e.interactiveTimeout, cool.TTL)
+	e.installLaunchPlumbing(a, contextName, e.interactiveTimeout, cool.TTL, e.lowPriorityFor(reqInteractive, cool.SilentClass))
 
 	// Run the plugin NOW under the fork a.mu single-flight (getCreds serializes
 	// cached-check + refreshCredsLocked). acquireAllowed + cooldownActive ride the

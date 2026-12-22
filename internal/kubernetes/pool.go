@@ -1,5 +1,7 @@
 // Package kubernetes - Connection pooling for Kubernetes clients
-// Provides efficient connection reuse and management for Kubernetes API clients
+// Provides efficient connection reuse and management for Kubernetes API clients.
+// Dynamic clients of the pool report API warnings to the request's context
+// (see the contract of GetDynamicClient).
 package kubernetes
 
 import (
@@ -155,6 +157,13 @@ func NewClientPoolWithConfig(config *ClientPoolConfig, logger *logpkg.Logger) *C
 // caller served from here could open an interactive sign-in, and a user
 // operation served a background client could be refused one. Other intents
 // take NewRequestDynamicClient. The release function is idempotent.
+//
+// Contract: every config given here carries the operations' context warning
+// handler (rest.Config.WarningHandlerWithContext, set by
+// operations.OperationHandler.GetDynamicClient). A pooled client keeps the
+// handler of the config it was first built from, so a caller that passed a
+// config without it would hand ApplyManifest a client whose warnings never
+// reach the response.
 func (cp *ClientPool) GetDynamicClient(clusterContext string, config *rest.Config) (dynamic.Interface, func(), error) {
 	// An impersonated transport is user-scoped. Reusing it by cluster name would
 	// send the previous caller's Impersonate-* headers and can turn a read-only

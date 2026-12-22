@@ -3,7 +3,9 @@
  * CreatePageShell — the frame of every create page: the title, the object's
  * name, namespace, labels and annotations on top, the kind's form in the
  * default slot, the preview in its place, the errors no field holds, the
- * kind's summary of what is risky above the buttons (the risks slot), and
+ * kind's summary of what is risky above the buttons (the risks slot) and next
+ * to it the API server's warnings of a dry-run that stopped the create (the
+ * button then reads Create anyway: useCreateFlow), and
  * Open in YAML, Cancel, Preview and Create at the bottom (Open in YAML is
  * the main button when the form cannot set what the kind requires:
  * yamlFirst). Behaviour: useCreatePage. The kind's page creates its form (and
@@ -77,14 +79,30 @@ const doc = props.model.doc
       </div>
     </div>
 
-    <div v-if="$slots.risks" class="border-t border-border px-6 py-2">
-      <div class="mx-auto max-w-5xl">
+    <div v-if="$slots.risks || flow.clusterWarnings.value.length > 0" class="border-t border-border px-6 py-2">
+      <div class="mx-auto flex max-w-5xl flex-col gap-2">
         <slot name="risks" />
+        <!-- The API server's text: interpolated only, scrolled past a height -->
+        <div
+          v-if="flow.clusterWarnings.value.length > 0"
+          class="max-h-40 overflow-y-auto rounded-sm border border-status-warning/40 px-3 py-2 text-sm"
+          data-testid="create-cluster-warnings"
+        >
+          <p class="text-xs font-medium text-status-warning">The cluster warns about this object</p>
+          <ul class="mt-1 flex flex-col gap-1">
+            <li v-for="(line, index) in flow.clusterWarnings.value" :key="index" class="whitespace-pre-wrap break-words">{{ line }}</li>
+          </ul>
+        </div>
       </div>
     </div>
 
     <footer class="flex items-center justify-between gap-2 border-t border-border px-6 py-3">
-      <Button :variant="yamlFirst ? 'default' : 'outline'" :disabled="flow.busy.value" @click="flow.openInYaml">Open in YAML</Button>
+      <Button
+        :variant="yamlFirst ? 'default' : 'outline'" :disabled="flow.busy.value || flow.opening.value" data-testid="create-open-yaml"
+        @click="flow.openInYaml"
+      >
+        Open in YAML
+      </Button>
       <div class="flex gap-2">
         <Button variant="outline" @click="cancel">
           Cancel
@@ -97,7 +115,7 @@ const doc = props.model.doc
           :variant="yamlFirst ? 'outline' : 'default'" :disabled="!flow.canCreate.value" data-testid="create-submit"
           @click="flow.create"
         >
-          {{ flow.busy.value ? 'Creating…' : 'Create' }}
+          {{ flow.busy.value ? 'Creating…' : flow.acknowledged.value ? 'Create anyway' : 'Create' }}
           <KeyboardHint>⌘↵</KeyboardHint>
         </Button>
       </div>

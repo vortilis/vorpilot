@@ -7,9 +7,12 @@
  * - cancel() - abort ongoing drain
  * - Reactive progress and error state
  *
- * Uses Scout API streaming for real-time progress updates.
+ * Uses Scout API streaming for real-time progress updates. An action holds the
+ * reload guard (lib/reloadGuard.ts) until its stream ends: Scout finishes a
+ * drain on its own, but a reload loses its progress and its outcome.
  */
 import { ref, type Ref } from 'vue'
+import { holdReload } from '@/lib/reloadGuard'
 import { useScoutClient } from '@/services/scoutClient'
 import { useNotifications } from '@/composables/useNotifications'
 import type { ResourceRef } from '@/composables/keyboard/types'
@@ -117,60 +120,66 @@ export function useNodeAction(): UseNodeActionReturn {
 
     isExecuting.value = true
     error.value = null
+    const release = holdReload()
 
     return new Promise((resolve, reject) => {
       let summary: JobSummary | null = null
 
-      client.executeNodeAction!(
-        {
-          clusterId: nodes[0].clusterId,
-          action,
-          names: nodes.map((n) => n.name),
-        },
-        (update: NodeActionUpdate) => {
-          if (update.case === 'summary') {
-            summary = update.value
-          } else if (update.case === 'nodeStatus' && onProgress) {
-            // Report progress for bulk operations
-            const status = update.value
-            const progressStatus =
-              status.status === 'SUCCESS'
-                ? 'done'
-                : status.status === 'FAILED'
-                  ? 'error'
-                  : 'in_progress'
-            onProgress(status.nodeName, progressStatus, status.errorMessage)
-          }
-        },
-        undefined, // no abort signal for quick operations
-        () => {
-          // onComplete
-          isExecuting.value = false
-          if (summary) {
-            if (summary.failed > 0) {
-              showError(
-                `${action.toLowerCase()} failed`,
-                `Failed: ${summary.failedTargets.join(', ')}`
-              )
-            } else {
-              success(
-                `${action.toLowerCase()} completed`,
-                `${summary.totalTargets} node(s)`
-              )
-            }
-            resolve(summary)
-          } else {
-            reject(new Error('No summary received'))
-          }
-        },
-        (err: Error) => {
-          // onError
-          isExecuting.value = false
-          error.value = err.message
-          showError(`${action.toLowerCase()} failed`, err.message)
-          reject(err)
+      const onUpdate = (update: NodeActionUpdate) => {
+        if (update.case === 'summary') {
+          summary = update.value
+        } else if (update.case === 'nodeStatus' && onProgress) {
+          // Report progress for bulk operations
+          const status = update.value
+          const progressStatus =
+            status.status === 'SUCCESS'
+              ? 'done'
+              : status.status === 'FAILED'
+                ? 'error'
+                : 'in_progress'
+          onProgress(status.nodeName, progressStatus, status.errorMessage)
         }
-      )
+      }
+      const onComplete = () => {
+        isExecuting.value = false
+        release()
+        if (summary) {
+          if (summary.failed > 0) {
+            showError(
+              `${action.toLowerCase()} failed`,
+              `Failed: ${summary.failedTargets.join(', ')}`
+            )
+          } else {
+            success(
+              `${action.toLowerCase()} completed`,
+              `${summary.totalTargets} node(s)`
+            )
+          }
+          resolve(summary)
+        } else {
+          reject(new Error('No summary received'))
+        }
+      }
+      const onError = (err: Error) => {
+        isExecuting.value = false
+        release()
+        error.value = err.message
+        showError(`${action.toLowerCase()} failed`, err.message)
+        reject(err)
+      }
+
+      // An adapter that throws before its stream opens calls neither callback.
+      try {
+        client.executeNodeAction!(
+          { clusterId: nodes[0].clusterId, action, names: nodes.map((n) => n.name) },
+          onUpdate,
+          undefined, // no abort signal for quick operations
+          onComplete,
+          onError
+        )
+      } catch (err) {
+        onError(err instanceof Error ? err : new Error(String(err)))
+      }
     })
   }
 
@@ -191,6 +200,7 @@ export function useNodeAction(): UseNodeActionReturn {
     isExecuting.value = true
     abortController = new AbortController()
     canCancel.value = true
+    const release = holdReload()
 
     // Initialize progress
     progress.value = {
@@ -201,34 +211,42 @@ export function useNodeAction(): UseNodeActionReturn {
       evictedPods: [],
     }
 
-    client.executeNodeAction(
-      {
-        clusterId: node.clusterId,
-        action: 'DRAIN',
-        names: [node.name],
-        drainOptions: options,
-      },
-      (update: NodeActionUpdate) => handleDrainUpdate(update),
-      abortController.signal,
-      () => {
-        // onComplete
-        isExecuting.value = false
-        canCancel.value = false
-        abortController = null
-      },
-      (err: Error) => {
-        // onError
-        isExecuting.value = false
-        canCancel.value = false
-        error.value = err.message
-        abortController = null
+    const onComplete = () => {
+      isExecuting.value = false
+      canCancel.value = false
+      abortController = null
+      release()
+    }
+    const onError = (err: Error) => {
+      isExecuting.value = false
+      canCancel.value = false
+      release()
+      error.value = err.message
+      abortController = null
 
-        if (progress.value) {
-          progress.value.status = 'error'
-          progress.value.errorMessage = err.message
-        }
+      if (progress.value) {
+        progress.value.status = 'error'
+        progress.value.errorMessage = err.message
       }
-    )
+    }
+
+    // An adapter that throws before its stream opens calls neither callback.
+    try {
+      client.executeNodeAction(
+        {
+          clusterId: node.clusterId,
+          action: 'DRAIN',
+          names: [node.name],
+          drainOptions: options,
+        },
+        (update: NodeActionUpdate) => handleDrainUpdate(update),
+        abortController.signal,
+        onComplete,
+        onError
+      )
+    } catch (err) {
+      onError(err instanceof Error ? err : new Error(String(err)))
+    }
   }
 
   /**

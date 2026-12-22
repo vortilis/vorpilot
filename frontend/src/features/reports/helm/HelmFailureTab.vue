@@ -1,6 +1,7 @@
 <!--
   HelmFailureTab — why a revision's operation failed or has not finished:
-  Helm's error, how long a pending revision has waited, the hooks with how
+  Helm's error, how long a pending revision has waited (as progress while
+  Scout says its operation runs, else as a possible interruption), the hooks with how
   their last run went (failed first), and the resources of the manifest that
   are not ready, missing, or not readable by the user. A Job or Pod hook shows
   its recent events and log tail in place (a failed one opened at once) and
@@ -21,6 +22,8 @@ const props = defineProps<{
   failure: HelmReleaseFailure | null
   loading: boolean
   error: HelmLoadError | null
+  /** Scout says the revision's operation is still running: its wait is progress, not a sign it died. */
+  running?: boolean
 }>()
 const emit = defineEmits<{ (e: 'load'): void }>()
 
@@ -91,7 +94,10 @@ function toggle(hook: HelmHook) {
       <section>
         <h3 class="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-1">Helm says</h3>
         <p class="break-words">{{ failure.summary.description || 'No description.' }}</p>
-        <p v-if="pending && failure.pendingSeconds > 0" class="mt-1 text-status-warning">
+        <p v-if="pending && failure.pendingSeconds > 0 && running" class="mt-1 text-muted-foreground" data-testid="helm-running-for">
+          Running for {{ durationText(failure.pendingSeconds) }}.
+        </p>
+        <p v-else-if="pending && failure.pendingSeconds > 0" class="mt-1 text-status-warning">
           Waiting for {{ durationText(failure.pendingSeconds) }}. If no Helm operation is running, it was interrupted.
         </p>
       </section>

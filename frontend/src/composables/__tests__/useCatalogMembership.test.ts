@@ -4,7 +4,8 @@
  * 30 s for remote clusters of a reopened list), ADDED cancelling them, nothing
  * while the catalog is not live, the cleanup order (route left before table
  * state is dropped), the cluster page left for the Clusters report, a page
- * without a cluster in its URL left alone, the deep link, one notification per
+ * without a cluster in its URL left alone, the cluster's queued notices dropped
+ * whatever the route, the deep link, one notification per
  * burst and per cluster, and port-forward state untouched. The upgrade reports
  * kept per cluster go with their cluster, and all of them on a new identity.
  */
@@ -62,6 +63,7 @@ import { useRecentViewsStore } from '@/stores/recentViewsStore'
 import { useTableStateStore } from '@/stores/tableStateStore'
 import { useClusterCacheStore } from '@/stores/clusterCache'
 import { usePortForwardStore } from '@/stores/portForwardStore'
+import { useActionDialogsStore } from '@/stores/actionDialogsStore'
 import {
   CATALOG_REMOVED_GRACE_MS,
   CATALOG_SNAPSHOT_GRACE_MS,
@@ -276,6 +278,18 @@ describe('useCatalogMembership', () => {
     await advance(CATALOG_REMOVED_GRACE_MS)
     expect(replace).not.toHaveBeenCalled()
     expect(context.cluster).toBeNull()
+  })
+
+  it('drops the departed cluster\'s queued notices whatever the route, and only its', async () => {
+    await setList([direct('a'), direct('b')])
+    mountRule()
+    route.value = { params: {} } // e.g. on /settings
+    const dialogs = useActionDialogsStore()
+    dialogs.notice({ clusterId: 'b', title: 'b warned', message: 'On b' })
+    dialogs.notice({ clusterId: 'a', title: 'a warned', message: 'On a' })
+    await setList([direct('a')])
+    await advance(CATALOG_REMOVED_GRACE_MS)
+    expect(dialogs.notices.map(n => n.title)).toEqual(['a warned'])
   })
 
   it('sends a deep link to a missing cluster home once, and Back does not announce it again', async () => {

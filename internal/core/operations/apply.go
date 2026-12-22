@@ -17,6 +17,7 @@
 //   - YAML or JSON, several documents, Lists and JSON arrays expanded into
 //     their items — read as kubectl reads a file (apply_parse.go)
 //   - Idempotency detection (UNCHANGED status)
+//   - The API server's warnings per document, bounded (apply_warnings.go)
 package operations
 
 import (
@@ -269,6 +270,8 @@ func (h *OperationHandler) applyManifestResources(
 	// dry-run creates none, so it records none.
 	declared := declaredKinds{}
 	ctx = withDeclaredKinds(ctx, declared)
+	// The response-wide cap on warning texts (apply_warnings.go).
+	budget := newWarningBudget()
 	for i, resource := range resources {
 		if ctx.Err() != nil {
 			results = append(results, h.canceledApplyResult(ctx, resource, i))
@@ -281,6 +284,7 @@ func (h *OperationHandler) applyManifestResources(
 		if err != nil {
 			return nil, applyManifestCounts{}, err
 		}
+		budget.trim(result)
 		switch result.Status {
 		case scoutv1.ApplyManifestResponse_SUCCESS:
 			counts.successful++
@@ -686,32 +690,14 @@ func (h *OperationHandler) applyResourceWithResult(
 		Namespace:     resource.GetNamespace(),
 	}
 
-	// Apply using existing method
-	applyRes, err := h.applyResource(ctx, clusterID, client, resource, fieldManager, dryRun, force, mode)
+	// This document's own collector: the warnings of its requests, and only
+	// its, land on its result — on a FAILED one too (apply_warnings.go).
+	warnings := &warningCollector{}
+	applyRes, err := h.applyResource(withWarningCollector(ctx, warnings), clusterID, client, resource,
+		fieldManager, dryRun, force, mode)
+	result.Warnings, result.WarningsOmitted = warnings.result()
 	if err != nil {
-		result.Status = scoutv1.ApplyManifestResponse_FAILED
-		result.ErrorMessage = err.Error()
-		result.Action = applyRes.Action // Preserve action (may be UNSPECIFIED, CREATED, or UPDATED)
-		// The typed reason, so the client decides on Forbidden /
-		// Invalid / NotFound without parsing ErrorMessage. Read from err, not
-		// applyRes.Err: the GVR-resolution path returns no applyResult.Err.
-		// ReasonForError unwraps (errors.As) and yields "" for errors that
-		// carry no status.
-		result.Reason = string(errors.ReasonForError(err))
-
-		// Conflict detail: on a force=false SSA conflict, attach the
-		// per-field conflict detail to THIS result. The typed *StatusError is read
-		// from applyRes.Err BEFORE it was collapsed to the
-		// ErrorMessage string above. Status STAYS FAILED regardless — buildConflicts
-		// can never flip FAILED→SUCCESS (an empty manager is tolerated).
-		if errors.IsConflict(applyRes.Err) {
-			result.Conflicts = buildConflicts(applyRes.Err)
-		}
-		// Per-field causes of a validation refusal, for a form to show
-		// next to its fields.
-		if errors.IsInvalid(applyRes.Err) || errors.IsBadRequest(applyRes.Err) {
-			result.FieldErrors = buildFieldCauses(applyRes.Err)
-		}
+		fillFailedApplyResult(result, applyRes, err)
 
 		h.logger.TypedWithFields(logpkg.LogTypeKubernetes, map[string]any{
 			"document_index": documentIndex,
@@ -748,6 +734,33 @@ func (h *OperationHandler) applyResourceWithResult(
 	}).Debug("Applied resource in multi-doc manifest")
 
 	return result, nil
+}
+
+// fillFailedApplyResult records a document's failure on its result.
+func fillFailedApplyResult(result *scoutv1.ResourceApplyResult, applyRes applyResult, err error) {
+	result.Status = scoutv1.ApplyManifestResponse_FAILED
+	result.ErrorMessage = err.Error()
+	result.Action = applyRes.Action // Preserve action (may be UNSPECIFIED, CREATED, or UPDATED)
+	// The typed reason, so the client decides on Forbidden /
+	// Invalid / NotFound without parsing ErrorMessage. Read from err, not
+	// applyRes.Err: the GVR-resolution path returns no applyResult.Err.
+	// ReasonForError unwraps (errors.As) and yields "" for errors that
+	// carry no status.
+	result.Reason = string(errors.ReasonForError(err))
+
+	// Conflict detail: on a force=false SSA conflict, attach the
+	// per-field conflict detail to THIS result. The typed *StatusError is read
+	// from applyRes.Err BEFORE it was collapsed to the
+	// ErrorMessage string above. Status STAYS FAILED regardless — buildConflicts
+	// can never flip FAILED→SUCCESS (an empty manager is tolerated).
+	if errors.IsConflict(applyRes.Err) {
+		result.Conflicts = buildConflicts(applyRes.Err)
+	}
+	// Per-field causes of a validation refusal, for a form to show
+	// next to its fields.
+	if errors.IsInvalid(applyRes.Err) || errors.IsBadRequest(applyRes.Err) {
+		result.FieldErrors = buildFieldCauses(applyRes.Err)
+	}
 }
 
 // calculateStatus determines the aggregated status based on counters.

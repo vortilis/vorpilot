@@ -31,7 +31,7 @@ import { createPageLocation, type CreateTarget } from '../../createForm/createTa
 
 const VERBS = ['create', 'get', 'list']
 const DEPLOYMENTS = { name: 'deployments', group: 'apps', version: 'v1', kind: 'Deployment', namespaced: true, verbs: VERBS }
-const QUOTAS = { name: 'resourcequotas', group: '', version: 'v1', kind: 'ResourceQuota', namespaced: true, verbs: VERBS }
+const POD_TEMPLATES = { name: 'podtemplates', group: '', version: 'v1', kind: 'PodTemplate', namespaced: true, verbs: VERBS }
 const WIDGETS_A = { name: 'widgets', group: 'a.example.com', version: 'v1', kind: 'Widget', namespaced: true, verbs: VERBS }
 const WIDGETS_B = { ...WIDGETS_A, group: 'b.example.com' }
 
@@ -71,8 +71,8 @@ describe('useCreateTarget', () => {
   })
 
   it('gives any other kind, or another version, the generic page', async () => {
-    await discover('prod', [QUOTAS, { ...DEPLOYMENTS, version: 'v1beta2' }])
-    expect(useCreateTarget(ref('prod'), ref('resourcequotas')).state.value).toMatchObject({ status: 'ready', page: { family: 'generic' } })
+    await discover('prod', [POD_TEMPLATES, { ...DEPLOYMENTS, version: 'v1beta2' }])
+    expect(useCreateTarget(ref('prod'), ref('podtemplates')).state.value).toMatchObject({ status: 'ready', page: { family: 'generic' } })
     expect(useCreateTarget(ref('prod'), ref('apps.deployments')).state.value).toMatchObject({ status: 'ready', page: { family: 'generic' } })
   })
 

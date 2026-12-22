@@ -1,6 +1,7 @@
 /**
  * useCreateAccess.ts — the create button of a resource table and the access
- * check behind it.
+ * check behind it, and the same check for a create page's typed namespace
+ * (useAccessAnswer).
  *
  * The button is shown for the table's kind when people create it by hand
  * (createTargets.isCreatable: the verbs create and get, not a kind the
@@ -21,6 +22,7 @@
  * its question was superseded is discarded.
  */
 import { computed, ref, watch, type Ref } from 'vue'
+import { watchDebounced } from '@vueuse/core'
 import { useScoutClient } from '@/services/scoutClient'
 import { useDiscoveryStore } from '@/stores/discoveryStore'
 import { onIdentityChange } from '@/composables/useIdentityChange'
@@ -60,6 +62,45 @@ export function useCreateAccessCheck() {
   }
 
   return { check, clear: () => answers.clear() }
+}
+
+const ACCESS_CHECK_DELAY_MS = 400
+
+/**
+ * The answer for one kind in a namespace that follows what is being typed (a
+ * create page's namespace, a new namespace's name): asked after a pause in
+ * typing, while ask() holds. Any change drops the answer at once — an answer
+ * for the old namespace is never shown with the new one — and one that
+ * arrives after a newer question is discarded. Must be called in the form's scope.
+ */
+export function useAccessAnswer(clusterId: string, target: CreateTarget, namespace: () => string, ask: () => boolean) {
+  const access = useCreateAccessCheck()
+  const answer = ref<CreateAccess>(UNKNOWN)
+  let question = 0
+
+  async function check(): Promise<void> {
+    const asked = ++question
+    answer.value = UNKNOWN
+    if (!ask()) return
+    const found = await access.check(clusterId, target, namespace())
+    if (asked === question) answer.value = found
+  }
+
+  const key = () => `${namespace()}\u0000${ask()}`
+  watch(key, () => {
+    question++
+    answer.value = UNKNOWN
+  })
+  watchDebounced(key, () => void check(), { debounce: ACCESS_CHECK_DELAY_MS })
+  void check()
+
+  /** Asks again, without the kept permissions (after an identity change). */
+  function recheck(): void {
+    access.clear()
+    void check()
+  }
+
+  return { answer, recheck }
 }
 
 /** The text of a refused create, for a tooltip or the create page. */
