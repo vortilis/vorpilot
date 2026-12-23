@@ -69,7 +69,7 @@ describe('clusters routes', () => {
   test('keep the legacy redirects outside Desktop', () => {
     desktop = false
     expect(enter('clusters')).toBe('/')
-    expect(enter('cluster-page', { context: 'arn:aws:eks:x:1:cluster/a' })).toBe('/c/arn%3Aaws%3Aeks%3Ax%3A1%3Acluster%2Fa/reports/cluster-health')
+    expect(enter('cluster-page', { context: 'arn:aws:eks:x:1:cluster/a' })).toBe('/c/arn%3Aaws%3Aeks%3Ax%3A1%3Acluster%2Fa/reports/cluster-dashboard')
     desktop = true
   })
 
@@ -85,8 +85,8 @@ describe('clusters routes', () => {
     for (const name of ['topology', 'permissions', 'helm-releases']) {
       expect(route(name).meta.unavailableBody, name).toBe(true)
     }
-    // Cluster Health's tabs inherit it from their parent route.
-    for (const path of ['/c/prod/reports/cluster-health', '/c/prod/reports/cluster-health/upgrade']) {
+    // Cluster Dashboard's tabs inherit it from their parent route.
+    for (const path of ['/c/prod/reports/cluster-dashboard', '/c/prod/reports/cluster-dashboard/upgrade']) {
       expect(router.resolve(path).meta.unavailableBody, path).toBe(true)
     }
     for (const name of ['port-forwards', 'helm-release', 'resource-list', 'cluster-deploy']) {

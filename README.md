@@ -25,7 +25,7 @@ Places to start:
 
 - [a table of Deployments](https://demo.vortilis.com/#/c/prod-eu/apps.deployments): type to filter, add label and field selectors, show or hide columns from the header menu;
 - [a Deployment's details](https://demo.vortilis.com/#/c/prod-eu/apps.deployments/frontend?ns=shop) and [its dependency graph](https://demo.vortilis.com/#/c/prod-eu/apps.deployments/frontend/topology?ns=shop): Service, EndpointSlice, autoscaler, disruption budget, config, secret and ServiceAccount;
-- [Cluster Health](https://demo.vortilis.com/#/c/rc-3b81d4c6/reports/cluster-health) of a cluster with failing pods, and its [Upgrade tab](https://demo.vortilis.com/#/c/rc-3b81d4c6/reports/cluster-health/upgrade): what to deal with before the next Kubernetes version;
+- [Cluster Dashboard](https://demo.vortilis.com/#/c/rc-3b81d4c6/reports/cluster-dashboard) of a cluster with failing pods, and its [Upgrade tab](https://demo.vortilis.com/#/c/rc-3b81d4c6/reports/cluster-dashboard/upgrade): what to deal with before the next Kubernetes version;
 - [a Helm release](https://demo.vortilis.com/#/c/prod-eu/reports/helm-releases/shop/shop) with its history and values, to upgrade or roll back;
 - command mode: press <kbd>:</kbd> and type a kind (`:namespaces`); <kbd>F1</kbd> shows every shortcut.
 
@@ -40,7 +40,7 @@ Places to start:
 - **Bulk actions**: scale, restart, set image, set env, label and delete hundreds of resources at once, a few at a time, with a progress line per resource and a Cancel that stops them.
 - **Edits without YAML**: image, env and labels in small forms that apply a minimal patch, secret values masked; a full YAML editor with a diff when you want it.
 - **Helm**: every release with its status, history and diffs, the reason a failed release failed, and rollback, upgrade and install from your chart repositories or Artifact Hub, each previewed with the equivalent `helm` command.
-- **Cluster health and usage history**: what needs attention in a cluster, and CPU and memory charts from its Prometheus or VictoriaMetrics.
+- **Cluster dashboard and usage history**: what needs attention in a cluster, and CPU and memory charts from its Prometheus or VictoriaMetrics.
 - **Logs and terminals**: live logs with search and ANSI colors, exec into any container, and a built-in shell that opens set to the selected cluster's context.
 - **Debugging**: one key puts a privileged toolbox pod on a node, with the host filesystem at `/host` and kubectl, crictl, tcpdump, nsenter and strace; it tolerates any taint.
 - **Container file browser**: browse, upload and download files in a running container without `kubectl cp` or tar, with a Cancel for long transfers.

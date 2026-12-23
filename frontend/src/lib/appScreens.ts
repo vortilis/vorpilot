@@ -1,8 +1,8 @@
 /**
  * appScreens.ts — the app's screens that other places point at: their name,
  * their icon and where they are. The Reports menu draws its items with these
- * icons and What's new links to these screens, so a feature looks the same in
- * the announcement and where the user then finds it.
+ * icons and titles and What's new links to these screens, so a feature looks
+ * the same in the announcement and where the user then finds it.
  *
  * App screens have a fixed path; cluster reports live under the selected
  * cluster (contextStore.buildReportPath), so without a cluster they have no
@@ -17,7 +17,7 @@ export type AppScreenId =
   | 'settings'
   | 'permissions'
   | 'port-forwards'
-  | 'cluster-health'
+  | 'cluster-dashboard'
   | 'helm-releases'
 
 export interface AppScreen {
@@ -35,9 +35,18 @@ export const APP_SCREENS: Readonly<Record<AppScreenId, AppScreen>> = {
   'settings': { title: 'Settings', icon: Settings, path: '/settings' },
   'permissions': { title: 'Permissions', icon: Shield, report: 'permissions' },
   'port-forwards': { title: 'Port Forwards', icon: Cable, report: 'port-forwards' },
-  'cluster-health': { title: 'Cluster Health', icon: Activity, report: 'cluster-health' },
+  'cluster-dashboard': { title: 'Cluster Dashboard', icon: Activity, report: 'cluster-dashboard' },
   'helm-releases': { title: 'Helm Releases', icon: Package, report: 'helm-releases' },
 }
+
+/**
+ * The cluster reports in the order every list of them shows: the dashboard,
+ * a cluster's default screen, first. The sidebar's Reports section and the
+ * cluster page both draw from it, so the two never disagree.
+ */
+export const CLUSTER_REPORTS = ['cluster-dashboard', 'permissions', 'port-forwards', 'helm-releases'] as const satisfies readonly AppScreenId[]
+
+export type ClusterReportId = (typeof CLUSTER_REPORTS)[number]
 
 /**
  * Where a screen is now: its path, or for a cluster report the path

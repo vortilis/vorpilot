@@ -38,7 +38,7 @@ const (
 	// Every pod of a namespace; name is the namespace. The caller must be
 	// allowed to list pods in it.
 	UsageTargetKind_USAGE_TARGET_KIND_NAMESPACE UsageTargetKind = 10
-	// The whole cluster's nodes (Cluster Health); no name. The caller must be
+	// The whole cluster's nodes (Cluster Dashboard); no name. The caller must be
 	// allowed to list nodes.
 	UsageTargetKind_USAGE_TARGET_KIND_CLUSTER UsageTargetKind = 11
 )

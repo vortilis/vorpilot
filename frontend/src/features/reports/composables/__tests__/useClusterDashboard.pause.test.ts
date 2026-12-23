@@ -1,5 +1,5 @@
 /**
- * useClusterHealth.pause.test.ts — the dashboard orchestrator
+ * useClusterDashboard.pause.test.ts — the dashboard orchestrator
  * only pauses its slot-holding parts (nodes, network) when the cluster leaves
  * the subscribable state — the dimmed dashboard keeps its data ("data may be
  * stale") — and releases them on a cluster change, a restart pauses too,
@@ -48,22 +48,22 @@ vi.mock('@/composables/useClusterSubscriptionGate', async () => {
   }
 })
 
-import { useClusterHealth } from '../useClusterHealth'
+import { useClusterDashboard } from '../useClusterDashboard'
 
 const mounted: Array<ReturnType<typeof mount>> = []
 
 function mountOrchestrator() {
   const clusterId = ref('c1')
-  let result: ReturnType<typeof useClusterHealth> | undefined
+  let result: ReturnType<typeof useClusterDashboard> | undefined
   const wrapper = mount(defineComponent({
-    setup() { result = useClusterHealth(clusterId); return {} },
+    setup() { result = useClusterDashboard(clusterId); return {} },
     template: '<div />',
   }))
   mounted.push(wrapper)
   return { wrapper, clusterId, result: result! }
 }
 
-describe('useClusterHealth — pause vs release', () => {
+describe('useClusterDashboard — pause vs release', () => {
   beforeEach(() => {
     // An orchestrator left mounted would react to the gate reset below
     for (const wrapper of mounted.splice(0)) {

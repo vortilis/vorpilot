@@ -367,7 +367,7 @@ func (s *Scope) NamespacesFor(ctx context.Context, gvr schema.GroupVersionResour
 
 // ReadableNamespaces is NamespacesFor without the MaxNamespaces cut. The cut
 // bounds the watches of one NamespaceSetInformer; a reader that only filters
-// data it already holds by namespace (Cluster Health PVCs) must see
+// data it already holds by namespace (Cluster Dashboard PVCs) must see
 // every readable namespace, or it would drop rows the caller may read.
 func (s *Scope) ReadableNamespaces(ctx context.Context, gvr schema.GroupVersionResource) ([]string, error) {
 	s.startIfIdle()

@@ -49,7 +49,7 @@ type Range struct {
 	Step       time.Duration
 }
 
-// Querier runs queries against a store: instant ones for Cluster Health,
+// Querier runs queries against a store: instant ones for Cluster Dashboard,
 // range ones for the usage history.
 type Querier interface {
 	Query(ctx context.Context, ep Endpoint, expr string) ([]Sample, error)
@@ -183,7 +183,7 @@ func markTimedOut(err error, elapsed, heavyAfter time.Duration) {
 
 // classifyQueryError maps a client-go failure. Codes come from the API server
 // (a Status: no service, no endpoints, RBAC) or from the store relayed by the
-// proxy; for Cluster Health both mean the same: forbidden — may not reach the
+// proxy; for Cluster Dashboard both mean the same: forbidden — may not reach the
 // store (401 included: a store wanting a tenant header or its own
 // credentials); not found or unavailable — nothing usable there now. Only the
 // history tells them apart, by FromStore: client-go decodes the API server's

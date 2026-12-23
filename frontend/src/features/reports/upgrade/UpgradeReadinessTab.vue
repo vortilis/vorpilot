@@ -1,5 +1,5 @@
 <!--
-  UpgradeReadinessTab — the Upgrade tab of Cluster Health: what upgrading the
+  UpgradeReadinessTab — the Upgrade tab of Cluster Dashboard: what upgrading the
   cluster's Kubernetes to a target would break, step by step.
 
   One check covers every step up to the newest known minor; the target is the
@@ -11,7 +11,7 @@
   Markdown (upgradeMarkdown), shown in a dialog or saved as a file; the text is
   made when asked and dropped when the dialog closes.
 
-  Route: /c/:cluster/reports/cluster-health/upgrade[?target=1.33]
+  Route: /c/:cluster/reports/cluster-dashboard/upgrade[?target=1.33]
 -->
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'

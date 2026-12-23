@@ -58,7 +58,7 @@
 /**
  * NodeCapacitySection — "Node Resources": Capacity / Allocatable / Usage / Requests / Limits
  * for Node detail. Capacity/Allocatable from status.capacity|allocatable; Usage + Requests +
- * Limits from useNodeMetrics (enricher totals — same source as ClusterHealth). All row
+ * Limits from useNodeMetrics (enricher totals — same source as Cluster Dashboard). All row
  * formatting is delegated to buildCapacityRows (nodeCapacityRows.ts) so it stays unit-testable.
  */
 import { computed } from 'vue'

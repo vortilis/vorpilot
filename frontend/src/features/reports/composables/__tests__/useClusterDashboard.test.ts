@@ -1,5 +1,5 @@
 /**
- * useClusterHealth.test.ts — Unit tests for the orchestrator's filtered
+ * useClusterDashboard.test.ts — Unit tests for the orchestrator's filtered
  * green-pulse → stats.kick() wiring.
  *
  * Strategy: mock the four child composables (useHealthNodes / useHealthStats /
@@ -67,17 +67,17 @@ vi.mock('@/composables/useClusterSubscriptionGate', () => ({
   useClusterSubscriptionGate: () => ({ canSubscribe: ref(true) }),
 }))
 
-import { useClusterHealth } from '../useClusterHealth'
+import { useClusterDashboard } from '../useClusterDashboard'
 
 function mountOrchestrator(clusterId = 'aws') {
-  let api!: ReturnType<typeof useClusterHealth>
+  let api!: ReturnType<typeof useClusterDashboard>
   const wrapper = mount(defineComponent({
-    setup() { api = useClusterHealth(ref(clusterId)); return () => null },
+    setup() { api = useClusterDashboard(ref(clusterId)); return () => null },
   }))
   return { api, wrapper }
 }
 
-describe('useClusterHealth — filtered green-pulse kick', () => {
+describe('useClusterDashboard — filtered green-pulse kick', () => {
   beforeEach(() => {
     kickMock.mockReset()
     greenListeners = new Set()

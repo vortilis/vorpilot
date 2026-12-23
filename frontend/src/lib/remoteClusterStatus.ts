@@ -2,7 +2,7 @@
  * remoteClusterStatus.ts — the one projection of a remote cluster's list
  * record (CLUSTER_PROVIDER_REMOTE: a cluster an extension serves outside the
  * kubeconfig) into what VorP shows. The cluster switcher chip, the working
- * views (table footers, Cluster Health, exec, port-forward) and an
+ * views (table footers, Cluster Dashboard, exec, port-forward) and an
  * extension's own pages all read this function, so they cannot disagree.
  *
  * Inputs are the record's own fields only — `phase`, `status`, `reason`,
@@ -125,7 +125,7 @@ export function remoteHealthReasonLabel(reason: ClusterStatusReason | undefined)
 }
 
 /**
- * Text of a working view (table footer, Cluster Health, exec, port-forward)
+ * Text of a working view (table footer, Cluster Dashboard, exec, port-forward)
  * while its remote cluster is DEGRADED. Nothing is closed in that state
  * (by design), so the text says data may lag, not that it stopped.
  */

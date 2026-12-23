@@ -1075,7 +1075,7 @@ export const useClustersStore = defineStore('clusters', () => {
         // Green pulse for the dashboard's node-stats backoff reset.
         // HEALTHY-only (incl. HEALTHY→HEALTHY re-broadcast); the validator-race
         // window never leaves HEALTHY, so this MODIFIED carrier is the only signal
-        // there. Generic — node-stats coupling lives in useClusterHealth, not here.
+        // there. Generic — node-stats coupling lives in useClusterDashboard, not here.
         // Narrower than the terminal-verdict gate above (HEALTHY||UNHEALTHY) on purpose: a kick
         // must fire only when the cluster is actually green.
         if (event.cluster.status === 'CLUSTER_STATUS_HEALTHY') {

@@ -1,5 +1,5 @@
 /**
- * ringMath.ts — Leaf pure helpers for the Cluster Health ring/gauge mini-viz.
+ * ringMath.ts — Leaf pure helpers for the Cluster Dashboard ring/gauge mini-viz.
  *
  * No Vue, no side effects, no UI strings — unit-tested without mounting.
  * Owns the RingSpec prop contract plus fraction/color/severity leaves that

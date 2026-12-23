@@ -77,12 +77,12 @@ describe('useBackNavigation', () => {
   it('accepts named-route fallback (RouteLocationRaw object)', () => {
     setHistoryLength(1)
     const { goBack } = useBackNavigation(() => ({
-      name: 'cluster-health',
+      name: 'cluster-dashboard',
       params: { cluster: 'prod' },
     }))
     goBack()
     expect(replace).toHaveBeenCalledWith({
-      name: 'cluster-health',
+      name: 'cluster-dashboard',
       params: { cluster: 'prod' },
     })
   })

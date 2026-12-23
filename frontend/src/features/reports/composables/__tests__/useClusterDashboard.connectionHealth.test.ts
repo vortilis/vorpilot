@@ -1,6 +1,6 @@
 /**
- * useClusterHealth.connectionHealth.test.ts — the worst-of connection state of
- * the Cluster Health dashboard: the authoritative unreachable
+ * useClusterDashboard.connectionHealth.test.ts — the worst-of connection state
+ * of the Cluster Dashboard overview: the authoritative unreachable
  * signal outranks a remote cluster's DEGRADED, DEGRADED (amber, nothing
  * stopped) outranks the per-stream states, and the "Degraded · <reason>"
  * summary passes through for the top bar's tooltip.
@@ -54,17 +54,17 @@ vi.mock('@/composables/useClusterSubscriptionGate', () => ({
   useClusterSubscriptionGate: () => gate,
 }))
 
-import { useClusterHealth } from '../useClusterHealth'
+import { useClusterDashboard } from '../useClusterDashboard'
 
 function mountOrchestrator() {
-  let api!: ReturnType<typeof useClusterHealth>
+  let api!: ReturnType<typeof useClusterDashboard>
   mount(defineComponent({
-    setup() { api = useClusterHealth(ref('remote-a')); return () => null },
+    setup() { api = useClusterDashboard(ref('remote-a')); return () => null },
   }))
   return api
 }
 
-describe('useClusterHealth — connectionHealth precedence', () => {
+describe('useClusterDashboard — connectionHealth precedence', () => {
   beforeEach(() => {
     nodesHealth.value = 'live'
     networkHealth.value = 'live'

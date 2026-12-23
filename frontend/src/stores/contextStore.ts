@@ -474,10 +474,10 @@ export const useContextStore = defineStore('context', () => {
 
 /**
  * Build navigation path for cluster switching.
- * Preserves current resource type if available, otherwise falls back to cluster health.
+ * Preserves current resource type if available, otherwise falls back to the cluster dashboard.
  */
 export function buildClusterPath(contextName: string, currentResourceType?: string): string {
-  return `/c/${encodeURIComponent(contextName)}/${currentResourceType || 'reports/cluster-health'}`
+  return `/c/${encodeURIComponent(contextName)}/${currentResourceType || 'reports/cluster-dashboard'}`
 }
 
 /**

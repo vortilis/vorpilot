@@ -1,6 +1,6 @@
 // Package config - metrics_store_config.go
 //
-// MetricsStoreConfig drives the metrics-store source of Cluster Health:
+// MetricsStoreConfig drives the metrics-store source of Cluster Dashboard:
 // Scout finds a Prometheus-compatible store in a cluster
 // (Prometheus, VictoriaMetrics, Thanos / Mimir / Cortex query API), reads node
 // CPU / memory / disk and PVC usage from it through the API server's service
@@ -18,7 +18,7 @@ import (
 // MetricsStoreConfig — see the package comment.
 type MetricsStoreConfig struct {
 	// Enabled turns the metrics-store source on. Off: GetClusterUsage answers
-	// "disabled" and Cluster Health reads kubelet as before.
+	// "disabled" and Cluster Dashboard reads kubelet as before.
 	// Default: true. ENV: SCOUT_METRICS_STORE_ENABLED
 	Enabled bool `json:"enabled"`
 
@@ -87,11 +87,13 @@ type MetricsStoreConfig struct {
 // MetricsHistoryConfig drives the usage history of detail pages:
 // range queries over one object's pods, a node or a claim, built by Scout from
 // the object (never a client's PromQL) against the store found for Cluster
-// Health.
+// Dashboard.
 type MetricsHistoryConfig struct {
 	// Points: about this many points per chart; the step is the window divided
 	// by it. At most 11000 (Prometheus refuses more points per series).
-	// Default: 240. ENV: SCOUT_METRICS_STORE_HISTORY_POINTS
+	// Default: 120 — a chart draws a bar per point, and at 120 a bar is wide
+	// enough on a detail page to leave a visible gap to the next.
+	// ENV: SCOUT_METRICS_STORE_HISTORY_POINTS
 	Points int `json:"points"`
 
 	// MinStep: the step is never shorter than this (one scrape interval or
@@ -172,7 +174,7 @@ func defaultMetricsStoreConfig() MetricsStoreConfig {
 
 		QueryTimeoutMargin: 2 * time.Second,
 		History: MetricsHistoryConfig{
-			Points:           240,
+			Points:           120,
 			MinStep:          15 * time.Second,
 			Timeout:          30 * time.Second,
 			CacheEntries:     256,

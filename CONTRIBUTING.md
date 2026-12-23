@@ -12,9 +12,9 @@ with the bug or feature template. Security problems go through
 
 VorPilot is developed by a small team outside this repository, and the code
 published here is a copy of that work. We cannot take changes from pull
-requests, so they are closed automatically. If you have a fix in mind, describe
-it in an issue: a clear report with the change you would make is the fastest
-way to get it in.
+requests, so only the team can open them here. If you have a fix in mind,
+describe it in an issue: a clear report with the change you would make is the
+fastest way to get it in.
 
 ## Building and testing
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # ci-meta.sh — what this build is, from the event that started it: a vX.Y.Z tag
-# is release X.Y.Z; a push to main is a check of main. Whether a release is
+# is release X.Y.Z; a release's pull request or a manual run is a check of its
+# branch. Whether a release is
 # published depends on the repository, not on the tag: only where the variable
 # PUBLISH is true (the release workflow passes vars.PUBLISH in). Elsewhere the
 # same tag builds and checks everything and publishes nothing — a rehearsal.

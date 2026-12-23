@@ -7,7 +7,7 @@
  * - Searchable list of all available clusters (sorted alphabetically by label)
  * - Status indicator (healthy/unhealthy)
  * - Option to hide unavailable clusters
- * - Navigates to /c/:cluster/:currentResourceType on selection (fallback: cluster-health)
+ * - Navigates to /c/:cluster/:currentResourceType on selection (fallback: cluster-dashboard)
  *
  * Remote clusters (served by an extension) are labelled by their display
  * name via lib/clusterDisplay, keyed and routed by context (the extension's

@@ -4,7 +4,7 @@
   Warning-amber in-flow non-blocking banner mounted in AppLayout's
   SidebarInset at the level of an extension's layout banners (ABOVE
   CommandPaletteHeader), so it is visible on EVERY cluster-scoped view (table /
-  cluster-health / topology / yaml / logs / …), not only the resource table. It
+  cluster-dashboard / topology / yaml / logs / …), not only the resource table. It
   never overlays the fixed Sidebar/header and does not touch the ResourceView
   KeepAlive cache.
 

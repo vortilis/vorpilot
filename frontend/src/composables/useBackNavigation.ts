@@ -5,8 +5,9 @@
  * routed view via direct URL / bookmark — there is no prior history entry.
  * For top-level destinations like reports we resolve that by falling back to
  * a caller-supplied route (typically the cluster root, which the router
- * redirects to the user's appropriate default landing — but see Roadmap B
- * for the ClusterHealthView deviation that escapes an admin redirect loop).
+ * redirects to the user's appropriate default landing — but see
+ * ClusterDashboardView, whose fallback is home to escape an admin redirect
+ * loop).
  *
  * `router.replace()` is used for the fallback so the no-history state is
  * not turned into a forward-history entry the user can re-enter via the

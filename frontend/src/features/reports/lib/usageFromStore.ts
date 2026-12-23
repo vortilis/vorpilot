@@ -1,6 +1,6 @@
 /**
  * usageFromStore.ts — turns a GetClusterUsage answer into what the
- * kubelet path of Cluster Health already aggregates, so the CPU/RAM totals,
+ * kubelet path of Cluster Dashboard already aggregates, so the CPU/RAM totals,
  * disk lists and PVC list keep one implementation:
  *   - a fully covered node (CPU+memory and disk from the store) becomes a
  *     synthetic NodeStatsResponse and is not polled from kubelet;
@@ -26,7 +26,7 @@ import type {
   UsageFamily,
 } from '@/services/adapters/types-stats'
 
-/** What the Cluster Health header says about its source. */
+/** What the Cluster Dashboard header says about its source. */
 export interface UsageSourceInfo {
   /**
    * store: every node from the store; mixed: some from kubelet; kubelet: none from the store;

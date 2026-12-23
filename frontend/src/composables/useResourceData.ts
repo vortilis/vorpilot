@@ -769,7 +769,7 @@ export function useResourceData(options: UseResourceDataOptions = {}): UseResour
    * Gate closed (sign-in needed, unreachable): hold the slot this view shows
    * even without a stream, so its cached data stays until the gate opens or
    * the view leaves — also a slot the view enters only
-   * now, e.g. one Cluster Health just released. A placeholder handle claims it
+   * now, e.g. one Cluster Dashboard just released. A placeholder handle claims it
    * in the cache (cancelling a pending drop); the next real subscription
    * replaces it. No slot yet: nothing to keep.
    */

@@ -1,6 +1,6 @@
 <!--
   HealthHeroGauges — the 4 triple-ring hero gauges (Nodes / Pods / CPU / RAM)
-  for the Cluster Health top bar. Assembles RingSpec[] inline from ringMath leaves
+  for the Cluster Dashboard top bar. Assembles RingSpec[] inline from ringMath leaves
   (the view model stays in the component) and renders them via NestedRingGauge.
   Owns center/caption/legend/tooltip markup and the degraded / empty render.
   Colors are theme tokens only; CPU/RAM delegate to resourceRingColor, which

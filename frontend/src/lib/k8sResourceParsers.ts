@@ -32,7 +32,7 @@ export function parseCpuValue(v: string): number | null {
  *  the whole node total canonicalises to milli — String() returns something like
  *  "11980538931200m" (≈11 Gi). Without an 'm' case this fell through to
  *  parseFloat(), which drops the suffix and reads the milli-integer as raw bytes,
- *  over-counting the node 1000× (muc-production ClusterHealth showed 11498 Gi of
+ *  over-counting the node 1000× (muc-production Cluster Dashboard showed 11498 Gi of
  *  Requests against 445 Gi Capacity). Order binarySI before decimalSI; the bare
  *  fallback is strict so an unrecognised suffix returns null instead of silently
  *  mis-scaling. Uses parseFloat to preserve fractional units (e.g. "2289.65Gi").

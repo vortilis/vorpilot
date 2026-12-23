@@ -1,5 +1,6 @@
 /**
- * useClusterHealth.ts — Orchestrator composable for Cluster Health Dashboard.
+ * useClusterDashboard.ts — Orchestrator composable for the Overview tab of
+ * Cluster Dashboard.
  *
  * Wires together useHealthNodes, useHealthStats, useHealthEvents, useHealthNetwork.
  * Sole lifecycle manager: start on mounted, stop on unmounted. No KeepAlive.
@@ -17,7 +18,7 @@ import { useHealthNetwork } from './useHealthNetwork'
 import { useClusterSubscriptionGate } from '@/composables/useClusterSubscriptionGate'
 import { useClustersStore } from '@/stores/clustersStore'
 
-export function useClusterHealth(clusterId: Ref<string> | ComputedRef<string>) {
+export function useClusterDashboard(clusterId: Ref<string> | ComputedRef<string>) {
   const {
     nodeSummary, podSummary, nodeNames, nodeCapacityMap, nodeRequestsMap,
     connectionHealth: nodesConnectionHealth,

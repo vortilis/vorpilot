@@ -24,6 +24,18 @@ app tells its users after an update is not this file but its own notes,
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-12-23
+
+### Desktop and Server CE — changed
+
+- Cluster Health is now Cluster Dashboard, at a new address; an old link to it opens the cluster's default view.
+- The reports sit at the bottom of the sidebar, apart from the scrolling navigation, in a section that collapses; pinning reports is gone.
+- The usage history draws bars, each the peak of its interval, half as many as before (`SCOUT_METRICS_STORE_HISTORY_POINTS` defaults to 120).
+
+### Desktop and Server CE — fixed
+
+- The Helm upgrade preview no longer refuses a client-side release whose new chart replaces a field.
+
 ## [0.17.0] - 2026-12-22
 
 ### Desktop and Server CE — added

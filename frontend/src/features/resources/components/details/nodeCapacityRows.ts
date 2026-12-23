@@ -157,7 +157,7 @@ export function formatNodeUsageCell(
  *  - non-requestable rows (pods, attachable-volumes-*) → "—".
  *  - requestable resource absent from the map while the enricher is ready → "0 (0%)".
  *  - percent base is metrics.allocatable[key] (same enricher event as the numerator → it
- *    matches ClusterHealth and never desyncs).
+ *    matches Cluster Dashboard and never desyncs).
  *
  * Version-skew fallback: an older Scout emits only the flat cpu_* and memory_* keys
  * (no nested maps). In that case cpu/memory fall back to the flat keys (backward-compat) and

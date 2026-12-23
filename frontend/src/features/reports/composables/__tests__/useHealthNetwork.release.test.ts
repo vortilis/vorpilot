@@ -1,5 +1,5 @@
 /**
- * useHealthNetwork.release.test.ts — the network part of Cluster Health
+ * useHealthNetwork.release.test.ts — the network part of Cluster Dashboard
  * hands its three slots (services, ingresses, network policies — the list
  * slots too) back to the cache with the handles it registered when it is
  * released (unmount, cluster change), and keeps them through a pause (gate

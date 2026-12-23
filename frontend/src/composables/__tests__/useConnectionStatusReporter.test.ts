@@ -43,9 +43,9 @@ describe('useConnectionStatusReporter', () => {
   test('unmount only clears its OWN entry (owner guard vs a view that already took over)', () => {
     const wrapper = mountReporter('resource-list', 'prod', ref('A'))
     const store = useConnectionStatusStore()
-    store.setStatus('cluster-health', 'prod', 'B')   // another view takes the bar
+    store.setStatus('cluster-dashboard', 'prod', 'B')   // another view takes the bar
     wrapper.unmount()                                 // stale view unmounts afterwards
-    expect(store.current?.owner).toBe('cluster-health')
+    expect(store.current?.owner).toBe('cluster-dashboard')
   })
 
   test('a DEACTIVATED KeepAlive view does not publish background stream changes', async () => {

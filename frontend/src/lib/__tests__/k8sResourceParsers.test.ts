@@ -120,7 +120,7 @@ describe('parseMemValue', () => {
     expect(parseMemValue('<unknown>')).toBeNull()
   })
 
-  // Sub-unit (milli) suffix — the muc-production ClusterHealth incident.
+  // Sub-unit (milli) suffix — the muc-production Cluster Dashboard incident.
   // A summed node-requests Quantity that carries milli precision serialises as
   // "…m"; it must divide by 1000, NOT be read as raw bytes.
   test('"11980538931200m" → ~11.16 Gi (milli suffix, not 1000× over-count)', () => {

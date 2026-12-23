@@ -11,8 +11,8 @@
 //     base identity, so without this check anyone calling the RPC directly
 //     would get any object's usage. A node needs get on that node; a
 //     namespace, list pods in it (its history is all of them); the whole
-//     cluster (Cluster Health), list nodes across the cluster — the gate of
-//     Cluster Health's node data.
+//     cluster (Cluster Dashboard), list nodes across the cluster — the gate
+//     of Cluster Dashboard's node data.
 //
 // The object read here also gives what its pods are found from (selector,
 // completion mode, active runs); the store builds the pod set, falling back
@@ -102,7 +102,7 @@ func (s *StatsService) GetUsageHistory(ctx context.Context, req *pbv1.GetUsageHi
 // clusterHistoryRequest is the request for a whole cluster's history. An
 // unknown cluster answers as GetClusterUsage does, like a hidden one, before
 // anything is read; then the RPC's caller must pass the gate of Cluster
-// Health's nodes.
+// Dashboard's nodes.
 func (s *StatsService) clusterHistoryRequest(ctx context.Context, clusterID string, window time.Duration) (metricsstore.HistoryRequest, error) {
 	if _, err := s.clusterManager.GetCallerRestConfig(ctx, clusterID); err != nil {
 		return metricsstore.HistoryRequest{}, statsClientError(err, clusterID)
@@ -132,7 +132,7 @@ func (s *StatsService) workloadHistoryRequest(
 }
 
 // clusterNodesGate: the caller may list nodes across the cluster — the gate
-// of Cluster Health's node data (usageView). A refusal is PermissionDenied;
+// of Cluster Dashboard's node data (usageView). A refusal is PermissionDenied;
 // an answer not known yet (the scope still being evaluated, or no scope just
 // now) is Unavailable, so the client asks again instead of hiding the panel
 // for good. A caller who reads clusters as Scout does (no scope applies to

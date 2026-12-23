@@ -1,41 +1,43 @@
-/**
- * NavReports - Reports section in sidebar
- *
- * Shows Reports group with Permissions, Port Forwards, Helm Releases and Cluster Health.
- * - Permissions: router navigation to permissions report
- * - Port Forwards: router navigation to PF sessions with active count badge
- *   (hidden on Server CE, which has no port-forward)
- * - Helm Releases: router navigation to the Helm releases report (every deployment)
- * - Cluster Health: router navigation to cluster health dashboard
- * - Clusters (Desktop only): every cluster as a card, /clusters
- * - Kubeconfig (Desktop only): the kubeconfig files' page, /kubeconfig
- *
- * The four cluster reports need a selected cluster whose navigation is ready
- * (clusterReports, AppSidebar's call). Clusters and Kubeconfig need neither:
- * they are listed with no cluster selected, while the navigation loads and
- * when it fails — the moment a broken cluster is most worth a look.
- *
- * Topology is intentionally NOT listed here -- it lives on the resource
- * detail page (per-resource graph) and was previously a placeholder
- * dialog in this menu.
- *
- * Each item has a pin button (SidebarMenuAction) to add/remove it from the
- * pinned shortcuts area above the sidebar footer. Pinned items show the pin
- * icon always; unpinned show it on hover only. Port Forwards badge is shifted
- * left (!right-7) to avoid overlap with the pin icon.
- */
+<!--
+  NavReports - the Reports section at the bottom of the sidebar.
+
+  It sits between the scrolling navigation and the user block and does not
+  scroll with the navigation: the reports stay in reach however long the
+  resource list is, so none needs pinning. AppSidebar mounts it always; it
+  renders nothing when no item is left to show.
+
+  Items, in this order (lib/appScreens.ts gives titles and icons):
+  - the cluster reports (CLUSTER_REPORTS): Cluster Dashboard (admins only),
+    Permissions, Port Forwards (with its active sessions; not on Server CE,
+    which has no port-forward), Helm Releases. They open on the selected
+    cluster and are listed whenever one is selected — not waiting for its
+    navigation, also when that failed: the reports are made for a cluster in
+    trouble, and a section that shrank on every cluster switch would jump.
+  - Clusters and Kubeconfig (Desktop only): pages of their own, listed with
+    no cluster selected too, last so the list above them never moves them.
+
+  The section collapses to its header; the choice is kept in localStorage
+  (one key for everyone: it names no cluster). It does not open by itself
+  when one of its reports opens — the dashboard is where a cluster opens, so
+  that would undo the choice on most cluster switches — the header is marked
+  instead while the open report is hidden in it. In the sidebar's icon mode
+  the header is gone and the icons always show: there the section has no
+  other way to be reached, and the icon-mode state must not overwrite the
+  user's choice for the wide sidebar.
+-->
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { Pin } from 'lucide-vue-next'
-import { APP_SCREENS } from '@/lib/appScreens'
-import { CLUSTER_HEALTH_ROUTE_NAMES } from '@/features/reports/clusterHealthTabs'
+import { storeToRefs } from 'pinia'
+import { ChevronRight } from 'lucide-vue-next'
+import { APP_SCREENS, CLUSTER_REPORTS, appScreenPath, type ClusterReportId } from '@/lib/appScreens'
+import { CLUSTER_DASHBOARD_ROUTE_NAMES } from '@/features/reports/clusterDashboardTabs'
 import { useContextStore, buildReportPath } from '@/stores/contextStore'
 import { isDesktopMode } from '@/composables/usePlatform'
 import { usePortForwardStore } from '@/stores/portForwardStore'
-import { usePinnedReportsStore } from '@/stores/pinnedReportsStore'
 import { useIdentity } from '@/composables/useIdentity'
-import { storeToRefs } from 'pinia'
+import { useAppEdition } from '@/composables/useAppEdition'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import {
   SidebarGroup,
   SidebarGroupLabel,
@@ -43,195 +45,160 @@ import {
   SidebarMenuItem,
   SidebarMenuButton,
   SidebarMenuBadge,
-  SidebarMenuAction,
+  useSidebar,
 } from '@/components/ui/sidebar'
-import { useAppEdition } from '@/composables/useAppEdition'
 
-const props = withDefaults(defineProps<{
-  /** The cluster reports' turn: a cluster is selected and its navigation is ready. */
-  clusterReports?: boolean
-}>(), { clusterReports: true })
+/** Set while the user keeps the section collapsed; absent means open. */
+const REPORTS_COLLAPSED_KEY = 'vorp:sidebar:reportsCollapsed'
+
+/** The screens this section lists. */
+type ReportId = ClusterReportId | 'clusters' | 'kubeconfig'
+
+interface ReportItem {
+  id: ReportId
+  /** Route names that light the item. */
+  activeOn: readonly string[]
+  /** Active port-forward sessions, on Port Forwards only. */
+  badge?: number
+}
 
 const router = useRouter()
 const route = useRoute()
-const contextStore = useContextStore()
+const { cluster } = storeToRefs(useContextStore())
 const portForwardStore = usePortForwardStore()
-const pinnedReportsStore = usePinnedReportsStore()
 const identity = useIdentity()
-const { cluster } = storeToRefs(contextStore)
-
-/** The four cluster reports are listed: a cluster is selected and the caller says it is their turn */
-const showClusterReports = computed(() => props.clusterReports && !!cluster.value)
-
-/** Kubeconfig and Clusters are the Desktop's own: a browser has no kubeconfig files */
-const showKubeconfig = isDesktopMode()
-
-/** Check if the kubeconfig page is active */
-const isKubeconfigActive = computed(() => route.name === 'kubeconfig')
-
-/** Check if the Clusters report or a cluster page is active */
-const isClustersActive = computed(() => route.name === 'clusters' || route.name === 'cluster-page')
-
-/** Check if permissions route is active */
-const isPermissionsActive = computed(() => route.name === 'permissions')
-
-/** Check if port-forwards route is active */
-const isPortForwardsActive = computed(() => route.name === 'port-forwards')
-
-/** Check if a cluster-health tab is active */
-const isClusterHealthActive = computed(() => CLUSTER_HEALTH_ROUTE_NAMES.includes(route.name as string))
-
-/** Check if the Helm releases report or a release page is active */
-const isHelmActive = computed(() => route.name === 'helm-releases' || route.name === 'helm-release')
-
-/** Active PF session count for badge */
-const pfBadgeCount = computed(() => portForwardStore.activeSessionCount)
-
-function navigateToReport(reportPath: string) {
-  const path = buildReportPath(reportPath)
-  if (path) router.push(path)
-}
-
-function onPermissionsClick() {
-  navigateToReport('permissions')
-}
-
-function onPortForwardsClick() {
-  navigateToReport('port-forwards')
-}
-
-function onClusterHealthClick() {
-  navigateToReport('cluster-health')
-}
-
-function onHelmClick() {
-  navigateToReport('helm-releases')
-}
-
-function onKubeconfigClick() {
-  router.push('/kubeconfig')
-}
-
-function onClustersClick() {
-  router.push('/clusters')
-}
-
-// Port Forwards is not offered on Server CE; Cluster Health is admin-only.
 const { portForwardAvailable } = useAppEdition()
+const { state: sidebarState, isMobile } = useSidebar()
+
+const ACTIVE_ON: Readonly<Record<ReportId, readonly string[]>> = {
+  'cluster-dashboard': CLUSTER_DASHBOARD_ROUTE_NAMES,
+  'permissions': ['permissions'],
+  'port-forwards': ['port-forwards'],
+  'helm-releases': ['helm-releases', 'helm-release'],
+  'clusters': ['clusters', 'cluster-page'],
+  'kubeconfig': ['kubeconfig'],
+}
+
+/** Whether a cluster report applies to this user and deployment. */
+function clusterReportShown(id: ClusterReportId): boolean {
+  if (id === 'cluster-dashboard') return identity.value.isAdmin !== false
+  if (id === 'port-forwards') return portForwardAvailable.value
+  return true
+}
+
+const items = computed<ReportItem[]>(() => {
+  const list: ReportItem[] = []
+  if (cluster.value) {
+    for (const id of CLUSTER_REPORTS) {
+      if (!clusterReportShown(id)) continue
+      list.push({
+        id,
+        activeOn: ACTIVE_ON[id],
+        badge: id === 'port-forwards' ? portForwardStore.activeSessionCount : undefined,
+      })
+    }
+  }
+  if (isDesktopMode()) {
+    for (const id of ['clusters', 'kubeconfig'] as const) list.push({ id, activeOn: ACTIVE_ON[id] })
+  }
+  return list
+})
+
+function isActive(item: ReportItem): boolean {
+  return item.activeOn.includes(route.name as string)
+}
+
+function open(item: ReportItem): void {
+  void router.push(appScreenPath(item.id, report => buildReportPath(report)))
+}
+
+function readCollapsed(): boolean {
+  try {
+    return localStorage.getItem(REPORTS_COLLAPSED_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function writeCollapsed(value: boolean): void {
+  try {
+    if (value) localStorage.setItem(REPORTS_COLLAPSED_KEY, '1')
+    else localStorage.removeItem(REPORTS_COLLAPSED_KEY)
+  } catch (e) {
+    console.error('[NavReports] Failed to save the collapsed state:', e)
+  }
+}
+
+const collapsed = ref(readCollapsed())
+
+/** The sidebar shows icons only (the mobile sheet always shows it whole). */
+const iconMode = computed(() => sidebarState.value === 'collapsed' && !isMobile.value)
+
+const sectionOpen = computed(() => iconMode.value || !collapsed.value)
+
+function onOpenChange(next: boolean): void {
+  // The header is hidden in icon mode; nothing there may change the choice.
+  if (iconMode.value) return
+  collapsed.value = !next
+  writeCollapsed(collapsed.value)
+}
+
+/** The open report is one of the items the collapsed section hides. */
+const activeHidden = computed(() => !sectionOpen.value && items.value.some(isActive))
 </script>
 
 <template>
-  <SidebarGroup v-if="showClusterReports || showKubeconfig">
-    <SidebarGroupLabel>Reports</SidebarGroupLabel>
-    <SidebarMenu>
-      <SidebarMenuItem v-if="showClusterReports">
-        <SidebarMenuButton
-          :tooltip="'Permissions'"
-          :is-active="isPermissionsActive"
-          @click="onPermissionsClick"
-        >
-          <component :is="APP_SCREENS.permissions.icon" class="size-4" />
-          <span>Permissions</span>
-        </SidebarMenuButton>
-        <SidebarMenuAction
-          :show-on-hover="!pinnedReportsStore.isPinned('permissions')"
-          :class="pinnedReportsStore.isPinned('permissions') ? 'text-foreground' : 'text-muted-foreground'"
-          @click.stop="pinnedReportsStore.toggle('permissions')"
-        >
-          <Pin class="size-3.5" />
-        </SidebarMenuAction>
-      </SidebarMenuItem>
-      <SidebarMenuItem v-if="showClusterReports && portForwardAvailable">
-        <SidebarMenuButton
-          :tooltip="'Port Forwards'"
-          :is-active="isPortForwardsActive"
-          @click="onPortForwardsClick"
-        >
-          <component :is="APP_SCREENS['port-forwards'].icon" class="size-4" />
-          <span>Port Forwards</span>
-          <!-- Badge shifted left to clear the pin icon (both default to absolute right-1) -->
-          <SidebarMenuBadge v-if="pfBadgeCount > 0" class="!right-7">
-            {{ pfBadgeCount > 99 ? '99+' : pfBadgeCount }}
-          </SidebarMenuBadge>
-        </SidebarMenuButton>
-        <SidebarMenuAction
-          :show-on-hover="!pinnedReportsStore.isPinned('port-forwards')"
-          :class="pinnedReportsStore.isPinned('port-forwards') ? 'text-foreground' : 'text-muted-foreground'"
-          @click.stop="pinnedReportsStore.toggle('port-forwards')"
-        >
-          <Pin class="size-3.5" />
-        </SidebarMenuAction>
-      </SidebarMenuItem>
-      <SidebarMenuItem v-if="showClusterReports">
-        <SidebarMenuButton
-          :tooltip="'Helm Releases'"
-          :is-active="isHelmActive"
-          @click="onHelmClick"
-        >
-          <component :is="APP_SCREENS['helm-releases'].icon" class="size-4" />
-          <span>Helm Releases</span>
-        </SidebarMenuButton>
-        <SidebarMenuAction
-          :show-on-hover="!pinnedReportsStore.isPinned('helm-releases')"
-          :class="pinnedReportsStore.isPinned('helm-releases') ? 'text-foreground' : 'text-muted-foreground'"
-          @click.stop="pinnedReportsStore.toggle('helm-releases')"
-        >
-          <Pin class="size-3.5" />
-        </SidebarMenuAction>
-      </SidebarMenuItem>
-      <SidebarMenuItem v-if="showClusterReports && identity.isAdmin !== false">
-        <SidebarMenuButton
-          :tooltip="'Cluster Health'"
-          :is-active="isClusterHealthActive"
-          @click="onClusterHealthClick"
-        >
-          <component :is="APP_SCREENS['cluster-health'].icon" class="size-4" />
-          <span>Cluster Health</span>
-        </SidebarMenuButton>
-        <SidebarMenuAction
-          :show-on-hover="!pinnedReportsStore.isPinned('cluster-health')"
-          :class="pinnedReportsStore.isPinned('cluster-health') ? 'text-foreground' : 'text-muted-foreground'"
-          @click.stop="pinnedReportsStore.toggle('cluster-health')"
-        >
-          <Pin class="size-3.5" />
-        </SidebarMenuAction>
-      </SidebarMenuItem>
-      <SidebarMenuItem v-if="showKubeconfig">
-        <SidebarMenuButton
-          :tooltip="'Clusters'"
-          :is-active="isClustersActive"
-          data-testid="nav-clusters"
-          @click="onClustersClick"
-        >
-          <component :is="APP_SCREENS.clusters.icon" class="size-4" />
-          <span>Clusters</span>
-        </SidebarMenuButton>
-        <SidebarMenuAction
-          :show-on-hover="!pinnedReportsStore.isPinned('clusters')"
-          :class="pinnedReportsStore.isPinned('clusters') ? 'text-foreground' : 'text-muted-foreground'"
-          @click.stop="pinnedReportsStore.toggle('clusters')"
-        >
-          <Pin class="size-3.5" />
-        </SidebarMenuAction>
-      </SidebarMenuItem>
-      <SidebarMenuItem v-if="showKubeconfig">
-        <SidebarMenuButton
-          :tooltip="'Kubeconfig'"
-          :is-active="isKubeconfigActive"
-          data-testid="nav-kubeconfig"
-          @click="onKubeconfigClick"
-        >
-          <component :is="APP_SCREENS.kubeconfig.icon" class="size-4" />
-          <span>Kubeconfig</span>
-        </SidebarMenuButton>
-        <SidebarMenuAction
-          :show-on-hover="!pinnedReportsStore.isPinned('kubeconfig')"
-          :class="pinnedReportsStore.isPinned('kubeconfig') ? 'text-foreground' : 'text-muted-foreground'"
-          @click.stop="pinnedReportsStore.toggle('kubeconfig')"
-        >
-          <Pin class="size-3.5" />
-        </SidebarMenuAction>
-      </SidebarMenuItem>
-    </SidebarMenu>
-  </SidebarGroup>
+  <Collapsible
+    v-if="items.length > 0"
+    :open="sectionOpen"
+    class="group/reports shrink-0 border-t border-border"
+    data-testid="nav-reports"
+    @update:open="onOpenChange"
+  >
+    <SidebarGroup class="py-1">
+      <!-- Classes go on the label, not the trigger: only the label's own
+           class passes cn(), which drops its muted text colour and svg size
+           for these; the trigger's would merely be appended and lose. -->
+      <SidebarGroupLabel
+        as-child
+        :class="[
+          'w-full cursor-pointer gap-1.5 hover:text-sidebar-foreground [&>svg]:size-3.5 group-data-[collapsible=icon]:hidden',
+          activeHidden && 'text-sidebar-foreground',
+        ]"
+      >
+        <CollapsibleTrigger data-testid="nav-reports-toggle">
+          <span>Reports</span>
+          <span
+            v-if="activeHidden"
+            class="size-1.5 rounded-full bg-primary"
+            title="The open report is in this section"
+            data-testid="nav-reports-active-marker"
+          >
+            <span class="sr-only">The open report is in this section</span>
+          </span>
+          <ChevronRight
+            class="ml-auto transition-transform duration-200 group-data-[state=open]/reports:rotate-90"
+          />
+        </CollapsibleTrigger>
+      </SidebarGroupLabel>
+      <CollapsibleContent>
+        <SidebarMenu>
+          <SidebarMenuItem v-for="item in items" :key="item.id">
+            <SidebarMenuButton
+              :tooltip="APP_SCREENS[item.id].title"
+              :is-active="isActive(item)"
+              :data-testid="`nav-report-${item.id}`"
+              @click="open(item)"
+            >
+              <component :is="APP_SCREENS[item.id].icon" class="size-4" />
+              <span>{{ APP_SCREENS[item.id].title }}</span>
+            </SidebarMenuButton>
+            <SidebarMenuBadge v-if="item.badge">
+              {{ item.badge > 99 ? '99+' : item.badge }}
+            </SidebarMenuBadge>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </CollapsibleContent>
+    </SidebarGroup>
+  </Collapsible>
 </template>

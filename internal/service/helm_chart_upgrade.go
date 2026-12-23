@@ -177,7 +177,7 @@ func (s *HelmService) PreviewHelmChartUpgrade(ctx context.Context, req *pbv1.Pre
 	}
 	resp.RemovedObjects = reader.UpgradeRemovals(ctx, namespace, base, res.Manifest)
 	resp.Denied, resp.PermissionsUnknown = reader.ReviewManifest(ctx, namespace, current, res.Manifest, res.Hooks)
-	if resp.ApplyErrors, err = ops.DryRunApply(ctx, config, namespace, res.Manifest, res.Hooks, latest.ServerSideApply()); err != nil {
+	if resp.ApplyErrors, err = ops.DryRunApply(ctx, config, namespace, base.Manifest(), res.Manifest, res.Hooks, latest.ServerSideApply()); err != nil {
 		return nil, previewError(err, clusterID)
 	}
 	return resp, nil

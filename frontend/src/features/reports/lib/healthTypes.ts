@@ -1,5 +1,5 @@
 /**
- * healthTypes.ts — Shared TypeScript types and constants for Cluster Health Dashboard.
+ * healthTypes.ts — Shared TypeScript types and constants for Cluster Dashboard.
  *
  * All interfaces represent aggregated/derived data (not raw proto types).
  * Raw proto types stay in services/adapters/types*.ts.

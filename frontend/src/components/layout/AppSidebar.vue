@@ -3,7 +3,8 @@
  *
  * Structure:
  * - Header: ClusterSwitcher + NamespaceSelector + QuickAccess
- * - Content: Dynamic resource navigation from Discovery API
+ * - Content: Dynamic resource navigation from Discovery API (the only part that scrolls)
+ * - Reports: NavReports, collapsible, fixed below the navigation
  * - Application: NavUser (auth editions) or NavCompact (non-auth editions), separated by border-t
  * - Footer: SidebarVersionFooter (edition + version, matches StatusBar style)
  *
@@ -29,7 +30,6 @@ import {
 } from "lucide-vue-next"
 import NavMain from "@/components/layout/NavMain.vue"
 import NavReports from "@/components/layout/NavReports.vue"
-import NavPinnedReports from "@/components/layout/NavPinnedReports.vue"
 import NavUser from "@/components/layout/NavUser.vue"
 import NavCompact from "@/components/layout/NavCompact.vue"
 import ClusterSwitcher from "@/components/layout/ClusterSwitcher.vue"
@@ -186,14 +186,12 @@ const userData = computed(() => {
       </template>
 
       <!-- Error state: navigation hidden (ClusterSwitcher shows error) -->
-
-      <!-- Reports: the cluster reports with the navigation, the Desktop's
-           Kubeconfig always (NavReports hides what has no turn) -->
-      <NavReports :cluster-reports="isReady && hasCluster" />
     </SidebarContent>
-    <!-- Pinned report shortcuts, above footer; NavPinnedReports hides the ones
-         that need a cluster when none is selected, itself when nothing is left -->
-    <NavPinnedReports />
+    <!-- Reports: below the scrolling navigation, never scrolled away. The
+         cluster reports with a selected cluster, whatever its navigation is
+         doing; the Desktop's Clusters and Kubeconfig always (NavReports hides
+         what has no turn, and itself when nothing is left) -->
+    <NavReports />
     <!-- Application button — separated from navigation -->
     <div class="border-t border-border p-2 group-data-[collapsible=icon]:border-t-0">
       <NavUser v-if="showsUser" :user="userData" />

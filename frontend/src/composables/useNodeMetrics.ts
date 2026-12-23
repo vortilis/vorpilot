@@ -5,7 +5,7 @@
  * (fieldSelector metadata.name=X, includeTableCells:true, includeObject:false)
  * and exposes the enricher-computed metrics map from structuredData.metrics:
  * flat cpu_requests / memory_requests / cpu_limits / memory_limits / cpu_allocatable /
- * memory_allocatable (pre-summed by Scout, identical to what ClusterHealth uses), plus
+ * memory_allocatable (pre-summed by Scout, identical to what Cluster Dashboard uses), plus
  * the nested per-resource maps requests / limits / allocatable (all resource
  * types). This composable only owns the subscription + raw map; cell formatting lives in
  * nodeCapacityRows.ts (formatNodeAllocationCell / buildCapacityRows).

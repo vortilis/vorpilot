@@ -93,7 +93,7 @@ type rpcServiceDeps struct {
 	watchService       *service.WatchService
 	sessionService     *service.SessionService
 	portForwardRuntime PortForwardRuntime  // the extension's; nil in the free core (app_portforward.go)
-	metricsStore       *metricsstore.Store // Cluster Health source (app_metrics_store.go)
+	metricsStore       *metricsstore.Store // Cluster Dashboard source (app_metrics_store.go)
 	extension          Runtime             // the extension's; nil in the free core (extension.go)
 }
 
@@ -203,7 +203,7 @@ func buildRPCServices(
 		releaseUnstartedRPCDeps(portForwardRuntime)
 		return rpcServiceDeps{}, fmt.Errorf("register helm service: %w", err)
 	}
-	// Upgrade readiness (Cluster Health): the same way, in every deployment.
+	// Upgrade readiness (Cluster Dashboard): the same way, in every deployment.
 	upgradeService := service.NewUpgradeService(clusterManager, runtimeDeps.pools.accessRegistry, log)
 	if err := grpcServer.RegisterService(&pbv1.UpgradeService_ServiceDesc, upgradeService); err != nil {
 		releaseUnstartedRPCDeps(portForwardRuntime)
