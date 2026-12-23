@@ -5,7 +5,7 @@
   folder" on Desktop, or why it failed — not in a notification, which the
   modal dialog would cover. What is shown is exactly what is copied and saved:
   the raw text, in Monaco, mounted only while the dialog is open so the editor
-  and its model go with it. Shared by the Cluster Health tabs that export a
+  and its model go with it. Shared by the Cluster Dashboard tabs that export a
   report.
 -->
 <script setup lang="ts">

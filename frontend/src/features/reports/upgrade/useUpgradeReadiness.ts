@@ -1,6 +1,6 @@
 /**
  * useUpgradeReadiness.ts — the upgrade-readiness report of a cluster for the
- * Upgrade tab of Cluster Health.
+ * Upgrade tab of Cluster Dashboard.
  *
  * One check covers every step up to the newest known minor, so the target is
  * picked here, not asked for again. The last report of each cluster is kept

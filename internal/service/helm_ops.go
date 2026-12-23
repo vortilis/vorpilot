@@ -456,7 +456,7 @@ func (s *HelmService) PreviewHelmValues(ctx context.Context, req *pbv1.PreviewHe
 	// Helm's render touches the cluster only to look up: the permission review
 	// and the per-object dry run are what tell whether applying would work.
 	resp.Denied, resp.PermissionsUnknown = reader.ReviewManifest(ctx, namespace, current, res.Manifest, res.Hooks)
-	if resp.ApplyErrors, err = ops.DryRunApply(ctx, config, namespace, res.Manifest, res.Hooks, latest.ServerSideApply()); err != nil {
+	if resp.ApplyErrors, err = ops.DryRunApply(ctx, config, namespace, base.Manifest(), res.Manifest, res.Hooks, latest.ServerSideApply()); err != nil {
 		return nil, previewError(err, clusterID)
 	}
 	return resp, nil

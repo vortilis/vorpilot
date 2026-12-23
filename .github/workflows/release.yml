@@ -1,9 +1,15 @@
 # Server CE's checks, build and publication — one workflow for every forge the
-# repository lives on. A push to main or a release's pull request (a
-# release/vX.Y.Z branch) runs the tests and publishes nothing. A vX.Y.Z tag on
-# main also builds and checks the images vorpilot-scout-ce and
-# vorpilot-frontend-ce for both platforms; where the repository variable
-# PUBLISH is true it then publishes release X.Y.Z — images (and latest, when X.Y.Z
+# repository lives on. It runs only as a release moves: day-to-day work is
+# checked where it is made, and a push to main runs nothing anywhere. A
+# release's pull request (a release/vX.Y.Z branch) runs the tests and
+# publishes nothing — on Gitea it is the gate before main is fast-forwarded, on
+# GitHub the check of the release's commit. A vX.Y.Z tag on main takes the
+# GitHub pull request's verdict (meta finds its green run for the tag's commit)
+# and runs the tests again only without one; its known vulnerabilities are
+# checked again in any case, as of the tag's day. It also builds and checks the
+# images vorpilot-scout-ce and vorpilot-frontend-ce for both platforms; where
+# the repository variable PUBLISH is true it then publishes release X.Y.Z —
+# images (and latest, when X.Y.Z
 # is the highest release), the chart vpce in the OCI registry, a release object
 # with the chart package, the cluster scripts and the CHANGELOG's ## [X.Y.Z]
 # section as notes, and the chart's entry in the HTTPS chart repository
@@ -38,24 +44,21 @@
 # resume a publication of the same commit.
 name: release
 
-# main, release tags and a release's pull request: work happens on branches
-# elsewhere, and a branch here is public only while its release is checked. A
-# change to Markdown alone runs nothing on main (tags are never filtered by
-# paths). The meta job decides what actually runs.
+# Release tags and a release's pull request only: work happens on branches
+# elsewhere, and a branch here is public only while its release is checked.
+# The meta job decides what actually runs.
 on:
   push:
-    branches: [main]
-    paths-ignore: ["**.md"]
     tags: ["v*.*.*"]
   # Only a release/vX.Y.Z branch's pull request runs the checks (meta's
   # condition); any other pull request runs nothing.
   pull_request:
     branches: [main]
-  # A manual run of main: the checks only (ci-meta.sh publishes nothing
-  # outside a vX.Y.Z tag).
+  # A manual run: of a branch, the checks only (ci-meta.sh publishes nothing
+  # outside a vX.Y.Z tag); of a vX.Y.Z tag, that tag's release, as its push.
   workflow_dispatch:
 
-# A newer push to main replaces the check being run; a release always finishes.
+# A newer manual run of a branch replaces the one being run; a release always finishes.
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: ${{ startsWith(github.ref, 'refs/heads/') }}
@@ -89,12 +92,14 @@ jobs:
     permissions:
       contents: read
       packages: read
+      actions: read # the release pull request's run, for a tag's verdict
     outputs:
       version: ${{ steps.meta.outputs.version }}
       tag: ${{ steps.meta.outputs.tag }}
       chart_version: ${{ steps.meta.outputs.chart_version }}
       release: ${{ steps.meta.outputs.release }}
       publish: ${{ steps.meta.outputs.publish }}
+      tested: ${{ steps.verdict.outputs.tested || 'false' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -124,6 +129,15 @@ jobs:
       - name: A release has its CHANGELOG section
         if: steps.meta.outputs.release == 'true'
         run: scripts/release-notes check "${{ steps.meta.outputs.version }}"
+      # The tag names the commit a release pull request tested (main is
+      # fast-forwarded to it): its green run is the tests' verdict, and
+      # test-go and test-frontend run again only when none is found.
+      - id: verdict
+        name: The release pull request's verdict
+        if: steps.meta.outputs.release == 'true' && github.server_url == 'https://github.com'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/pr-verdict.sh
       - name: A release is published once
         if: steps.meta.outputs.publish == 'true'
         env:
@@ -143,6 +157,7 @@ jobs:
   # run on arm64 side by side.
   test-go:
     needs: meta
+    if: needs.meta.outputs.tested != 'true'
     runs-on: ubuntu-24.04
     env:
       # desktop/ links WebKitGTK 4.1 on Linux (Wails defaults to 4.0).
@@ -194,8 +209,8 @@ jobs:
         run: .github/scripts/install-helm.sh
       - name: Go tests
         run: make test
-      # The release-notes tool every release depends on: its own tests on every
-      # push, so a break shows before a tag needs it.
+      # The release-notes tool every release depends on: its own tests on the
+      # release's pull request, so a break shows before the tag needs it.
       - name: Release notes tool
         run: make test-scripts
       - name: go vet
@@ -213,28 +228,23 @@ jobs:
           make lint
           GOOS=darwin CGO_ENABLED=0 make lint-platform
           GOOS=windows CGO_ENABLED=0 make lint-platform
-      # Known vulnerabilities our code reaches, per platform as for lint.
+      # Known vulnerabilities our code reaches, per platform as for lint — on the
+      # release's pull request, before anything is tagged; a tag checks them
+      # again in its own job (vulnerabilities).
       - name: govulncheck
-        run: |
+        if: needs.meta.outputs.release != 'true'
+        run: &govulncheck |
           make vulncheck
           GOOS=darwin CGO_ENABLED=0 make vulncheck
           GOOS=windows CGO_ENABLED=0 make vulncheck
       - name: Chart checks
         run: make chart-check
-      # A release's chart package and the notes of its release object, built as
-      # the publication builds them, so a rehearsal fails on them before any
-      # image is pushed.
-      - name: Release chart package and notes
-        if: needs.meta.outputs.release == 'true'
-        run: |
-          .github/scripts/package-chart.sh "$REGISTRY" "${{ needs.meta.outputs.chart_version }}" \
-            "${{ needs.meta.outputs.tag }}" dist-check
-          .github/scripts/release-body.sh "${{ needs.meta.outputs.version }}" --desktop >/dev/null
 
   # Type-check, lint and vitest; the Wails bindings they import are generated
   # without cgo (make bindings), so no GTK here.
   test-frontend:
     needs: meta
+    if: needs.meta.outputs.tested != 'true'
     runs-on: ubuntu-24.04-arm
     steps:
       - *checkout
@@ -253,39 +263,80 @@ jobs:
           (cd frontend && npm ci --no-audit --no-fund)
           make test-frontend
       - name: npm audit
+        if: needs.meta.outputs.release != 'true'
         run: make audit-frontend
 
-  # A release tag only; pushed only where the release is published.
+  # Known vulnerabilities, on every release tag — also when the tests' verdict
+  # is taken: an advisory published between the release's pull request and its
+  # tag stops the publication. Go's (govulncheck, per platform) and the web
+  # UI's production dependencies (npm audit reads package-lock.json alone).
+  vulnerabilities:
+    needs: meta
+    if: needs.meta.outputs.release == 'true'
+    runs-on: ubuntu-24.04
+    env:
+      GOFLAGS: -tags=webkit2_41
+    steps:
+      - *checkout
+      - *setup-go
+      - *go-cache
+      - *toolchain-cache
+      - name: Desktop system libraries
+        run: .github/scripts/install-desktop-deps.sh
+      - name: govulncheck
+        run: *govulncheck
+      - name: npm audit
+        run: make audit-frontend
+
+  # A release tag only, always — also when the tests are not run again: a
+  # release's chart package and the notes of its release object, built as the
+  # publication builds them, so a rehearsal fails on them before any image is
+  # pushed. Helm and the scripts only, no Go.
+  release-check:
+    needs: meta
+    if: needs.meta.outputs.release == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout
+      - *helm
+      - name: Release chart package and notes
+        run: |
+          .github/scripts/package-chart.sh "$REGISTRY" "${{ needs.meta.outputs.chart_version }}" \
+            "${{ needs.meta.outputs.tag }}" dist-check
+          .github/scripts/release-body.sh "${{ needs.meta.outputs.version }}" --desktop >/dev/null
+
+  # A release tag only; pushed only where the release is published. No name of
+  # its own: the default one carries the matrix's values (image (scout, amd64)),
+  # and a skipped job, whose matrix is never expanded, reads plain "image".
   image:
     needs: meta
     if: needs.meta.outputs.release == 'true'
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     permissions:
       contents: read
       packages: write
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {component: scout, dockerfile: Dockerfile.scout, arch: amd64, runner: ubuntu-24.04}
-          - {component: scout, dockerfile: Dockerfile.scout, arch: arm64, runner: ubuntu-24.04-arm}
-          - {component: frontend, dockerfile: Dockerfile.web, arch: amd64, runner: ubuntu-24.04}
-          - {component: frontend, dockerfile: Dockerfile.web, arch: arm64, runner: ubuntu-24.04-arm}
-    name: image (${{ matrix.component }}, ${{ matrix.arch }})
+        component: [scout, frontend]
+        arch: [amd64, arm64]
     steps:
       - *checkout
       - name: Build and check
         env:
           IMAGE: ${{ env.REGISTRY }}/vorpilot-${{ matrix.component }}-ce:${{ needs.meta.outputs.tag }}-${{ matrix.arch }}
           VERSION: ${{ needs.meta.outputs.version }}
+          DOCKERFILE: build/docker/${{ matrix.component == 'scout' && 'Dockerfile.scout' || 'Dockerfile.web' }}
         run: |
-          docker build --pull -f "build/docker/${{ matrix.dockerfile }}" --build-arg "VERSION=$VERSION" -t "$IMAGE" .
+          docker build --pull -f "$DOCKERFILE" --build-arg "VERSION=$VERSION" -t "$IMAGE" .
           .github/scripts/check-image.sh "${{ matrix.component }}" "$IMAGE" "$VERSION"
           # A fixable CRITICAL vulnerability stops the build before anything is published.
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" image \
             --quiet --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1 "$IMAGE"
       # Pushed per platform; nothing is visible under the version's own tag
-      # until manifest joins them after the tests passed.
+      # until manifest joins them after the tests passed. GHCR now and then
+      # answers a push with "unknown blob" for a layer it was just sent; a push
+      # is idempotent, so it is tried again, at most three times.
       - name: Push
         if: needs.meta.outputs.publish == 'true'
         env:
@@ -293,7 +344,12 @@ jobs:
           REGISTRY_PASSWORD: ${{ secrets.REGISTRY_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
           echo "$REGISTRY_PASSWORD" | docker login "${REGISTRY%%/*}" -u "$GITHUB_ACTOR" --password-stdin
-          docker push "$IMAGE"
+          for attempt in 1 2 3; do
+            docker push "$IMAGE" && break
+            [ "$attempt" -lt 3 ] || exit 1
+            echo "::warning::docker push $IMAGE failed (attempt $attempt of 3), trying again"
+            sleep $((attempt * 20))
+          done
       # A self-hosted runner builds with its host's Docker, which would keep one
       # image per run; the registry holds it, manifest joins it from there.
       - name: Remove the image from the runner's Docker
@@ -303,10 +359,19 @@ jobs:
         run: docker image rm "$IMAGE" || true
 
   manifest:
-    # Publication starts here: only after the tests passed, only where the
-    # release is published.
-    needs: [meta, test-go, test-frontend, image]
-    if: needs.meta.outputs.publish == 'true'
+    # Publication starts here: only after the tests passed — here, or in the
+    # release pull request's run of the same commit (meta's tested) — and the
+    # tag's own check of vulnerabilities, only where the release is published.
+    # !cancelled(): a job that needs a skipped one is skipped too unless its
+    # condition says otherwise, and the tests are skipped when their verdict is
+    # taken; each result that matters is named instead.
+    needs: [meta, test-go, test-frontend, vulnerabilities, release-check, image]
+    if: >-
+      !cancelled() && needs.meta.outputs.publish == 'true' &&
+      needs.image.result == 'success' && needs.release-check.result == 'success' &&
+      needs.vulnerabilities.result == 'success' &&
+      (needs.meta.outputs.tested == 'true' ||
+        (needs.test-go.result == 'success' && needs.test-frontend.result == 'success'))
     runs-on: ubuntu-24.04
     # id-token and attestations: keyless signing and provenance (GitHub only).
     permissions:
@@ -368,9 +433,14 @@ jobs:
           subject-digest: ${{ steps.join.outputs.frontend_digest }}
           push-to-registry: true
 
+  # chart and release name manifest's result for the same reason manifest names
+  # its own: a skip spreads down the whole chain of needs, so with the tests
+  # skipped (their verdict taken) a plain condition would skip both after the
+  # images went out — a green run with no release.
   chart:
     needs: [meta, manifest]
-    if: needs.meta.outputs.publish == 'true'
+    if: >-
+      !cancelled() && needs.meta.outputs.publish == 'true' && needs.manifest.result == 'success'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -415,7 +485,8 @@ jobs:
         run: cosign sign --yes "$CHART_REGISTRY/vpce@${{ steps.push.outputs.digest }}"
 
   release:
-    if: needs.meta.outputs.publish == 'true'
+    if: >-
+      !cancelled() && needs.meta.outputs.publish == 'true' && needs.chart.result == 'success'
     needs: [meta, chart]
     runs-on: ubuntu-24.04
     permissions:

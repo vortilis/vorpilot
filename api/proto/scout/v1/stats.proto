@@ -7,7 +7,7 @@ option go_package = "vortilis.com/vorpilot/gen/go/scout/v1;scoutv1";
 import "google/protobuf/timestamp.proto";
 
 // ============================================================================
-// StatsService - Node usage for Cluster Health
+// StatsService - Node usage for Cluster Dashboard
 // ============================================================================
 // Two sources:
 //   - GetNodeStats: kubelet /stats/summary of one node via the API server
@@ -34,7 +34,7 @@ service StatsService {
 
   // GetUsageHistory returns one object's usage over a window from
   // the cluster's metrics store, for its detail page (or the whole cluster's,
-  // for Cluster Health). Scout builds every query from the object; the client
+  // for Cluster Dashboard). Scout builds every query from the object; the client
   // sends none. The caller must be allowed to get the object itself (the
   // gate; for a namespace, to list its pods; for the cluster, to list nodes);
   // the data is read with the cluster's base identity. Never an error for a
@@ -65,7 +65,7 @@ enum UsageTargetKind {
   // Every pod of a namespace; name is the namespace. The caller must be
   // allowed to list pods in it.
   USAGE_TARGET_KIND_NAMESPACE = 10;
-  // The whole cluster's nodes (Cluster Health); no name. The caller must be
+  // The whole cluster's nodes (Cluster Dashboard); no name. The caller must be
   // allowed to list nodes.
   USAGE_TARGET_KIND_CLUSTER = 11;
 }

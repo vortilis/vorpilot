@@ -69,7 +69,7 @@ type App struct {
 	namespaceAggregatorPool *metrics.NamespaceMetricsAggregatorPool // Namespace metrics aggregator pool
 	workloadAggregatorPool  *metrics.WorkloadMetricsAggregatorPool  // Workload metrics aggregator pool
 	accessRegistry          *access.Registry                        // access scopes: Desktop and a licensed main Scout, nil elsewhere
-	metricsStore            *metricsstore.Store                     // Cluster Health metrics-store source
+	metricsStore            *metricsstore.Store                     // Cluster Dashboard metrics-store source
 	pollerPool              *metrics.MetricsPollerPool              // Shared metrics pollers for graceful shutdown
 	sessionManager          *session.SessionManager                 // Stopped on graceful shutdown
 	clientPool              *kubernetes.ClientPool                  // Kubernetes client pool for ActionService

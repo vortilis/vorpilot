@@ -49,7 +49,7 @@ vi.mock('@/stores/portForwardStore', () => ({
 }))
 vi.mock('@/stores/contextStore', () => ({
   useContextStore: () => ({ get cluster() { return appState.openCluster } }),
-  buildClusterPath: (context: string) => `/c/${encodeURIComponent(context)}/reports/cluster-health`,
+  buildClusterPath: (context: string) => `/c/${encodeURIComponent(context)}/reports/cluster-dashboard`,
 }))
 
 const push = vi.fn()
@@ -191,7 +191,7 @@ describe('KubeconfigView', () => {
     await details.find('[data-testid="kubeconfig-open-cluster"]').trigger('click')
     await flushPromises()
     expect(probeAndSwitch).not.toHaveBeenCalled()
-    expect(push).toHaveBeenCalledWith('/c/prod/reports/cluster-health')
+    expect(push).toHaveBeenCalledWith('/c/prod/reports/cluster-dashboard')
   })
 
   it('opens a context needing sign-in through the probe', async () => {
@@ -202,7 +202,7 @@ describe('KubeconfigView', () => {
     await wrapper.find('[data-testid="kubeconfig-open-cluster"]').trigger('click')
     await flushPromises()
     expect(probeAndSwitch).toHaveBeenCalledWith('stage')
-    expect(push).toHaveBeenCalledWith('/c/stage/reports/cluster-health')
+    expect(push).toHaveBeenCalledWith('/c/stage/reports/cluster-dashboard')
   })
 
   it('shows Open signing in while the probe runs', async () => {

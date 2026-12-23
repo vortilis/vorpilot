@@ -43,7 +43,7 @@ describe('buildClusterPath', () => {
 
   test('uses default resource type when not provided', () => {
     const result = buildClusterPath('my-cluster')
-    expect(result).toBe('/c/my-cluster/reports/cluster-health')
+    expect(result).toBe('/c/my-cluster/reports/cluster-dashboard')
   })
 
   test('encodes special characters in cluster name (ARN format)', () => {
@@ -74,6 +74,6 @@ describe('buildClusterPath', () => {
 
   test('uses default resource type when empty string is provided', () => {
     const result = buildClusterPath('my-cluster', '')
-    expect(result).toBe('/c/my-cluster/reports/cluster-health')
+    expect(result).toBe('/c/my-cluster/reports/cluster-dashboard')
   })
 })

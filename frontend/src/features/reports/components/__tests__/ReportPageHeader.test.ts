@@ -47,7 +47,7 @@ describe('ReportPageHeader', () => {
 
   it('renders the optional subtitle (e.g. cluster context) after the title', () => {
     const wrapper = mount(ReportPageHeader, {
-      props: { title: 'Cluster Health', subtitle: 'prod-cluster', fallbackRoute: () => '/c/prod' },
+      props: { title: 'Cluster Dashboard', subtitle: 'prod-cluster', fallbackRoute: () => '/c/prod' },
     })
     expect(wrapper.text()).toContain('prod-cluster')
   })

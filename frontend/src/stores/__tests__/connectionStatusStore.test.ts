@@ -21,20 +21,20 @@ describe('connectionStatusStore', () => {
   test('a newer owner overwrites the current status', () => {
     const s = useConnectionStatusStore()
     s.setStatus('resource-list', 'prod', 'A')
-    s.setStatus('cluster-health', 'prod', 'B')
-    expect(s.current).toEqual({ owner: 'cluster-health', clusterId: 'prod', message: 'B' })
+    s.setStatus('cluster-dashboard', 'prod', 'B')
+    expect(s.current).toEqual({ owner: 'cluster-dashboard', clusterId: 'prod', message: 'B' })
   })
 
   test('clearStatus clears only when the owner matches (guard)', () => {
     const s = useConnectionStatusStore()
-    s.setStatus('cluster-health', 'prod', 'B')
+    s.setStatus('cluster-dashboard', 'prod', 'B')
 
     // A departing view (different owner) must NOT wipe the current owner's status —
     // this is the KeepAlive deactivate/activate race guard.
     s.clearStatus('resource-list')
     expect(s.current).not.toBeNull()
 
-    s.clearStatus('cluster-health')
+    s.clearStatus('cluster-dashboard')
     expect(s.current).toBeNull()
   })
 })

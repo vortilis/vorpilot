@@ -206,6 +206,15 @@ type UpgradeBase struct {
 // OK: Helm has a revision to upgrade from.
 func (b UpgradeBase) OK() bool { return b.Release != nil }
 
+// Manifest is the base's manifest — the objects Helm patches from on a
+// client-side upgrade — empty without a base.
+func (b UpgradeBase) Manifest() string {
+	if b.Release == nil {
+		return ""
+	}
+	return b.Release.Manifest
+}
+
 // Revision returns revision's record of release name (0: the latest) — a
 // rollback's target, which the operation builds.
 func (r *Reader) Revision(ctx context.Context, namespace, name string, revision int) (*Release, error) {

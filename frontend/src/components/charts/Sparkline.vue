@@ -1,10 +1,11 @@
 <!--
-  Sparkline — a small SVG line chart over a fixed set of points:
-  the line broken at gaps, dashed reference lines (requests, limits,
-  capacity), restart marks, an optional shaded span at the start, and a
-  hover readout. No chart library: the geometry is sparklineGeometry.ts.
-  The SVG stretches to its container's width (preserveAspectRatio="none",
-  strokes not scaled); colors come from theme tokens.
+  Sparkline — a small SVG bar chart over a fixed set of points: a bar per
+  point with a value (none for a gap), dashed reference lines (requests,
+  limits, capacity) stepping with the bars, restart marks, an optional shaded
+  span at the start, and a hover readout over the bar under the pointer. No
+  chart library: the geometry is sparklineGeometry.ts. The SVG stretches to
+  its container's width (preserveAspectRatio="none", strokes not scaled);
+  colors come from theme tokens.
 -->
 <template>
   <div class="sparkline" :style="{ height: `${height}px` }">
@@ -28,25 +29,23 @@
       >
         <title>{{ shadeLabel }}</title>
       </rect>
+      <path :d="geometry.bars" class="sparkline-bars" :style="{ fill: color }" />
+      <rect
+        v-if="hoverBar"
+        class="sparkline-bar-hover"
+        :x="hoverBar.x"
+        :y="hoverBar.y"
+        :width="hoverBar.width"
+        :height="hoverBar.height"
+        :style="{ fill: color }"
+      />
+      <!-- References over the bars, so a bar never hides its request or limit. -->
       <path
         v-for="(d, i) in geometry.references"
         :key="`ref-${i}`"
         :d="d"
         class="sparkline-ref"
         :class="`sparkline-ref-${references[i]?.tone}`"
-        vector-effect="non-scaling-stroke"
-      />
-      <path :d="geometry.path" class="sparkline-line" :style="{ stroke: color }" vector-effect="non-scaling-stroke" />
-      <!-- A zero-length round-capped line: a dot the stretched viewBox does not squash. -->
-      <line
-        v-for="(dot, i) in geometry.dots"
-        :key="`dot-${i}`"
-        :x1="dot.x"
-        :x2="dot.x"
-        :y1="dot.y"
-        :y2="dot.y"
-        class="sparkline-dot"
-        :style="{ stroke: color }"
         vector-effect="non-scaling-stroke"
       />
       <line
@@ -93,7 +92,8 @@
  */
 import { computed, ref } from 'vue'
 import {
-  formatChartTime, indexAtX, sparklineGeometry, xAt, xAtTime, type SparklineMarker, type SparklineReference,
+  barAt, formatChartTime, indexAtX, sparklineGeometry, xAt, xAtTime, xBeforeTime,
+  type SparklineBox, type SparklineMarker, type SparklineReference,
 } from './sparklineGeometry'
 
 const props = withDefaults(defineProps<{
@@ -122,14 +122,19 @@ const props = withDefaults(defineProps<{
 /** The viewBox width; the SVG is stretched to the container. */
 const WIDTH = 600
 const HEADROOM = 0.1
+/** The share of a slot left free between bars: a visible gap at a few pixels per bar. */
+const GAP = 0.25
 
 const svgRef = ref<SVGSVGElement | null>(null)
 const hover = ref<number | null>(null)
 
-const geometry = computed(() => sparklineGeometry(
-  { values: props.values, references: props.references },
-  { width: WIDTH, height: props.height, headroom: HEADROOM },
-))
+const box = computed<SparklineBox>(() => ({ width: WIDTH, height: props.height, headroom: HEADROOM, gap: GAP }))
+
+const geometry = computed(() => sparklineGeometry({ values: props.values, references: props.references }, box.value))
+
+/** The bar under the pointer, drawn again in full color. */
+const hoverBar = computed(() =>
+  hover.value === null ? null : barAt(props.values, hover.value, geometry.value.yMax, box.value))
 
 const n = computed(() => props.values.length)
 
@@ -139,10 +144,7 @@ const placedMarkers = computed(() => props.markers
 
 const shadeX = computed(() => {
   if (props.shadeUntilMs === undefined) return null
-  const endMs = props.startMs + (n.value - 1) * props.stepMs
-  if (props.shadeUntilMs <= props.startMs) return null
-  if (props.shadeUntilMs >= endMs) return WIDTH
-  return xAtTime(props.shadeUntilMs, props.startMs, props.stepMs, n.value, WIDTH)
+  return xBeforeTime(props.shadeUntilMs, props.startMs, props.stepMs, n.value, WIDTH)
 })
 
 function onPointerMove(event: PointerEvent) {
@@ -184,8 +186,8 @@ const hoverReferences = computed(() => {
 <style scoped>
 .sparkline { position: relative; width: 100%; }
 .sparkline-svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.sparkline-line { fill: none; stroke-width: 1.5; stroke-linejoin: round; }
-.sparkline-dot { stroke-width: 3; stroke-linecap: round; }
+.sparkline-bars { fill-opacity: 0.6; }
+.sparkline-bar-hover { fill-opacity: 1; }
 .sparkline-ref { fill: none; stroke-width: 1; stroke-dasharray: 4 3; }
 .sparkline-ref-request { stroke: var(--muted-foreground); }
 .sparkline-ref-limit { stroke: var(--color-status-error); }

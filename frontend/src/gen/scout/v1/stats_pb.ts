@@ -1366,7 +1366,7 @@ export enum UsageTargetKind {
   NAMESPACE = 10,
 
   /**
-   * The whole cluster's nodes (Cluster Health); no name. The caller must be
+   * The whole cluster's nodes (Cluster Dashboard); no name. The caller must be
    * allowed to list nodes.
    *
    * @generated from enum value: USAGE_TARGET_KIND_CLUSTER = 11;
@@ -1638,7 +1638,7 @@ export const StatsService: GenService<{
   /**
    * GetUsageHistory returns one object's usage over a window from
    * the cluster's metrics store, for its detail page (or the whole cluster's,
-   * for Cluster Health). Scout builds every query from the object; the client
+   * for Cluster Dashboard). Scout builds every query from the object; the client
    * sends none. The caller must be allowed to get the object itself (the
    * gate; for a namespace, to list its pods; for the cluster, to list nodes);
    * the data is read with the cluster's base identity. Never an error for a

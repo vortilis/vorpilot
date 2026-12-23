@@ -43,6 +43,25 @@ export interface ReleaseEntry {
 
 export const RELEASES: readonly ReleaseEntry[] = [
   {
+    version: '0.17.1',
+    items: [
+      {
+        notice: true,
+        title: 'Cluster Dashboard',
+        text: 'Cluster Health is now Cluster Dashboard. The reports sit at the bottom of the sidebar, always in reach, so pinning them is gone.',
+        screen: 'cluster-dashboard',
+      },
+      {
+        title: 'Usage history as bars',
+        text: 'CPU, memory and disk history draw bars, each the peak of its interval.',
+        icon: 'Sparkles',
+      },
+    ],
+    also: [
+      'The Helm upgrade preview no longer refuses a release whose new chart replaces a field',
+    ],
+  },
+  {
     version: '0.17.0',
     items: [
       {

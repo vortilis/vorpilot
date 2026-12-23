@@ -1,5 +1,5 @@
 <!--
-  HealthTopBar - Top summary bar for Cluster Health Dashboard.
+  HealthTopBar - Top summary bar for Cluster Dashboard.
 
   Shows:
     - Node status badge (ready/total)
@@ -136,7 +136,7 @@ const connectionDotTitle = computed(() => {
             </Button>
           </TooltipTrigger>
           <TooltipContent side="top" :side-offset="4">
-            Refresh cluster health
+            Refresh dashboard
           </TooltipContent>
         </Tooltip>
       </div>

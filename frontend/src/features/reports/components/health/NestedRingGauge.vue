@@ -1,5 +1,5 @@
 <!--
-  NestedRingGauge — pure SVG concentric-ring renderer for Cluster Health.
+  NestedRingGauge — pure SVG concentric-ring renderer for Cluster Dashboard.
 
   Dumb over props: rings (RingSpec[]), size, notch (gap degrees at the bottom;
   0 = closed 360° donut), thickness, centerText, centerSub. No domain logic —

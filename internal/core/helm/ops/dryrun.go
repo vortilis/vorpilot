@@ -6,11 +6,21 @@
 // deletions are real — so the preview does not go through it.
 //
 // Each manifest object — a list's items, never the list, as Helm applies
-// them — is sent as a server-side apply with dryRun=All under
-// Helm's field manager, with strict field validation as Helm applies, forced: a dry run changes nothing, and forcing keeps
-// field ownership conflicts (normal for client-side applied releases) from
-// hiding the answers that matter. Nothing is deleted: objects the new manifest
-// drops are covered by the permission review instead.
+// them — is sent with dryRun=All the way Helm will send it:
+//   - a server-side applied release: a server-side apply under Helm's field
+//     manager, with strict field validation as Helm applies, forced — forcing
+//     keeps field ownership conflicts from hiding the answers that matter;
+//   - a client-side applied release (Helm 3's, and Helm 4's upgrades of it):
+//     the patch Helm computes from the object's original (the upgrade base's;
+//     for an object the base lacks, the new one: Helm adopts it), the new one
+//     and the live one (clientside.go), or a create when the object does not
+//     exist yet. A server-side apply would keep a field the
+//     new manifest drops — the client-side owner holds it — so an upgrade that
+//     replaces one field of a "one of" by another (a probe's tcpSocket by
+//     httpGet) would read as refused although Helm's patch removes the old one.
+//
+// Nothing is deleted: objects the new manifest drops are covered by the
+// permission review instead.
 //
 // Helm deletes a hook's object from the previous run first when the hook's
 // delete policy says before-hook-creation (the default), then creates it —
@@ -50,8 +60,11 @@ func init() { kube.ManagedFieldsManager = helmFieldManager }
 
 // DryRunApply returns, per object of manifest and of hooks, what the API
 // server refused ("Kind name: message"); empty when it accepted all of them.
-// serverSide: the release is server-side applied, hooks included.
-func DryRunApply(ctx context.Context, config *rest.Config, namespace, manifest string, hooks []helm.Hook, serverSide bool) ([]string, error) {
+// serverSide: the release is server-side applied, hooks included. base: the
+// manifest of the release's upgrade base (the revision Helm builds its current
+// objects from), the originals of a client-side release's patches; empty when
+// there is none.
+func DryRunApply(ctx context.Context, config *rest.Config, namespace, base, manifest string, hooks []helm.Hook, serverSide bool) ([]string, error) {
 	getter := newRESTGetter(config, namespace)
 	mapper, err := getter.ToRESTMapper()
 	if err != nil {
@@ -61,28 +74,46 @@ func DryRunApply(ctx context.Context, config *rest.Config, namespace, manifest s
 	if err != nil {
 		return nil, err
 	}
-	return dryRunApply(ctx, client, mapper, namespace, manifest, hooks, serverSide)
+	return dryRunApply(ctx, client, mapper, namespace, base, manifest, hooks, serverSide)
 }
 
-func dryRunApply(ctx context.Context, client dynamic.Interface, mapper meta.RESTMapper, namespace, manifest string, hooks []helm.Hook, serverSide bool) ([]string, error) {
+func dryRunApply(ctx context.Context, client dynamic.Interface, mapper meta.RESTMapper, namespace, base, manifest string, hooks []helm.Hook, serverSide bool) ([]string, error) {
 	var refused []string
 	force := true
-	apply := func(target dynamic.ResourceInterface, fields map[string]any, name string) error {
-		body, err := json.Marshal(fields)
+	apply := func(target dynamic.ResourceInterface, object *unstructured.Unstructured, _ *meta.RESTMapping) error {
+		body, err := json.Marshal(object.Object)
 		if err != nil {
 			return err
 		}
-		_, err = target.Patch(ctx, name, types.ApplyPatchType, body, metav1.PatchOptions{
+		_, err = target.Patch(ctx, object.GetName(), types.ApplyPatchType, body, metav1.PatchOptions{
 			DryRun: []string{metav1.DryRunAll}, FieldManager: helmFieldManager, Force: &force, FieldValidation: "Strict",
 		})
 		return err
 	}
-	if err := eachObject(mapper, client, namespace, manifest, &refused, apply); err != nil {
+	send := apply
+	// A hook object is created: strictly for a server-side release, as Helm
+	// applies it; with no field validation directive for a client-side one,
+	// as Helm's create (the server's default drops an unknown field with a
+	// warning).
+	createOptions := dryRun()
+	if !serverSide {
+		createOptions.FieldValidation = ""
+	}
+	if !serverSide {
+		originals, err := baseObjects(mapper, namespace, base)
+		if err != nil {
+			return nil, err
+		}
+		send = func(target dynamic.ResourceInterface, object *unstructured.Unstructured, mapping *meta.RESTMapping) error {
+			return patchClientSide(ctx, target, object, mapping, originals)
+		}
+	}
+	if err := eachObject(mapper, client, namespace, manifest, &refused, send); err != nil {
 		return nil, err
 	}
 	for _, hook := range hooks {
-		create := func(target dynamic.ResourceInterface, fields map[string]any, name string) error {
-			_, err := target.Create(ctx, &unstructured.Unstructured{Object: fields}, dryRun())
+		create := func(target dynamic.ResourceInterface, object *unstructured.Unstructured, mapping *meta.RESTMapping) error {
+			_, err := target.Create(ctx, object, createOptions)
 			if !apierrors.IsAlreadyExists(err) {
 				return err
 			}
@@ -90,7 +121,7 @@ func dryRunApply(ctx context.Context, client dynamic.Interface, mapper meta.REST
 			case replacesItsObject(hook):
 				return nil // deleted before it is created again
 			case serverSide:
-				return apply(target, fields, name) // Helm patches the existing object
+				return apply(target, object, mapping) // Helm patches the existing object
 			}
 			return fmt.Errorf("exists, and the hook's delete policy does not replace it: Helm will fail to create it")
 		}
@@ -101,24 +132,35 @@ func dryRunApply(ctx context.Context, client dynamic.Interface, mapper meta.REST
 	return refused, nil
 }
 
-// sender sends one object's fields to its resource.
-type sender func(target dynamic.ResourceInterface, fields map[string]any, name string) error
+// sender sends one object to its resource.
+type sender func(target dynamic.ResourceInterface, object *unstructured.Unstructured, mapping *meta.RESTMapping) error
 
 // eachObject sends every object of manifest — a list's items in its place,
 // as Helm applies them — through send at its resource (a namespaced one
 // without a namespace in namespace), adding what is refused.
 func eachObject(mapper meta.RESTMapper, client dynamic.Interface, namespace, manifest string, refused *[]string, send sender) error {
+	objects, err := manifestObjects(manifest)
+	if err != nil {
+		return err
+	}
+	for _, object := range objects {
+		sendObject(mapper, client, namespace, object, refused, send)
+	}
+	return nil
+}
+
+// manifestObjects are a manifest's objects, a list's items in its place.
+func manifestObjects(manifest string) ([]map[string]any, error) {
+	var out []map[string]any
 	for _, doc := range helm.SplitDocuments(manifest) {
 		// A plain map of our own, read through Unstructured's getters only.
 		var fields map[string]any
 		if err := yaml.Unmarshal([]byte(doc), &fields); err != nil {
-			return fmt.Errorf("rendered manifest: %w", err)
+			return nil, fmt.Errorf("rendered manifest: %w", err)
 		}
-		for _, object := range documentObjects(fields) {
-			sendObject(mapper, client, namespace, object, refused, send)
-		}
+		out = append(out, documentObjects(fields)...)
 	}
-	return nil
+	return out, nil
 }
 
 // documentObjects are a document's objects: itself, or a list's items.
@@ -153,17 +195,21 @@ func sendObject(mapper meta.RESTMapper, client dynamic.Interface, namespace stri
 	resource := client.Resource(mapping.Resource)
 	var target dynamic.ResourceInterface = resource
 	if mapping.Scope.Name() == meta.RESTScopeNameNamespace {
-		objectNamespace := object.GetNamespace()
-		if objectNamespace == "" {
-			objectNamespace = namespace
-			if metadata, ok := fields["metadata"].(map[string]any); ok {
-				metadata["namespace"] = namespace
-			}
-		}
-		target = resource.Namespace(objectNamespace)
+		defaultNamespace(object, namespace)
+		target = resource.Namespace(object.GetNamespace())
 	}
-	if err := send(target, fields, object.GetName()); err != nil {
+	if err := send(target, object, mapping); err != nil {
 		*refused = append(*refused, label+": "+err.Error())
+	}
+}
+
+// defaultNamespace gives a namespaced object without one the release's, as
+// Helm's builder does.
+func defaultNamespace(object *unstructured.Unstructured, namespace string) {
+	if object.GetNamespace() == "" {
+		if metadata, ok := object.Object["metadata"].(map[string]any); ok {
+			metadata["namespace"] = namespace
+		}
 	}
 }
 

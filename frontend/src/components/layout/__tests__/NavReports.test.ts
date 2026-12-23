@@ -1,15 +1,17 @@
 /**
- * NavReports.test.ts — the Reports section of the sidebar.
+ * NavReports.test.ts — the Reports section at the bottom of the sidebar.
  *
- * Port Forwards is offered everywhere except Server CE: Scout refuses
- * port-forward there, so the entry is hidden rather than left to fail. The
- * licence tiers that used to put lock badges here are gone. Kubeconfig is the
- * Desktop's and listed without a cluster too. Also kept: the DOM invariant —
- * no <button> nested in a <button>.
+ * Order: the cluster reports (dashboard first), then the Desktop's Clusters
+ * and Kubeconfig. Port Forwards is offered everywhere except Server CE: Scout
+ * refuses port-forward there, so the entry is hidden rather than left to fail.
+ * The section collapses to its header and remembers it; it does not open by
+ * itself for an open report but marks its header; in the sidebar's icon mode
+ * it always shows its icons and the icon mode never overwrites the choice.
+ * Also kept: the DOM invariant — no <button> nested in a <button>.
  */
 
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { mount, flushPromises } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import { ref, computed } from 'vue'
 import NavReports from '@/components/layout/NavReports.vue'
@@ -32,23 +34,15 @@ vi.mock('@/composables/useAppEdition', () => ({
   useAppEdition: () => ({ portForwardAvailable }),
 }))
 
+const pf = { activeSessionCount: 0 }
 vi.mock('@/stores/portForwardStore', () => ({
-  usePortForwardStore: () => ({
-    activeSessionCount: 0,
-  }),
-}))
-
-vi.mock('@/stores/pinnedReportsStore', () => ({
-  usePinnedReportsStore: () => ({
-    isPinned: () => false,
-    toggle: vi.fn(),
-  }),
+  usePortForwardStore: () => pf,
 }))
 
 const selectedCluster = ref<string | null>('prod')
 vi.mock('@/stores/contextStore', () => ({
   useContextStore: () => ({ cluster: selectedCluster }),
-  buildReportPath: () => '/reports/x',
+  buildReportPath: (report: string) => `/c/prod/reports/${report}`,
 }))
 
 let desktop = false
@@ -56,11 +50,14 @@ vi.mock('@/composables/usePlatform', () => ({
   isDesktopMode: () => desktop,
 }))
 
-// Sidebar utils — same pattern as NavCompact.test.ts (avoid context-injection error).
+// Sidebar utils — same pattern as NavCompact.test.ts (avoid context-injection
+// error); the state is a ref so a test can put the sidebar in icon mode.
+const sidebarState = ref<'expanded' | 'collapsed'>('expanded')
+const sidebarMobile = ref(false)
 vi.mock('@/components/ui/sidebar/utils', () => ({
   useSidebar: () => ({
-    isMobile: ref(false),
-    state: computed(() => 'expanded'),
+    isMobile: sidebarMobile,
+    state: computed(() => sidebarState.value),
     open: ref(true),
     setOpen: vi.fn(),
     openMobile: ref(false),
@@ -82,6 +79,8 @@ vi.mock('@/components/ui/sidebar/utils', () => ({
   SIDEBAR_WIDTH_STORAGE_KEY: 'vorp:sidebar_width',
 }))
 
+const COLLAPSED_KEY = 'vorp:sidebar:reportsCollapsed'
+
 const componentStubs = {
   SidebarGroup: { template: '<div><slot /></div>' },
   SidebarGroupLabel: { template: '<div><slot /></div>' },
@@ -91,13 +90,15 @@ const componentStubs = {
     template: '<button data-sidebar="menu-button" v-bind="$attrs" :data-active="isActive"><slot /></button>',
     props: ['tooltip', 'isActive'],
   },
-  SidebarMenuBadge: { template: '<span><slot /></span>' },
-  SidebarMenuAction: {
-    template:
-      '<button data-sidebar="menu-action" v-bind="$attrs" @click="$emit(\'click\')"><slot /></button>',
-    props: ['showOnHover', 'class'],
-    emits: ['click'],
-  },
+  SidebarMenuBadge: { template: '<span data-sidebar="menu-badge"><slot /></span>' },
+}
+
+function render() {
+  return mount(NavReports, { global: { stubs: componentStubs } })
+}
+
+function ids(wrapper: ReturnType<typeof render>): string[] {
+  return wrapper.findAll('[data-sidebar="menu-button"]').map(b => b.attributes('data-testid')!.replace('nav-report-', ''))
 }
 
 describe('NavReports', () => {
@@ -109,65 +110,160 @@ describe('NavReports', () => {
     identity.facts.isAdmin = true
     selectedCluster.value = 'prod'
     desktop = false
+    pf.activeSessionCount = 0
+    sidebarState.value = 'expanded'
+    sidebarMobile.value = false
+    localStorage.clear()
   })
 
-  test('lists Kubeconfig on Desktop only', () => {
-    expect(mount(NavReports, { global: { stubs: componentStubs } }).text()).not.toContain('Kubeconfig')
+  test('lists the dashboard first and the Desktop pages last', () => {
     desktop = true
-    expect(mount(NavReports, { global: { stubs: componentStubs } }).text()).toContain('Kubeconfig')
+    expect(ids(render())).toEqual(['cluster-dashboard', 'permissions', 'port-forwards', 'helm-releases', 'clusters', 'kubeconfig'])
   })
 
-  test('on Desktop with no cluster reports to show lists Kubeconfig alone, which opens its page', async () => {
+  test('lists Clusters and Kubeconfig on Desktop only', () => {
+    expect(ids(render())).toEqual(['cluster-dashboard', 'permissions', 'port-forwards', 'helm-releases'])
+  })
+
+  test('on Desktop with no cluster selected lists Clusters and Kubeconfig, which open their pages', async () => {
     desktop = true
-    const wrapper = mount(NavReports, { props: { clusterReports: false }, global: { stubs: componentStubs } })
+    selectedCluster.value = null
+    const wrapper = render()
     expect(wrapper.text()).toContain('Reports')
-    expect(wrapper.text()).not.toContain('Permissions')
-    expect(wrapper.text()).not.toContain('Helm Releases')
-    await wrapper.find('[data-testid="nav-kubeconfig"]').trigger('click')
+    expect(ids(wrapper)).toEqual(['clusters', 'kubeconfig'])
+    await wrapper.find('[data-testid="nav-report-kubeconfig"]').trigger('click')
     expect(mockPush).toHaveBeenCalledWith('/kubeconfig')
   })
 
   test('with no cluster selected and outside Desktop renders nothing', () => {
     selectedCluster.value = null
-    expect(mount(NavReports, { global: { stubs: componentStubs } }).text()).toBe('')
+    expect(render().find('[data-testid="nav-reports"]').exists()).toBe(false)
   })
 
-  test('lists Permissions, Port Forwards and Cluster Health where port-forward is offered', () => {
-    const wrapper = mount(NavReports, { global: { stubs: componentStubs } })
-    const text = wrapper.text()
-    expect(text).toContain('Permissions')
-    expect(text).toContain('Port Forwards')
-    expect(text).toContain('Cluster Health')
+  test('a cluster report opens on the selected cluster', async () => {
+    const wrapper = render()
+    await wrapper.find('[data-testid="nav-report-helm-releases"]').trigger('click')
+    expect(mockPush).toHaveBeenCalledWith('/c/prod/reports/helm-releases')
   })
 
   test('hides Port Forwards on Server CE', () => {
     portForwardAvailable.value = false
-    const wrapper = mount(NavReports, { global: { stubs: componentStubs } })
-    expect(wrapper.text()).toContain('Permissions')
-    expect(wrapper.text()).not.toContain('Port Forwards')
+    expect(ids(render())).not.toContain('port-forwards')
   })
 
-  test.each(['cluster-health', 'cluster-health-upgrade'])('lights Cluster Health on its %s tab', (name) => {
-    route.name = name
-    const wrapper = mount(NavReports, { global: { stubs: componentStubs } })
-    const button = wrapper.findAll('[data-sidebar="menu-button"]').find(b => b.text().includes('Cluster Health'))
-    expect(button?.attributes('data-active')).toBe('true')
-  })
-
-  test('hides Cluster Health from a known non-admin, not while unknown', () => {
+  test('hides the dashboard from a known non-admin, not while unknown', () => {
     identity.facts.isAdmin = false
-    expect(mount(NavReports, { global: { stubs: componentStubs } }).text()).not.toContain('Cluster Health')
+    expect(ids(render())).not.toContain('cluster-dashboard')
     identity.facts.isAdmin = null
-    expect(mount(NavReports, { global: { stubs: componentStubs } }).text()).toContain('Cluster Health')
+    expect(ids(render())).toContain('cluster-dashboard')
   })
 
-  test('renders no lock badges (there are no licence tiers)', () => {
-    const wrapper = mount(NavReports, { global: { stubs: componentStubs } })
-    expect(wrapper.findAll('svg.lucide-lock').length).toBe(0)
+  test.each([
+    ['cluster-dashboard', 'cluster-dashboard'],
+    ['cluster-dashboard-upgrade', 'cluster-dashboard'],
+    ['helm-release', 'helm-releases'],
+    ['cluster-page', 'clusters'],
+  ])('lights the item of route %s', (name, id) => {
+    desktop = true
+    route.name = name
+    const wrapper = render()
+    expect(wrapper.find(`[data-testid="nav-report-${id}"]`).attributes('data-active')).toBe('true')
+  })
+
+  test('shows the active port-forward sessions, capped at 99+', () => {
+    expect(render().find('[data-sidebar="menu-badge"]').exists()).toBe(false)
+    pf.activeSessionCount = 3
+    expect(render().find('[data-sidebar="menu-badge"]').text()).toBe('3')
+    pf.activeSessionCount = 120
+    expect(render().find('[data-sidebar="menu-badge"]').text()).toBe('99+')
+  })
+
+  test('collapses to its header and remembers it', async () => {
+    const wrapper = render()
+    await wrapper.find('[data-testid="nav-reports-toggle"]').trigger('click')
+    expect(ids(wrapper)).toEqual([])
+    expect(wrapper.text()).toContain('Reports')
+    expect(localStorage.getItem(COLLAPSED_KEY)).toBe('1')
+    expect(ids(render())).toEqual([])
+
+    await wrapper.find('[data-testid="nav-reports-toggle"]').trigger('click')
+    expect(ids(wrapper)).toContain('permissions')
+    expect(localStorage.getItem(COLLAPSED_KEY)).toBeNull()
+  })
+
+  test('an unknown stored value leaves the section open', () => {
+    localStorage.setItem(COLLAPSED_KEY, 'garbage')
+    expect(ids(render())).toContain('permissions')
+  })
+
+  test('collapsed, it does not open for an open report but marks its header', () => {
+    localStorage.setItem(COLLAPSED_KEY, '1')
+    expect(render().find('[data-testid="nav-reports-active-marker"]').exists()).toBe(false)
+    route.name = 'permissions'
+    const wrapper = render()
+    expect(ids(wrapper)).toEqual([])
+    expect(wrapper.find('[data-testid="nav-reports-active-marker"]').exists()).toBe(true)
+  })
+
+  test('the open section shows no marker', () => {
+    route.name = 'permissions'
+    expect(render().find('[data-testid="nav-reports-active-marker"]').exists()).toBe(false)
+  })
+
+  test('in icon mode it shows its icons though collapsed', async () => {
+    localStorage.setItem(COLLAPSED_KEY, '1')
+    sidebarState.value = 'collapsed'
+    const wrapper = render()
+    expect(ids(wrapper)).toContain('permissions')
+    sidebarState.value = 'expanded'
+    await flushPromises()
+    expect(wrapper.find('[data-testid="nav-reports"]').attributes('data-state')).toBe('closed')
+    expect(ids(wrapper)).toEqual([])
+  })
+
+  test('in icon mode a click on the hidden header does not change the wide sidebar\'s choice', async () => {
+    sidebarState.value = 'collapsed'
+    const wrapper = render()
+    // The header is hidden there by CSS; a click that still reaches it asks to close.
+    await wrapper.find('[data-testid="nav-reports-toggle"]').trigger('click')
+    expect(localStorage.getItem(COLLAPSED_KEY)).toBeNull()
+    sidebarState.value = 'expanded'
+    await flushPromises()
+    expect(ids(wrapper)).toContain('permissions')
+  })
+
+  test('an unreadable localStorage leaves the section open', () => {
+    localStorage.setItem(COLLAPSED_KEY, '1') // would collapse it, were it readable
+    const read = vi.spyOn(localStorage, 'getItem').mockImplementation(() => { throw new Error('denied') })
+    try {
+      expect(ids(render())).toContain('permissions')
+    } finally {
+      read.mockRestore()
+    }
+  })
+
+  test('an unwritable localStorage still collapses the section for the session', async () => {
+    const write = vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('quota') })
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const wrapper = render()
+      await wrapper.find('[data-testid="nav-reports-toggle"]').trigger('click')
+      expect(ids(wrapper)).toEqual([])
+      expect(error).toHaveBeenCalled()
+    } finally {
+      write.mockRestore()
+      error.mockRestore()
+    }
+  })
+
+  test('on the mobile sheet the choice applies as on a wide sidebar', () => {
+    localStorage.setItem(COLLAPSED_KEY, '1')
+    sidebarState.value = 'collapsed'
+    sidebarMobile.value = true
+    expect(ids(render())).toEqual([])
   })
 
   test('produces NO nested <button> in the rendered DOM', () => {
-    const wrapper = mount(NavReports, { global: { stubs: componentStubs } })
-    expect(wrapper.element.querySelectorAll('button button').length).toBe(0)
+    expect(render().element.querySelectorAll('button button').length).toBe(0)
   })
 })

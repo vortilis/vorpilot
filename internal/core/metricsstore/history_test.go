@@ -29,14 +29,14 @@ func TestNewHistoryWindow(t *testing.T) {
 		step       time.Duration
 		rate, peak string
 	}{
-		{time.Hour, 15 * time.Second, "300s", "75s"},
-		{6 * time.Hour, 90 * time.Second, "300s", "90s"},
-		{24 * time.Hour, 6 * time.Minute, "360s", "360s"},
-		{7 * 24 * time.Hour, 42 * time.Minute, "2520s", "2520s"},
+		{time.Hour, 30 * time.Second, "300s", "75s"},
+		{6 * time.Hour, 3 * time.Minute, "300s", "180s"},
+		{24 * time.Hour, 12 * time.Minute, "720s", "720s"},
+		{7 * 24 * time.Hour, 84 * time.Minute, "5040s", "5040s"},
 	}
 	for _, c := range cases {
 		w := newHistoryWindow(c.window, now, cfg)
-		if w.r.Step != c.step || w.points != 240 || w.rateWindow != c.rate || w.peakWindow != c.peak {
+		if w.r.Step != c.step || w.points != 120 || w.rateWindow != c.rate || w.peakWindow != c.peak {
 			t.Errorf("%s: step %s points %d rate %s peak %s", c.window, w.r.Step, w.points, w.rateWindow, w.peakWindow)
 		}
 		if w.r.End.Unix()%int64(c.step/time.Second) != 0 || w.r.End.After(now) {
@@ -256,18 +256,24 @@ func podRequest(name string) HistoryRequest {
 	return HistoryRequest{Target: Target{Kind: TargetPod, Namespace: "prod", Name: name, UID: "uid-" + name}, Window: time.Hour}
 }
 
+// podStep is the step of podRequest's window under the fixture's config, so
+// a test moves on by one step whatever the default number of points.
+func podStep(f *storeFixture) time.Duration {
+	return newHistoryWindow(time.Hour, f.clock.Now(), f.store.opts.Config).r.Step
+}
+
 func TestHistory_UsesKnownStoreWithoutCollecting(t *testing.T) {
 	f := historyFixture(t, nil)
 	f.query.answerRange("container_cpu_usage_seconds_total", RangeSeries{Points: []Point{{T: 0, V: 1}}})
 	instant := f.query.calls.Load()
-	f.clock.advance(f.store.opts.Config.CacheTTL * 3) // Cluster Health's result is long expired
+	f.clock.advance(f.store.opts.Config.CacheTTL * 3) // Cluster Dashboard's result is long expired
 	caller := identity.ContextWithIdentity(context.Background(), "alice", []string{"admins"})
 	history, err := f.store.History(caller, "c1", podRequest("web-0"))
 	if err != nil || history.Status != StatusStore || len(history.Series) != 1 || history.Series[0].Metric != MetricCPU {
 		t.Fatalf("got %+v, %v", history, err)
 	}
 	if f.query.calls.Load() != instant {
-		t.Fatal("a history must not collect Cluster Health")
+		t.Fatal("a history must not collect Cluster Dashboard")
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -285,7 +291,7 @@ func TestHistory_OneFlightPerStep(t *testing.T) {
 	if _, err := f.store.History(context.Background(), "c1", podRequest("web-0")); err != nil || f.query.rangeCalls.Load() != calls {
 		t.Fatal("the same object within one step is served from the cache")
 	}
-	f.clock.advance(15 * time.Second)
+	f.clock.advance(podStep(f))
 	f.store.History(context.Background(), "c1", podRequest("web-0"))
 	if f.query.rangeCalls.Load() == calls {
 		t.Fatal("the next step is a new history")
@@ -322,10 +328,10 @@ func TestHistory_UnreachableMarksStaleAtMostPerBackoff(t *testing.T) {
 	if !f.store.entries["c1"].staleMarked {
 		t.Fatal("an unreachable store marks the result stale")
 	}
-	// Cluster Health keeps its store: the fill collects from the known one
+	// Cluster Dashboard keeps its store: the fill collects from the known one
 	// (it answers instant queries) and never says "detecting".
 	if got := f.store.Get(context.Background(), "c1"); got.Status != StatusStore {
-		t.Fatalf("Cluster Health after markStale: %+v", got)
+		t.Fatalf("Cluster Dashboard after markStale: %+v", got)
 	}
 	if f.store.entries["c1"].staleMarked {
 		t.Fatal("the next publish clears the mark")
@@ -433,7 +439,7 @@ func TestHistory_RequestsFromKSMOrCurrentPods(t *testing.T) {
 		t.Fatalf("without KSM: %+v / %+v", history, history.Current)
 	}
 
-	f.clock.advance(15 * time.Second)
+	f.clock.advance(podStep(f))
 	f.query.answerRange("kube_pod_container_resource_requests",
 		RangeSeries{Labels: map[string]string{"resource": "cpu"}, Points: []Point{{T: 0, V: 0.5}}})
 	history, _ = f.store.History(context.Background(), "c1", request)

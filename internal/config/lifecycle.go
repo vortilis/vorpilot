@@ -31,7 +31,7 @@ type LifecycleConfig struct {
 	AccessScope        AccessScopeConfig        `json:"access_scope"`        // Desktop access scope
 	SubscriptionRepair SubscriptionRepairConfig `json:"subscription_repair"` // replaced periodic bulk sync
 	KubeletStats       KubeletStatsConfig       `json:"kubelet_stats"`       // StatsService
-	MetricsStore       MetricsStoreConfig       `json:"metrics_store"`       // Cluster Health from Prometheus / VictoriaMetrics
+	MetricsStore       MetricsStoreConfig       `json:"metrics_store"`       // Cluster Dashboard from Prometheus / VictoriaMetrics
 	ResourceSchema     ResourceSchemaConfig     `json:"resource_schema"`     // GetResourceSchema reads of OpenAPI v3
 	Download           DownloadConfig           `json:"download"`            // DownloadFile backpressure
 	Sessions           SessionsConfig           `json:"sessions"`            // TTL reaper

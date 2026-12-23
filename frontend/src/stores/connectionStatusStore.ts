@@ -2,7 +2,7 @@
  * connectionStatusStore.ts — Global "active view connection health" channel.
  *
  * Bridges a per-page connection-loss signal (heterogeneous across views — resource
- * tables, Cluster Health, later logs/exec/detail) to the global StatusBar, which
+ * tables, Cluster Dashboard, later logs/exec/detail) to the global StatusBar, which
  * recolors when the CURRENTLY-VISIBLE page's data stream is degraded. Same
  * write-on-view / read-in-global-chrome shape as focusedResourceStore.
  *
@@ -18,7 +18,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
 export interface ConnectionStatus {
-  /** Stable id of the publishing view (e.g. 'resource-list', 'cluster-health'). */
+  /** Stable id of the publishing view (e.g. 'resource-list', 'cluster-dashboard'). */
   owner: string
   /** Cluster the status belongs to — StatusBar shows it only for the active cluster. */
   clusterId: string

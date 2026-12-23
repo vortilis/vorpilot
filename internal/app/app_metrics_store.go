@@ -1,4 +1,4 @@
-// app_metrics_store.go builds the metrics-store source of Cluster Health
+// app_metrics_store.go builds the metrics-store source of Cluster Dashboard
 // on the ClusterManager: fills read with each cluster's base
 // identity (BackgroundRestConfig — Scout's ServiceAccount, a remote cluster's
 // own credential, the kubeconfig user), a 401 goes through the cluster layer's

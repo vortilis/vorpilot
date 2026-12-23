@@ -441,7 +441,7 @@ func (b *ScoutBackend) WatchNamespaceEvents(req WatchNamespaceEventsRequest) err
 		// Build filter from request.
 		// ⚠️ Limitation: proto NamespaceEventFilter.Type accepts single string.
 		// If req.Types has multiple elements, only the first is used.
-		// For health dashboard this is fine — always ["Warning"].
+		// For Cluster Dashboard this is fine — always ["Warning"].
 		var filter *scoutv1.NamespaceEventFilter
 		if len(req.Types) > 0 {
 			if len(req.Types) > 1 {

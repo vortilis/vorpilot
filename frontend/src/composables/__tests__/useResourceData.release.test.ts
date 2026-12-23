@@ -280,7 +280,7 @@ describe('useResourceData — slot release', () => {
 
   test('a view opened while paused claims the cached slot and reads it as cached / stale', async () => {
     gate.canSubscribe.value = false
-    cacheMock.slot = staleCachedSlot() // e.g. the pods slot Cluster Health just released
+    cacheMock.slot = staleCachedSlot() // e.g. the pods slot Cluster Dashboard just released
     const wrapper = mount(List)
     mounted.push(wrapper)
     await nextTick()

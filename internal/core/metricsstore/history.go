@@ -1,14 +1,14 @@
 // history.go — the usage history of one object on a detail page:
 // CPU and memory of a pod, a workload's pods (past ReplicaSets and CronJob
 // runs included), a namespace's pods, a node, the whole cluster (Cluster
-// Health); a claim's fill and its forecast; requests and limits and restart
+// Dashboard); a claim's fill and its forecast; requests and limits and restart
 // marks when kube-state-metrics is in the store.
 //
 // Source. A history uses the store the cluster's entry already knows and
-// never collects Cluster Health for it: while an endpoint is known it is used
+// never collects Cluster Dashboard for it: while an endpoint is known it is used
 // as is, a fill running or not. Only a cluster with no
 // known store goes through Get — detection, backoff, "detecting" — like
-// Cluster Health.
+// Cluster Dashboard.
 //
 // Failures. The store answering with a refusal of
 // its own (the query was too heavy, its answer too large) means the store is
@@ -16,7 +16,7 @@
 // answering (no endpoints, the proxy cannot reach it, a transport failure)
 // marks the entry's result stale — at most once per RetryBackoffMin since it
 // was collected — so the next request starts an ordinary fill: a collection
-// from the known store, and a detection only if that fails. Cluster Health
+// from the known store, and a detection only if that fails. Cluster Dashboard
 // keeps the previous result meanwhile; a store really gone ends in "none" and
 // the history's section disappears.
 //

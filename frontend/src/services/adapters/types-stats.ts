@@ -100,7 +100,7 @@ export type UsageTargetKind =
   | 'Node' | 'PersistentVolumeClaim'
   /** Every pod of a namespace: name is the namespace, namespace is empty. */
   | 'Namespace'
-  /** The whole cluster's nodes (Cluster Health): no name, no namespace. */
+  /** The whole cluster's nodes (Cluster Dashboard): no name, no namespace. */
   | 'Cluster'
 
 export type UsageWindow = '1h' | '6h' | '24h' | '7d'

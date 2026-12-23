@@ -5,7 +5,7 @@
     sparklines with their references, the notes that explain gaps. Hidden
     when the cluster has no store, the target has no history for this user, or
     Scout is too old. Used by the detail-page section (UsageHistorySection)
-    and by Cluster Health.
+    and by Cluster Dashboard.
   -->
   <fieldset v-if="state === 'ready'" class="section-card" data-testid="usage-history">
     <!-- The title on the top line at the left, the window switch at the right (like the charts' frames). -->

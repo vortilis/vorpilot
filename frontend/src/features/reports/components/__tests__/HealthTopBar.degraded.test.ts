@@ -1,5 +1,5 @@
 /**
- * HealthTopBar.degraded.test.ts — the Cluster Health connection dot: a
+ * HealthTopBar.degraded.test.ts — the Cluster Dashboard connection dot: a
  * DEGRADED remote cluster gets a solid amber dot whose title names the
  * reason and says sessions stay open; unreachable stays red, live shows none.
  * The hero gauges are stubbed: only the dot is under test.

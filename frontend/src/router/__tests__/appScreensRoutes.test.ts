@@ -1,8 +1,10 @@
 /**
  * appScreensRoutes.test.ts — every screen of lib/appScreens.ts is a route of
  * the app: an app screen's path, a cluster report's segment under /c/:cluster.
- * What's new links there; a renamed route would otherwise fall through to the
- * catch-all redirect home without a word.
+ * What's new and the sidebar link there; a renamed route would otherwise fall
+ * through to a catch-all redirect without a word — home, or for an unknown
+ * report the cluster's default screen — so a screen must resolve to a named
+ * route that redirects nowhere.
  */
 import { describe, test, expect, vi } from 'vitest'
 
@@ -28,6 +30,7 @@ describe('app screens', () => {
     const path = screen.path ?? `/c/dev/reports/${screen.report}`
     const resolved = router.resolve(path)
     expect(resolved.matched.length, path).toBeGreaterThan(0)
-    expect(resolved.matched.at(-1)?.path, path).not.toBe('/:pathMatch(.*)*')
+    expect(resolved.name, path).toBeTruthy()
+    expect(resolved.matched.some(r => r.redirect), path).toBe(false)
   })
 })

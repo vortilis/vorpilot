@@ -1,5 +1,5 @@
 /**
- * useHealthEvents.test.ts — Dedup tests for Health dashboard events composable.
+ * useHealthEvents.test.ts — Dedup tests for the Cluster Dashboard events composable.
  *
  * Validates UID-primary dedup with composite-key fallback (reason+kind+ns+name+source+message).
  * Regression guard: missing `source` + `message` in prior key caused

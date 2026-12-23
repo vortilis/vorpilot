@@ -1,5 +1,5 @@
 /**
- * useHealthStats.ts — Composable for Cluster Health usage: the cluster's
+ * useHealthStats.ts — Composable for Cluster Dashboard usage: the cluster's
  * metrics store first (GetClusterUsage), kubelet (GetNodeStats) for
  * the rest.
  *
@@ -12,7 +12,7 @@
  * Aggregates: CPU/RAM cluster totals, PVC usage (deduped), node disk usage.
  * Per-node cache retains last-known-good data for unreachable nodes (marked isStale).
  * Failed nodes are automatically retried with exponential backoff via retryQueue.
- * Lifecycle managed by orchestrator (useClusterHealth). No KeepAlive.
+ * Lifecycle managed by orchestrator (useClusterDashboard). No KeepAlive.
  */
 import { ref, watch, onUnmounted, type Ref } from 'vue'
 import { useScoutClient } from '@/services/scoutClient'

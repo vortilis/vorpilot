@@ -149,7 +149,7 @@ describe('the releases data', () => {
 describe('appScreenPath', () => {
   it('a cluster report under the selected cluster, else the Clusters report', () => {
     expect(appScreenPath('kubeconfig', () => null)).toBe('/kubeconfig')
-    expect(appScreenPath('cluster-health', r => `/c/dev/reports/${r}`)).toBe('/c/dev/reports/cluster-health')
-    expect(appScreenPath('cluster-health', () => null)).toBe('/clusters')
+    expect(appScreenPath('cluster-dashboard', r => `/c/dev/reports/${r}`)).toBe('/c/dev/reports/cluster-dashboard')
+    expect(appScreenPath('cluster-dashboard', () => null)).toBe('/clusters')
   })
 })

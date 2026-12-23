@@ -1,5 +1,5 @@
 /**
- * healthAggregation.ts — Pure aggregation functions for Cluster Health Dashboard.
+ * healthAggregation.ts — Pure aggregation functions for Cluster Dashboard.
  *
  * No side effects, no Vue reactivity, no API calls.
  * Designed for unit testing without mocking.

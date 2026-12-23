@@ -39,7 +39,7 @@ type StatsServiceClient interface {
 	GetClusterUsage(ctx context.Context, in *GetClusterUsageRequest, opts ...grpc.CallOption) (*GetClusterUsageResponse, error)
 	// GetUsageHistory returns one object's usage over a window from
 	// the cluster's metrics store, for its detail page (or the whole cluster's,
-	// for Cluster Health). Scout builds every query from the object; the client
+	// for Cluster Dashboard). Scout builds every query from the object; the client
 	// sends none. The caller must be allowed to get the object itself (the
 	// gate; for a namespace, to list its pods; for the cluster, to list nodes);
 	// the data is read with the cluster's base identity. Never an error for a
@@ -101,7 +101,7 @@ type StatsServiceServer interface {
 	GetClusterUsage(context.Context, *GetClusterUsageRequest) (*GetClusterUsageResponse, error)
 	// GetUsageHistory returns one object's usage over a window from
 	// the cluster's metrics store, for its detail page (or the whole cluster's,
-	// for Cluster Health). Scout builds every query from the object; the client
+	// for Cluster Dashboard). Scout builds every query from the object; the client
 	// sends none. The caller must be allowed to get the object itself (the
 	// gate; for a namespace, to list its pods; for the cluster, to list nodes);
 	// the data is read with the cluster's base identity. Never an error for a

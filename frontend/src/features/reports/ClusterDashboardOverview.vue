@@ -1,17 +1,17 @@
 <!--
-  ClusterHealthOverview - the Overview tab of Cluster Health: nodes, pods,
-  CPU/RAM, usage history, storage, network and alerts, all live.
+  ClusterDashboardOverview - the Overview tab of Cluster Dashboard: nodes,
+  pods, CPU/RAM, usage history, storage, network and alerts, all live.
 
   Layout: HealthTopBar full width, body CSS grid lg:grid-cols-3.
-  Data: useClusterHealth orchestrator composable; its streams live while this
-  tab is shown and stop when another tab is.
-  Route: /c/:cluster/reports/cluster-health (name 'cluster-health')
+  Data: useClusterDashboard orchestrator composable; its streams live while
+  this tab is shown and stop when another tab is.
+  Route: /c/:cluster/reports/cluster-dashboard (name 'cluster-dashboard')
 -->
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { Lock } from 'lucide-vue-next'
-import { useClusterHealth } from './composables/useClusterHealth'
+import { useClusterDashboard } from './composables/useClusterDashboard'
 import { useConnectionStatusReporter } from '@/composables/useConnectionStatusReporter'
 import { noAccessMessage } from '@/composables/useResourceAccessState'
 import { degradedConnectionText } from '@/lib/remoteClusterStatus'
@@ -39,7 +39,7 @@ const {
   ingressIssues,
   networkPolicies,
   restartAll,
-} = useClusterHealth(clusterId)
+} = useClusterDashboard(clusterId)
 
 // Which source the CPU/RAM/disk/PVC numbers came from.
 const usageSourceText = computed(() => describeUsageSource(usageSource.value))
@@ -49,7 +49,7 @@ const usageHistoryTarget = computed(() => ({ clusterId: clusterId.value, kind: '
 const allocatable = computed(() => allocatableReferences(cpuTotal.value.capacity, ramTotal.value.capacity))
 
 // Publish stream-connection state to the global StatusBar. connectionHealth
-// here is the worst-of-two (nodes + network) from useClusterHealth; 'live'/null → no signal.
+// here is the worst-of-two (nodes + network) from useClusterDashboard; 'live'/null → no signal.
 const connectionStatusMessage = computed<string | null>(() => {
   switch (connectionHealth.value) {
     case 'unreachable': return 'Cluster unreachable — data is frozen'
@@ -59,7 +59,7 @@ const connectionStatusMessage = computed<string | null>(() => {
     default: return null
   }
 })
-useConnectionStatusReporter('cluster-health', clusterId, connectionStatusMessage)
+useConnectionStatusReporter('cluster-dashboard', clusterId, connectionStatusMessage)
 
 const noAccessText = computed(() => {
   const parts = deniedKinds.value.length > 1 ? 'those parts of the report stay' : 'that part of the report stays'

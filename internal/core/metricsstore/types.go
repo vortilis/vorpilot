@@ -1,4 +1,4 @@
-// Package metricsstore reads Cluster Health usage — node CPU, memory and disk,
+// Package metricsstore reads Cluster Dashboard usage — node CPU, memory and disk,
 // PVC fill — from a Prometheus-compatible store found in the cluster itself:
 // Prometheus (plain or through the Prometheus Operator),
 // VictoriaMetrics single / cluster, Thanos Query, Mimir / Cortex query API.

@@ -35,7 +35,7 @@ import { getViewConfig } from '@/config/resourceViewConfig'
 import { stripColumnTerms } from '@/lib/filterParser'
 import { buildEffectivePath } from '@/lib/parseViewFilters'
 import { consumeSavedRoute, isDesktopMode } from '@/composables/usePlatform'
-import { CLUSTER_HEALTH_TABS } from '@/features/reports/clusterHealthTabs'
+import { CLUSTER_DASHBOARD_TABS } from '@/features/reports/clusterDashboardTabs'
 import AppLayout from '@/layouts/AppLayout.vue'
 import { trackPreviousRoute } from './previousRoute'
 
@@ -100,10 +100,14 @@ const SettingsPage = () => import('@/features/settings/SettingsPage.vue')
  */
 export const APP_LAYOUT_ROUTE = 'app'
 
-/** Where the legacy /clusters/:id led (kept off Desktop): the cluster's default view. */
-function legacyClusterRedirect(clusterId: string): string {
+/**
+ * A cluster's default view: Cluster Dashboard, or pods for a known non-admin
+ * (the dashboard is admin-only). Where /c/:cluster, its /overview, the legacy
+ * /clusters/:id (kept off Desktop) and an unknown report lead.
+ */
+function clusterDefaultPath(clusterId: string): string {
   const cluster = encodeURIComponent(clusterId)
-  return isKnownNonAdmin() ? `/c/${cluster}/pods` : `/c/${cluster}/reports/cluster-health`
+  return isKnownNonAdmin() ? `/c/${cluster}/pods` : `/c/${cluster}/reports/cluster-dashboard`
 }
 
 const routes: RouteRecordRaw[] = [
@@ -166,28 +170,16 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'c/:cluster',
         children: [
-          // Default redirect: admin -> cluster-health, non-admin -> pods
+          // Default redirect: admin -> cluster-dashboard, non-admin -> pods
           {
             path: '',
-            redirect: (to) => {
-              const cluster = encodeURIComponent(to.params.cluster as string)
-              if (isKnownNonAdmin()) {
-                return `/c/${cluster}/pods`
-              }
-              return `/c/${cluster}/reports/cluster-health`
-            },
+            redirect: (to) => clusterDefaultPath(to.params.cluster as string),
           },
 
-          // Overview redirects to cluster health dashboard (or pods for non-admin)
+          // Overview redirects to the cluster dashboard (or pods for non-admin)
           {
             path: 'overview',
-            redirect: (to) => {
-              const cluster = encodeURIComponent(to.params.cluster as string)
-              if (isKnownNonAdmin()) {
-                return `/c/${cluster}/pods`
-              }
-              return `/c/${cluster}/reports/cluster-health`
-            },
+            redirect: (to) => clusterDefaultPath(to.params.cluster as string),
           },
 
           // YAML view (MUST be before :resourceType/:name)
@@ -298,13 +290,24 @@ const routes: RouteRecordRaw[] = [
             meta: { isReport: true, hasBackNav: true, reopenOnIdentity: true },
           },
 
-          // Cluster Health Dashboard (admin-gated). Its tabs are child routes
-          // (clusterHealthTabs.ts), so a link opens a tab; the default tab
-          // keeps the name 'cluster-health'. The children inherit the meta,
-          // and the gate runs on entering any of them.
+          // A report this build does not have — a link to a renamed or removed
+          // report, or a tab of an older build reloading its path after an
+          // update — opens the cluster's default view instead of the page of a
+          // resource kind called "reports" (:resourceType/:name below would
+          // take it). Every static report path ranks above it, wherever it
+          // is declared here.
           {
-            path: 'reports/cluster-health',
-            component: () => import('@/features/reports/ClusterHealthView.vue'),
+            path: 'reports/:pathMatch(.*)*',
+            redirect: (to) => clusterDefaultPath(to.params.cluster as string),
+          },
+
+          // Cluster Dashboard (admin-gated). Its tabs are child routes
+          // (clusterDashboardTabs.ts), so a link opens a tab; the default tab
+          // carries the name 'cluster-dashboard'. The children inherit the
+          // meta, and the gate runs on entering any of them.
+          {
+            path: 'reports/cluster-dashboard',
+            component: () => import('@/features/reports/ClusterDashboardView.vue'),
             meta: { isReport: true, hasBackNav: true, reopenOnIdentity: true, unavailableBody: true },
             beforeEnter: (to) => {
               if (isKnownNonAdmin()) {
@@ -312,7 +315,7 @@ const routes: RouteRecordRaw[] = [
               }
               // undefined return = proceed normally
             },
-            children: CLUSTER_HEALTH_TABS.map((tab) => ({ path: tab.path, name: tab.routeName, component: tab.component })),
+            children: CLUSTER_DASHBOARD_TABS.map((tab) => ({ path: tab.path, name: tab.routeName, component: tab.component })),
           },
 
           // Create from a form: a kind's own form (createTargets.ts), or the generic page for any other kind.
@@ -361,7 +364,7 @@ const routes: RouteRecordRaw[] = [
         name: 'cluster-page',
         component: () => import('@/features/clusters/ClusterPageView.vue'),
         meta: { hasBackNav: true },
-        beforeEnter: (to) => (isDesktopMode() ? undefined : legacyClusterRedirect(to.params.context as string)),
+        beforeEnter: (to) => (isDesktopMode() ? undefined : clusterDefaultPath(to.params.context as string)),
       },
 
       // Anything else goes home: a link to a page this build does not have

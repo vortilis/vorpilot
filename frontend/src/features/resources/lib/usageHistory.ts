@@ -183,8 +183,8 @@ export function quotaReferences(quotas: Record<string, unknown>[]): ExtraReferen
 
 /**
  * The cluster's allocatable CPU and memory as references — what Cluster
- * Health's gauges sum over the nodes it reads (CPU in nanocores, memory in
- * bytes).
+ * Dashboard's gauges sum over the nodes it reads (CPU in nanocores, memory
+ * in bytes).
  */
 export function allocatableReferences(cpuNanoCores: number, memoryBytes: number): ExtraReferences {
   return {

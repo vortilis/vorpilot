@@ -17,7 +17,7 @@
  */
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { RefreshCw, ExternalLink, Shield, Package, Activity, Cable } from 'lucide-vue-next'
+import { RefreshCw, ExternalLink } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import ReportPageHeader from '@/features/reports/components/ReportPageHeader.vue'
 import { useClustersStore } from '@/stores/clustersStore'
@@ -28,6 +28,7 @@ import { useAppEdition } from '@/composables/useAppEdition'
 import { useKubeconfigView } from '@/features/kubeconfig/useKubeconfigView'
 import { clusterLabel } from '@/lib/clusterDisplay'
 import { contextsById } from './lib/kubeconfigContexts'
+import { clusterPageReports } from './lib/clusterPageReports'
 import { useClusterDiagnosis } from './useClusterDiagnosis'
 import { useClusterPageFacts } from './useClusterPageFacts'
 import { refreshCloudIdentity, useCloudSignInState } from './useCloudContextSignIn'
@@ -83,17 +84,12 @@ function open(): void {
   if (cluster.value) void openCluster(cluster.value, ctx => router.push(buildClusterPath(ctx)))
 }
 
-const reports = computed(() => [
-  { id: 'permissions', label: 'Permissions', icon: Shield },
-  { id: 'helm-releases', label: 'Helm releases', icon: Package },
-  { id: 'cluster-health', label: 'Cluster health', icon: Activity },
-  ...(portForwardAvailable.value ? [{ id: 'port-forwards', label: 'Port forwards', icon: Cable }] : []),
-])
+const reports = computed(() => clusterPageReports(portForwardAvailable.value))
 
 // Not buildReportPath: it adds the namespace of the selected cluster, which
 // means nothing in this one.
-function openReport(id: string): void {
-  void router.push(`/c/${encodeURIComponent(context.value)}/reports/${id}`)
+function openReport(report: string): void {
+  void router.push(`/c/${encodeURIComponent(context.value)}/reports/${report}`)
 }
 </script>
 
@@ -158,7 +154,7 @@ function openReport(id: string): void {
           <section class="space-y-2" data-testid="cluster-page-reports">
             <h2 class="text-sm font-semibold">Reports</h2>
             <div class="flex flex-wrap gap-2">
-              <Button v-for="report in reports" :key="report.id" size="sm" variant="outline" :data-testid="`cluster-report-${report.id}`" @click="openReport(report.id)">
+              <Button v-for="report in reports" :key="report.id" size="sm" variant="outline" :data-testid="`cluster-report-${report.id}`" @click="openReport(report.report)">
                 <component :is="report.icon" class="size-4" />
                 {{ report.label }}
               </Button>

@@ -52,8 +52,8 @@ describe('buildReportPath', () => {
   })
 
   test('builds path with explicit clusterId', () => {
-    const result = buildReportPath('cluster-health', 'my-cluster')
-    expect(result).toBe('/c/my-cluster/reports/cluster-health')
+    const result = buildReportPath('cluster-dashboard', 'my-cluster')
+    expect(result).toBe('/c/my-cluster/reports/cluster-dashboard')
   })
 
   test('builds path with different report paths', () => {
@@ -66,17 +66,17 @@ describe('buildReportPath', () => {
     // Directly set cluster ref (bypass setCluster to avoid subscription side effects)
     contextStore.cluster = 'fallback-cluster'
 
-    const result = buildReportPath('cluster-health')
-    expect(result).toBe('/c/fallback-cluster/reports/cluster-health')
+    const result = buildReportPath('cluster-dashboard')
+    expect(result).toBe('/c/fallback-cluster/reports/cluster-dashboard')
   })
 
   test('returns null when no clusterId and contextStore.cluster is null', () => {
-    const result = buildReportPath('cluster-health')
+    const result = buildReportPath('cluster-dashboard')
     expect(result).toBeNull()
   })
 
   test('returns null when clusterId is null and contextStore.cluster is null', () => {
-    const result = buildReportPath('cluster-health', null)
+    const result = buildReportPath('cluster-dashboard', null)
     expect(result).toBeNull()
   })
 
@@ -84,25 +84,25 @@ describe('buildReportPath', () => {
     const contextStore = useContextStore()
     contextStore.cluster = 'store-cluster'
 
-    const result = buildReportPath('cluster-health', 'explicit-cluster')
-    expect(result).toBe('/c/explicit-cluster/reports/cluster-health')
+    const result = buildReportPath('cluster-dashboard', 'explicit-cluster')
+    expect(result).toBe('/c/explicit-cluster/reports/cluster-dashboard')
   })
 
   test('encodes ARN cluster name with special characters', () => {
-    const result = buildReportPath('cluster-health', 'arn:aws:eks:eu-west-1:123456789:cluster/my-app')
-    expect(result).toBe('/c/arn%3Aaws%3Aeks%3Aeu-west-1%3A123456789%3Acluster%2Fmy-app/reports/cluster-health')
+    const result = buildReportPath('cluster-dashboard', 'arn:aws:eks:eu-west-1:123456789:cluster/my-app')
+    expect(result).toBe('/c/arn%3Aaws%3Aeks%3Aeu-west-1%3A123456789%3Acluster%2Fmy-app/reports/cluster-dashboard')
   })
 
   test('encodes percent sign in cluster name', () => {
-    const result = buildReportPath('cluster-health', 'cluster%name')
-    expect(result).toBe('/c/cluster%25name/reports/cluster-health')
+    const result = buildReportPath('cluster-dashboard', 'cluster%name')
+    expect(result).toBe('/c/cluster%25name/reports/cluster-dashboard')
   })
 
   test('opens a namespaced report at the current namespace, the others at none', () => {
     const contextStore = useContextStore()
     contextStore.namespace = 'team a'
     expect(buildReportPath('helm-releases', 'c1')).toBe('/c/c1/reports/helm-releases?ns=team%20a')
-    expect(buildReportPath('cluster-health', 'c1')).toBe('/c/c1/reports/cluster-health')
+    expect(buildReportPath('cluster-dashboard', 'c1')).toBe('/c/c1/reports/cluster-dashboard')
     contextStore.namespace = null
     expect(buildReportPath('helm-releases', 'c1')).toBe('/c/c1/reports/helm-releases')
   })
@@ -111,7 +111,7 @@ describe('buildReportPath', () => {
     const contextStore = useContextStore()
     contextStore.cluster = 'arn:aws:eks:us-east-1:999:cluster/prod'
 
-    const result = buildReportPath('cluster-health')
-    expect(result).toBe('/c/arn%3Aaws%3Aeks%3Aus-east-1%3A999%3Acluster%2Fprod/reports/cluster-health')
+    const result = buildReportPath('cluster-dashboard')
+    expect(result).toBe('/c/arn%3Aaws%3Aeks%3Aus-east-1%3A999%3Acluster%2Fprod/reports/cluster-dashboard')
   })
 })
