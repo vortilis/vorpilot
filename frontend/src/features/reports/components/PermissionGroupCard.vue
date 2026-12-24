@@ -89,7 +89,9 @@ const resourceChipSize = computed(() => {
         <template v-for="(res, idx) in group.resources" :key="`${res.apiGroup}/${res.resource}-${idx}`">
           <Tooltip v-if="res.resourceNames?.length">
             <TooltipTrigger as-child>
+              <!-- Focusable: the names are nowhere else on the page. -->
               <span
+                tabindex="0"
                 class="inline-flex items-center gap-1 rounded-xs border border-border bg-muted/50 font-mono cursor-default"
                 :class="resourceChipSize"
               >

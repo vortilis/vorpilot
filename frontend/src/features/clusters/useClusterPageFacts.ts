@@ -34,9 +34,10 @@ export interface ClusterPageFacts {
   refresh: () => Promise<void>
 }
 
-/** A rule that grants every verb on every resource of every group (cluster-admin). */
+/** A rule that grants every verb on every resource of every group (cluster-admin), not only on objects by name. */
 function grantsEverything(set: PermissionSet | undefined): boolean {
-  return !!set?.resourceRules.some(r => r.verbs.includes('*') && r.apiGroups.includes('*') && r.resources.includes('*'))
+  return !!set?.resourceRules.some(r =>
+    !r.resourceNames?.length && r.verbs.includes('*') && r.apiGroups.includes('*') && r.resources.includes('*'))
 }
 
 export function useClusterPageFacts(context: () => string, healthy: () => boolean): ClusterPageFacts {

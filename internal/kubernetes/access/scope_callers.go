@@ -29,7 +29,7 @@ func (s *Scope) computeForCallers(ctx context.Context, client kubernetes.Interfa
 	// The baseline review first: it also tells whether the cluster lets the
 	// review client act as its review identity at all.
 	baselineCtx, cancel := context.WithTimeout(ctx, cfg.SingleTimeout)
-	baseline, _, baselineErr := rulesReview(baselineCtx, client, baselineNamespace())
+	baseline, _, baselineErr := rulesReview(baselineCtx, client, BaselineNamespace())
 	cancel()
 	if problem := s.registry.reviewProblem(baselineErr); problem != "" {
 		return problemEvaluation(problem), nil

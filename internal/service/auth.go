@@ -4,25 +4,23 @@
 // SelfSubjectRulesReview to query effective permissions for the current user.
 //
 // Provides two methods:
-// - GetPermissionsSummary: cluster-scope permissions only (fast)
-// - GetAllPermissions: cluster + per-namespace permissions with aggregation
+//   - GetPermissionsSummary: what the caller may do across the cluster (one query)
+//   - GetAllPermissions: that and the permissions in each namespace; it answers
+//     in time with what it has and names the namespaces it did not get to
 //
-// The Desktop namespace scope (SetNamespaceScope / GetNamespaceScope)
-// lives in auth_scope.go; the single create check
-// (CheckCreateAccess) in auth_create_access.go.
-//
-// All returned PermissionSets include wildcard propagation: verbs from wildcard
-// rules (*/* , group/* , */resource) are merged into matching specific entries
-// so that every field reflects effective K8s RBAC permissions.
+// The namespace scope (SetNamespaceScope / GetNamespaceScope) lives in
+// auth_scope.go; the single create check (CheckCreateAccess) in
+// auth_create_access.go; how the rules of a review become the report's entries
+// in auth_rules.go.
 package service
 
 import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
+	"slices"
 	"sync"
-	"sync/atomic"
+	"time"
 
 	"golang.org/x/sync/errgroup"
 	"google.golang.org/grpc/codes"
@@ -34,11 +32,14 @@ import (
 	"vortilis.com/vorpilot/internal/k8sstatus"
 	"vortilis.com/vorpilot/internal/kubernetes"
 	"vortilis.com/vorpilot/internal/kubernetes/access"
+	"vortilis.com/vorpilot/internal/kubernetes/informer"
 	logpkg "vortilis.com/vorpilot/pkg/logger"
 
 	// K8s authorization API
 	authorizationv1 "k8s.io/api/authorization/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	k8sclient "k8s.io/client-go/kubernetes"
 )
 
 // AuthService implements gRPC AuthService for RBAC permissions queries.
@@ -50,8 +51,13 @@ type AuthService struct {
 	logger         *logpkg.Logger
 	config         *config.AuthConfig // Passed as &cfg.Lifecycle.Auth from app.go
 
-	// accessRegistry is the Desktop access scope (auth_scope.go);
-	// nil on every other deployment. Set once at wiring.
+	// reviewClient builds the client of the rules reviews, acting as the caller.
+	// Its request rate follows ConcurrencyLimit: at client-go's default (5 a
+	// second) a report over some hundred namespaces ran out of its time.
+	reviewClient func(ctx context.Context, clusterID string) (k8sclient.Interface, error)
+
+	// accessRegistry is the access scope (auth_scope.go); nil where the
+	// deployment has none. Set once at wiring.
 	accessRegistry *access.Registry
 }
 
@@ -65,6 +71,7 @@ func NewAuthService(
 		clusterManager: clusterManager,
 		logger:         logger,
 		config:         config,
+		reviewClient:   kubernetes.NewAccessBackend(clusterManager, config.ConcurrencyLimit).ClientFor,
 	}
 }
 
@@ -76,12 +83,8 @@ type authorizationReviewer interface {
 // Compile-time interface check
 var _ pbv1.AuthServiceServer = (*AuthService)(nil)
 
-// getPermissionsForNamespace calls SelfSubjectRulesReview for a single namespace.
-// Returns PermissionSet with resolved effective permissions — wildcard verbs
-// (*/* , group/* , */resource) are propagated into matching specific entries.
-//
-// NOTE: ResourceNames are dropped during wildcard resolution (same as aggregation).
-// Use namespace="" for cluster-scoped permissions.
+// getPermissionsForNamespace calls SelfSubjectRulesReview for a single namespace
+// and resolves its rules (resolveWildcardVerbs).
 func (s *AuthService) getPermissionsForNamespace(
 	ctx context.Context,
 	reviewer authorizationReviewer,
@@ -115,12 +118,23 @@ func (s *AuthService) getPermissionsForNamespace(
 		ResourceRules: rules,
 		Incomplete:    result.Status.Incomplete,
 	}
-
-	// Resolve wildcard verbs: merge */* , group/* , */resource verbs
-	// into matching specific entries for effective permission view.
 	resolveWildcardVerbs(permSet)
 
 	return permSet, nil
+}
+
+// clusterWidePermissions are those of cluster-wide bindings alone. A rules
+// review needs a namespace and adds its bindings to them, so it is asked about
+// one that does not exist; an existing one, "default" say, would pass a role
+// there for a cluster-wide one.
+func (s *AuthService) clusterWidePermissions(ctx context.Context, client k8sclient.Interface, clusterID string) (*pbv1.PermissionSet, error) {
+	perms, err := s.getPermissionsForNamespace(ctx, client.AuthorizationV1().SelfSubjectRulesReviews(), access.BaselineNamespace())
+	if err != nil {
+		s.logger.TypedError(logpkg.LogTypeGRPC,
+			fmt.Sprintf("Failed to get cluster permissions for %s: %v", clusterID, err))
+		return nil, status.Errorf(codes.Unavailable, "failed to get cluster permissions: %v", err)
+	}
+	return perms, nil
 }
 
 // authClientError maps a failure to build the cluster's client. The documented
@@ -135,327 +149,176 @@ func authClientError(err error, clusterID string) error {
 	return status.Errorf(codes.InvalidArgument, "invalid cluster_id: %v", err)
 }
 
-// GetPermissionsSummary returns cluster-scope permissions only (no per-namespace queries).
-// This is faster than GetAllPermissions and suitable for quick permission checks.
+// GetPermissionsSummary returns the cluster-wide permissions only.
 func (s *AuthService) GetPermissionsSummary(
 	ctx context.Context,
 	req *pbv1.GetPermissionsSummaryRequest,
 ) (*pbv1.GetPermissionsSummaryResponse, error) {
-	s.logger.TypedWithFields(logpkg.LogTypeGRPC, map[string]any{
-		"cluster_id": req.ClusterId,
-	}).Info("GetPermissionsSummary request")
-
-	// 1. Get K8s client (with impersonation)
-	client, err := s.clusterManager.GetCallerClient(ctx, req.ClusterId)
+	client, err := s.reviewClient(ctx, req.ClusterId)
 	if err != nil {
 		return nil, authClientError(err, req.ClusterId)
 	}
-
-	// 2. Get cluster-scope permissions using "default" namespace as baseline
-	// NOTE: SelfSubjectRulesReview requires a namespace. We use "default" as a proxy
-	// for cluster-scope permissions. Most cluster-wide roles include access to "default".
-	clusterPerms, err := s.getPermissionsForNamespace(ctx, client.AuthorizationV1().SelfSubjectRulesReviews(), "default")
+	clusterPerms, err := s.clusterWidePermissions(ctx, client, req.ClusterId)
 	if err != nil {
-		s.logger.TypedError(logpkg.LogTypeGRPC,
-			fmt.Sprintf("Failed to get cluster permissions for %s: %v", req.ClusterId, err))
-		return nil, status.Errorf(codes.Unavailable, "failed to get cluster permissions: %v", err)
+		return nil, err
 	}
-
-	// 3. For Summary: aggregated == cluster_scope (no per-namespace queries)
 	s.logger.TypedWithFields(logpkg.LogTypeGRPC, map[string]any{
 		"cluster_id": req.ClusterId,
 	}).Info("GetPermissionsSummary completed")
-
-	return &pbv1.GetPermissionsSummaryResponse{
-		ClusterScope: clusterPerms,
-		Aggregated:   clusterPerms, // Same as cluster_scope for API consistency
-	}, nil
+	return &pbv1.GetPermissionsSummaryResponse{ClusterScope: clusterPerms}, nil
 }
 
-// GetAllPermissions returns full permissions report with parallel namespace queries.
-// Includes cluster-scope, per-namespace, and aggregated permissions.
+// GetAllPermissions returns the cluster-wide permissions and those in each
+// namespace, or in the namespaces the request names. Within the request timeout
+// it answers with what it has: a namespace whose review failed or was not
+// reached is named in unchecked_namespaces, and the client may ask for it again.
 func (s *AuthService) GetAllPermissions(
 	ctx context.Context,
 	req *pbv1.GetAllPermissionsRequest,
 ) (*pbv1.GetAllPermissionsResponse, error) {
-	s.logger.TypedWithFields(logpkg.LogTypeGRPC, map[string]any{
-		"cluster_id": req.ClusterId,
-	}).Info("GetAllPermissions request")
+	// Names are checked before they reach a request or a log line. A review does
+	// not tell whether its namespace exists, so any name may be asked about.
+	asked, err := informer.NormalizeNamespaceSet(req.GetNamespaces(), 0)
+	if err != nil {
+		return nil, status.Errorf(codes.InvalidArgument, "%v", err)
+	}
+	start := time.Now()
 
 	// Apply total request timeout (SCOUT_AUTH_REQUEST_TIMEOUT)
 	ctx, cancel := context.WithTimeout(ctx, s.config.RequestTimeout)
 	defer cancel()
 
-	// Get K8s client (with impersonation)
-	client, err := s.clusterManager.GetCallerClient(ctx, req.ClusterId)
+	client, err := s.reviewClient(ctx, req.ClusterId)
 	if err != nil {
 		return nil, authClientError(err, req.ClusterId)
 	}
 
-	// Get cluster-scope permissions first (using "default" namespace as baseline)
-	// NOTE: SelfSubjectRulesReview requires a namespace. We use "default" as a proxy.
-	reviewer := client.AuthorizationV1().SelfSubjectRulesReviews()
-	clusterPerms, err := s.getPermissionsForNamespace(ctx, reviewer, "default")
-	if err != nil {
-		s.logger.TypedError(logpkg.LogTypeGRPC,
-			fmt.Sprintf("Failed to get cluster permissions for %s: %v", req.ClusterId, err))
-		return nil, status.Errorf(codes.Unavailable, "failed to get cluster permissions: %v", err)
-	}
-
-	// List all namespaces
-	nsList, err := client.CoreV1().Namespaces().List(ctx, metav1.ListOptions{})
-	if err != nil {
-		// Graceful degradation: return cluster-scope only
-		s.logger.TypedWarnf(logpkg.LogTypeKubernetes,
-			"Cannot list namespaces: %v, returning cluster-scope only", err)
-		return &pbv1.GetAllPermissionsResponse{
-			ClusterScope: clusterPerms,
-			Aggregated:   clusterPerms,
-		}, nil
-	}
-
-	// Parallel queries with concurrency limit (errgroup + semaphore)
-	var (
-		mu               sync.Mutex
-		nsPermissions    = make(map[string]*pbv1.PermissionSet)
-		failedNamespaces int32
-	)
-
+	var clusterPerms *pbv1.PermissionSet
+	targets := reportNamespaces{names: asked}
 	g, gctx := errgroup.WithContext(ctx)
-	g.SetLimit(s.config.ConcurrencyLimit) // Semaphore: max N concurrent
-
-	for _, ns := range nsList.Items {
-		ns := ns // capture for goroutine
+	g.Go(func() (err error) {
+		clusterPerms, err = s.clusterWidePermissions(gctx, client, req.ClusterId)
+		return err
+	})
+	if len(asked) == 0 {
 		g.Go(func() error {
-			// Per-namespace timeout
-			nsCtx, cancel := context.WithTimeout(gctx, s.config.SingleTimeout)
-			defer cancel()
-
-			perms, err := s.getPermissionsForNamespace(nsCtx, reviewer, ns.Name)
-			if err != nil {
-				s.logger.TypedDebugf(logpkg.LogTypeKubernetes,
-					"Failed to get permissions for namespace %s: %v", ns.Name, err)
-				atomic.AddInt32(&failedNamespaces, 1)
-				return nil // Don't fail entire operation
-			}
-
-			mu.Lock()
-			nsPermissions[ns.Name] = perms
-			mu.Unlock()
+			targets = s.namespacesToReport(gctx, client, req.ClusterId)
 			return nil
 		})
 	}
+	if err := g.Wait(); err != nil {
+		return nil, err
+	}
 
-	// Wait for all goroutines
-	// NOTE: On context cancellation, returns partial results with collected permissions
-	_ = g.Wait()
-
-	// Aggregate all permissions
-	aggregated := s.aggregatePermissions(clusterPerms, nsPermissions)
+	namespaces, unchecked := s.permissionsIn(ctx, client, targets.names)
 
 	s.logger.TypedWithFields(logpkg.LogTypeGRPC, map[string]any{
-		"cluster_id":        req.ClusterId,
-		"namespace_count":   len(nsList.Items),
-		"failed_namespaces": failedNamespaces,
+		"cluster_id":           req.ClusterId,
+		"namespace_count":      len(targets.names),
+		"unchecked_namespaces": len(unchecked),
+		"partial_request":      len(asked) > 0,
+		"duration_ms":          time.Since(start).Milliseconds(),
 	}).Info("GetAllPermissions completed")
 
 	return &pbv1.GetAllPermissionsResponse{
-		ClusterScope:     clusterPerms,
-		Namespaces:       nsPermissions,
-		Aggregated:       aggregated,
-		NamespaceCount:   int32(len(nsList.Items)),
-		FailedNamespaces: failedNamespaces,
+		ClusterScope:        clusterPerms,
+		Namespaces:          namespaces,
+		NamespaceCount:      int32(len(targets.names)),
+		UncheckedNamespaces: unchecked,
+		NamespacesLimited:   targets.limited,
+		NamespacesTruncated: targets.truncated,
+		NamespacesProblem:   targets.problem,
 	}, nil
 }
 
-// aggregatePermissions merges cluster-scope and all namespace permissions into unified view.
-// Deduplicates verbs and handles wildcard superseding specific verbs.
-//
-// After the initial merge pass, propagates verbs from wildcard rules into
-// matching specific entries (K8s RBAC semantics: "*" matches all values):
-//   - */* (global) — merges into all specific entries
-//   - group/* (apiGroup wildcard) — merges into entries with same apiGroup
-//   - */resource (resource wildcard) — merges into entries with same resource
-//
-// NOTE: ResourceNames are dropped during wildcard resolution and aggregation.
-// All PermissionSets contain resolved effective permissions for UI display.
-func (s *AuthService) aggregatePermissions(
-	clusterPerms *pbv1.PermissionSet,
-	nsPermissions map[string]*pbv1.PermissionSet,
-) *pbv1.PermissionSet {
-	allRules := make([]*pbv1.ResourceRule, 0)
-	if clusterPerms != nil {
-		allRules = append(allRules, clusterPerms.ResourceRules...)
-	}
-	for _, perms := range nsPermissions {
-		if perms != nil {
-			allRules = append(allRules, perms.ResourceRules...)
-		}
-	}
-
-	merged := mergePermissionRules(allRules)
-
-	// Propagate wildcard verbs into matching specific entries.
-	// K8s RBAC: "*" in apiGroup/resource matches all values.
-	// Without this, "*/*" verbs stay isolated from "apps/deployments" etc.
-	propagateWildcardVerbs(merged)
-
-	// Convert map to slice
-	result := make([]*pbv1.ResourceRule, 0, len(merged))
-	for _, rule := range merged {
-		result = append(result, rule)
-	}
-
-	return &pbv1.PermissionSet{
-		ResourceRules: result,
-		Incomplete:    permissionsIncomplete(clusterPerms, nsPermissions),
-	}
-}
-
-func mergePermissionRules(rules []*pbv1.ResourceRule) map[string]*pbv1.ResourceRule {
-	merged := make(map[string]*pbv1.ResourceRule)
-	for _, rule := range rules {
-		for _, apiGroup := range rule.ApiGroups {
-			for _, resource := range rule.Resources {
-				key := apiGroup + "/" + resource
-				if existing, ok := merged[key]; ok {
-					existing.Verbs = mergeVerbs(existing.Verbs, rule.Verbs)
-					continue
-				}
-				merged[key] = &pbv1.ResourceRule{
-					Verbs: rule.Verbs, ApiGroups: []string{apiGroup}, Resources: []string{resource},
-				}
+// permissionsIn reviews the namespaces, ConcurrencyLimit at a time, and returns
+// those that did not answer by name.
+func (s *AuthService) permissionsIn(
+	ctx context.Context, client k8sclient.Interface, names []string,
+) (map[string]*pbv1.PermissionSet, []string) {
+	var (
+		mu        sync.Mutex
+		perms     = make(map[string]*pbv1.PermissionSet, len(names))
+		unchecked []string
+	)
+	reviewer := client.AuthorizationV1().SelfSubjectRulesReviews()
+	var g errgroup.Group
+	g.SetLimit(s.config.ConcurrencyLimit)
+	for _, name := range names {
+		g.Go(func() error {
+			nsCtx, cancel := context.WithTimeout(ctx, s.config.SingleTimeout)
+			defer cancel()
+			found, err := s.getPermissionsForNamespace(nsCtx, reviewer, name)
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil {
+				s.logger.TypedDebugf(logpkg.LogTypeKubernetes,
+					"Failed to get permissions for namespace %s: %v", name, err)
+				unchecked = append(unchecked, name)
+				return nil // the others are still worth asking about
 			}
-		}
+			perms[name] = found
+			return nil
+		})
 	}
-	return merged
+	_ = g.Wait()
+	slices.Sort(unchecked)
+	return perms, unchecked
 }
 
-func permissionsIncomplete(
-	clusterPerms *pbv1.PermissionSet,
-	nsPermissions map[string]*pbv1.PermissionSet,
-) bool {
-	if clusterPerms != nil && clusterPerms.Incomplete {
-		return true
-	}
-	for _, perms := range nsPermissions {
-		if perms != nil && perms.Incomplete {
-			return true
-		}
-	}
-	return false
+// reportNamespaces are the namespaces a report covers and what is known to be
+// missing; problem is a sentence for the user.
+type reportNamespaces struct {
+	names              []string
+	limited, truncated bool
+	problem            string
 }
 
-// resolveWildcardVerbs applies wildcard verb propagation within a single PermissionSet.
-// Decomposes multi-apiGroup/resource rules into single-key entries, propagates
-// wildcard verbs, and replaces ResourceRules with the resolved result.
-//
-// NOTE: ResourceNames are dropped during decomposition (same as aggregatePermissions).
-// The resolved view is intended for UI permission classification.
-func resolveWildcardVerbs(perms *pbv1.PermissionSet) {
-	if perms == nil || len(perms.ResourceRules) == 0 {
-		return
+const (
+	problemListFailed   = "The cluster did not list its namespaces. Refresh to try again."
+	problemScopePending = "Your namespaces are still being looked up. Refresh in a moment."
+	problemNoScope      = "You may not list the namespaces of this cluster, so only cluster-wide permissions are shown."
+)
+
+// namespacesToReport lists the cluster's namespaces, or for a caller who may not
+// list them takes those of its access scope. Whatever fails, the report still
+// has the cluster-wide permissions, with the reason.
+func (s *AuthService) namespacesToReport(ctx context.Context, client k8sclient.Interface, clusterID string) reportNamespaces {
+	list, err := client.CoreV1().Namespaces().List(ctx, metav1.ListOptions{})
+	if err == nil {
+		names := make([]string, 0, len(list.Items))
+		for i := range list.Items {
+			names = append(names, list.Items[i].Name)
+		}
+		return reportNamespaces{names: names}
+	}
+	if !apierrors.IsForbidden(err) {
+		s.logger.TypedWarnf(logpkg.LogTypeKubernetes, "Permissions report of %s: cannot list namespaces: %v", clusterID, err)
+		return reportNamespaces{problem: problemListFailed}
+	}
+	if s.accessRegistry == nil {
+		return reportNamespaces{limited: true, problem: problemNoScope}
 	}
 
-	merged := mergePermissionRules(perms.ResourceRules)
-
-	// Propagate wildcard verbs into specific entries
-	propagateWildcardVerbs(merged)
-
-	// Replace rules with resolved result
-	result := make([]*pbv1.ResourceRule, 0, len(merged))
-	for _, rule := range merged {
-		result = append(result, rule)
+	// The first evaluation of a scope may take longer than the whole report has
+	// (access.Config.EvaluationTimeout); it goes on without this caller.
+	scopeCtx, cancel := context.WithTimeout(ctx, s.config.RequestTimeout*2/5)
+	defer cancel()
+	scope, err := s.namespaceScope(scopeCtx, clusterID, false)
+	if err != nil {
+		s.logger.TypedWarnf(logpkg.LogTypeKubernetes, "Permissions report of %s: no namespace scope: %v", clusterID, err)
+		if status.Code(err) == codes.FailedPrecondition { // Scout does not act as this caller
+			return reportNamespaces{limited: true, problem: problemNoScope}
+		}
+		return reportNamespaces{limited: true, problem: problemScopePending}
 	}
-	perms.ResourceRules = result
-}
-
-// propagateWildcardVerbs merges verbs from wildcard rules into matching specific entries.
-// Handles three wildcard patterns:
-//   - */* (global wildcard) — merges into all specific entries
-//   - group/* (apiGroup wildcard) — merges into entries with same apiGroup
-//   - */resource (resource wildcard) — merges into entries with same resource
-//
-// Wildcard entries themselves are preserved in the map (not removed).
-func propagateWildcardVerbs(merged map[string]*pbv1.ResourceRule) {
-	wildcardAll := merged["*/*"]
-	apiGroupWildcards, resourceWildcards := collectWildcardRules(merged)
-
-	for key, rule := range merged {
-		parts := strings.SplitN(key, "/", 2)
-		if len(parts) != 2 {
-			continue
-		}
-		ag, res := parts[0], parts[1]
-
-		// Skip wildcard entries themselves
-		if ag == "*" || res == "*" {
-			continue
-		}
-
-		rule.Verbs = mergeWildcardVerbs(rule.Verbs, wildcardAll, apiGroupWildcards[ag], resourceWildcards[res])
-	}
-}
-
-func collectWildcardRules(
-	merged map[string]*pbv1.ResourceRule,
-) (map[string]*pbv1.ResourceRule, map[string]*pbv1.ResourceRule) {
-	apiGroups := make(map[string]*pbv1.ResourceRule)
-	resources := make(map[string]*pbv1.ResourceRule)
-	for key, rule := range merged {
-		parts := strings.SplitN(key, "/", 2)
-		if len(parts) != 2 {
-			continue
-		}
-		ag, resource := parts[0], parts[1]
-		if ag != "*" && resource == "*" {
-			apiGroups[ag] = rule
-		}
-		if ag == "*" && resource != "*" {
-			resources[resource] = rule
+	out := reportNamespaces{limited: true, truncated: scope.GetTruncated(), problem: scope.GetProblem()}
+	for _, ns := range scope.GetNamespaces() {
+		// "No access" is about reading lists: a role that only creates, or on
+		// objects by name, is a permission too.
+		if ns.GetState() != pbv1.NamespaceAccessState_NAMESPACE_ACCESS_STATE_NOT_FOUND {
+			out.names = append(out.names, ns.GetName())
 		}
 	}
-	return apiGroups, resources
-}
-
-func mergeWildcardVerbs(
-	verbs []string,
-	wildcards ...*pbv1.ResourceRule,
-) []string {
-	for _, wildcard := range wildcards {
-		if wildcard != nil {
-			verbs = mergeVerbs(verbs, wildcard.Verbs)
-		}
-	}
-	return verbs
-}
-
-// mergeVerbs combines two verb slices, deduplicates, and handles wildcard.
-func mergeVerbs(a, b []string) []string {
-	// If either has wildcard, return just wildcard
-	for _, v := range a {
-		if v == "*" {
-			return []string{"*"}
-		}
-	}
-	for _, v := range b {
-		if v == "*" {
-			return []string{"*"}
-		}
-	}
-
-	// Deduplicate
-	seen := make(map[string]bool)
-	for _, v := range a {
-		seen[v] = true
-	}
-	for _, v := range b {
-		seen[v] = true
-	}
-
-	result := make([]string, 0, len(seen))
-	for v := range seen {
-		result = append(result, v)
-	}
-	return result
+	return out
 }

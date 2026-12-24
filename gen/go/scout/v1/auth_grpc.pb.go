@@ -30,15 +30,12 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type AuthServiceClient interface {
-	// GetAllPermissions returns full permissions report:
-	// - cluster-scope permissions
-	// - per-namespace permissions (parallel queries)
-	// - aggregated view (union of all)
+	// GetAllPermissions returns the full permissions report: what the caller may
+	// do across the cluster, and in each namespace (parallel queries). It answers
+	// within SCOUT_AUTH_REQUEST_TIMEOUT with what it has, and names the rest.
 	GetAllPermissions(ctx context.Context, in *GetAllPermissionsRequest, opts ...grpc.CallOption) (*GetAllPermissionsResponse, error)
-	// GetPermissionsSummary returns simplified permissions:
-	// - cluster-scope permissions only
-	// - aggregated from cluster-scope (no per-namespace queries)
-	// Faster than GetAllPermissions, suitable for quick checks
+	// GetPermissionsSummary returns the cluster-wide permissions only: one query,
+	// for quick checks.
 	GetPermissionsSummary(ctx context.Context, in *GetPermissionsSummaryRequest, opts ...grpc.CallOption) (*GetPermissionsSummaryResponse, error)
 	// SetNamespaceScope replaces the client's namespace hints for a cluster —
 	// namespaces the caller says it works in, beyond the kubeconfig context's —
@@ -117,15 +114,12 @@ func (c *authServiceClient) CheckCreateAccess(ctx context.Context, in *CheckCrea
 // All implementations must embed UnimplementedAuthServiceServer
 // for forward compatibility
 type AuthServiceServer interface {
-	// GetAllPermissions returns full permissions report:
-	// - cluster-scope permissions
-	// - per-namespace permissions (parallel queries)
-	// - aggregated view (union of all)
+	// GetAllPermissions returns the full permissions report: what the caller may
+	// do across the cluster, and in each namespace (parallel queries). It answers
+	// within SCOUT_AUTH_REQUEST_TIMEOUT with what it has, and names the rest.
 	GetAllPermissions(context.Context, *GetAllPermissionsRequest) (*GetAllPermissionsResponse, error)
-	// GetPermissionsSummary returns simplified permissions:
-	// - cluster-scope permissions only
-	// - aggregated from cluster-scope (no per-namespace queries)
-	// Faster than GetAllPermissions, suitable for quick checks
+	// GetPermissionsSummary returns the cluster-wide permissions only: one query,
+	// for quick checks.
 	GetPermissionsSummary(context.Context, *GetPermissionsSummaryRequest) (*GetPermissionsSummaryResponse, error)
 	// SetNamespaceScope replaces the client's namespace hints for a cluster —
 	// namespaces the caller says it works in, beyond the kubeconfig context's —

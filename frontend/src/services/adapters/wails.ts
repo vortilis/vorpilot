@@ -747,8 +747,8 @@ export class WailsAdapter implements ScoutClientAdapter {
     return _getApiGroups(clusterId)
   }
 
-  async getAllPermissions(clusterId: string): Promise<AllPermissionsResponse> {
-    return _getAllPermissions(clusterId)
+  async getAllPermissions(clusterId: string, namespaces?: string[]): Promise<AllPermissionsResponse> {
+    return _getAllPermissions(clusterId, namespaces)
   }
 
   async getPermissionsSummary(clusterId: string): Promise<PermissionsSummaryResponse> {

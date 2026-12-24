@@ -132,10 +132,10 @@ func ruleKey(rule authorizationv1.ResourceRule) string {
 	return part(rule.Verbs) + "|" + part(rule.APIGroups) + "|" + part(rule.Resources) + "|" + part(rule.ResourceNames)
 }
 
-// baselineNamespace names a namespace that does not exist, so its rules review
-// returns only what cluster-wide bindings grant. Random per evaluation: a
-// namespace by that name cannot have been made in advance.
-func baselineNamespace() string {
+// BaselineNamespace names a namespace that does not exist, so its rules review
+// returns only what cluster-wide bindings grant. Random per call: a namespace
+// by that name cannot have been made in advance.
+func BaselineNamespace() string {
 	buf := make([]byte, 6)
 	if _, err := rand.Read(buf); err != nil {
 		return "vorp-access-baseline"

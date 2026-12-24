@@ -1,543 +1,338 @@
-// Package service contains gRPC service implementations.
-//
-// auth_test.go contains unit tests for AuthService internal functions:
-// - aggregatePermissions() - merging permissions from cluster + namespaces
-// - mergeVerbs() - verb deduplication and wildcard handling
-// - getPermissionsForNamespace() - K8s to Proto conversion (mock-based)
-//
-// Integration tests against a real K8s cluster cover the rest.
+// auth_test.go — the permissions report (GetAllPermissions) and its short form
+// (GetPermissionsSummary): the request rate, what is asked about the cluster as
+// a whole, which namespaces are covered for a caller who may not list them, the
+// namespaces that did not answer, a request for some of them. How the rules are
+// resolved is in auth_rules_test.go; the integration suites cover a real
+// cluster.
 package service
 
 import (
 	"context"
-	"fmt"
-	"sort"
+	"errors"
+	"sync/atomic"
 	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+	authorizationv1 "k8s.io/api/authorization/v1"
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	k8sclient "k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/kubernetes/fake"
+	clienttesting "k8s.io/client-go/testing"
 
 	pbv1 "vortilis.com/vorpilot/gen/go/scout/v1"
 	"vortilis.com/vorpilot/internal/config"
-	logpkg "vortilis.com/vorpilot/pkg/logger"
-
-	authorizationv1 "k8s.io/api/authorization/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"vortilis.com/vorpilot/internal/kubernetes/access"
 )
 
-// ============================================================================
-// Unit tests for aggregatePermissions()
-// ============================================================================
-
-func TestAggregatePermissions_EmptyInput(t *testing.T) {
-	svc := newTestAuthService(t)
-
-	// Input: clusterPerms=nil, nsPermissions=empty map
-	result := svc.aggregatePermissions(nil, map[string]*pbv1.PermissionSet{})
-
-	// Assert: returns empty PermissionSet (no rules)
-	if result == nil {
-		t.Fatal("Expected non-nil PermissionSet")
-	}
-	if len(result.ResourceRules) != 0 {
-		t.Errorf("Expected empty ResourceRules, got %d", len(result.ResourceRules))
-	}
-	if result.Incomplete {
-		t.Error("Expected Incomplete=false for empty input")
-	}
+// reportCluster answers like a cluster where everybody may get nodes
+// cluster-wide, and has a role in "default" with everything, one in team-a on
+// pods, and one in team-b on a single Secret.
+type reportCluster struct {
+	namespaces []string
+	listError  error
+	// fails are the namespaces whose review does not answer; "" is the
+	// cluster-wide one, about a namespace that does not exist.
+	fails map[string]bool
 }
 
-func TestAggregatePermissions_ClusterOnly(t *testing.T) {
-	svc := newTestAuthService(t)
-
-	// Input: clusterPerms with one rule, nsPermissions=empty map
-	clusterPerms := &pbv1.PermissionSet{
-		ResourceRules: []*pbv1.ResourceRule{
-			{
-				Verbs:     []string{"get", "list"},
-				ApiGroups: []string{""},
-				Resources: []string{"pods"},
-			},
-		},
-	}
-
-	result := svc.aggregatePermissions(clusterPerms, map[string]*pbv1.PermissionSet{})
-
-	// Assert: returns same rule (no aggregation needed)
-	if len(result.ResourceRules) != 1 {
-		t.Fatalf("Expected 1 rule, got %d", len(result.ResourceRules))
-	}
-	rule := result.ResourceRules[0]
-	assertStringSliceEqual(t, rule.Verbs, []string{"get", "list"})
-	assertStringSliceEqual(t, rule.ApiGroups, []string{""})
-	assertStringSliceEqual(t, rule.Resources, []string{"pods"})
-}
-
-func TestAggregatePermissions_DuplicateVerbs(t *testing.T) {
-	svc := newTestAuthService(t)
-
-	// Input: clusterPerms with ["get", "list"], nsPermissions["ns1"] with ["get", "watch"]
-	clusterPerms := &pbv1.PermissionSet{
-		ResourceRules: []*pbv1.ResourceRule{
-			{
-				Verbs:     []string{"get", "list"},
-				ApiGroups: []string{""},
-				Resources: []string{"pods"},
-			},
-		},
-	}
-	nsPermissions := map[string]*pbv1.PermissionSet{
-		"ns1": {
-			ResourceRules: []*pbv1.ResourceRule{
-				{
-					Verbs:     []string{"get", "watch"},
-					ApiGroups: []string{""},
-					Resources: []string{"pods"},
-				},
-			},
-		},
-	}
-
-	result := svc.aggregatePermissions(clusterPerms, nsPermissions)
-
-	// Assert: aggregated verbs = ["get", "list", "watch"] (deduplicated)
-	if len(result.ResourceRules) != 1 {
-		t.Fatalf("Expected 1 rule (same apiGroup/resource merged), got %d", len(result.ResourceRules))
-	}
-	verbs := result.ResourceRules[0].Verbs
-	sort.Strings(verbs)
-	expected := []string{"get", "list", "watch"}
-	sort.Strings(expected)
-	assertStringSliceEqual(t, verbs, expected)
-}
-
-func TestAggregatePermissions_WildcardHandling(t *testing.T) {
-	svc := newTestAuthService(t)
-
-	// Input: clusterPerms with ["get"], nsPermissions["ns1"] with ["*"]
-	clusterPerms := &pbv1.PermissionSet{
-		ResourceRules: []*pbv1.ResourceRule{
-			{
-				Verbs:     []string{"get"},
-				ApiGroups: []string{""},
-				Resources: []string{"pods"},
-			},
-		},
-	}
-	nsPermissions := map[string]*pbv1.PermissionSet{
-		"ns1": {
-			ResourceRules: []*pbv1.ResourceRule{
-				{
-					Verbs:     []string{"*"},
-					ApiGroups: []string{""},
-					Resources: []string{"pods"},
-				},
-			},
-		},
-	}
-
-	result := svc.aggregatePermissions(clusterPerms, nsPermissions)
-
-	// Assert: aggregated verbs = ["*"] (wildcard supersedes specific)
-	if len(result.ResourceRules) != 1 {
-		t.Fatalf("Expected 1 rule, got %d", len(result.ResourceRules))
-	}
-	assertStringSliceEqual(t, result.ResourceRules[0].Verbs, []string{"*"})
-}
-
-func TestAggregatePermissions_IncompleteFlag(t *testing.T) {
-	svc := newTestAuthService(t)
-
-	// Input: nsPermissions["ns1"] with incomplete=true
-	clusterPerms := &pbv1.PermissionSet{
-		ResourceRules: []*pbv1.ResourceRule{
-			{
-				Verbs:     []string{"get"},
-				ApiGroups: []string{""},
-				Resources: []string{"pods"},
-			},
-		},
-		Incomplete: false,
-	}
-	nsPermissions := map[string]*pbv1.PermissionSet{
-		"ns1": {
-			ResourceRules: []*pbv1.ResourceRule{
-				{
-					Verbs:     []string{"list"},
-					ApiGroups: []string{""},
-					Resources: []string{"pods"},
-				},
-			},
-			Incomplete: true, // This should propagate
-		},
-	}
-
-	result := svc.aggregatePermissions(clusterPerms, nsPermissions)
-
-	// Assert: aggregated.incomplete = true (preserved from any source)
-	if !result.Incomplete {
-		t.Error("Expected Incomplete=true when any source has Incomplete=true")
-	}
-}
-
-func TestAggregatePermissions_MultipleResources(t *testing.T) {
-	svc := newTestAuthService(t)
-
-	// Test aggregation across different apiGroup/resource combinations
-	clusterPerms := &pbv1.PermissionSet{
-		ResourceRules: []*pbv1.ResourceRule{
-			{
-				Verbs:     []string{"get"},
-				ApiGroups: []string{""},
-				Resources: []string{"pods"},
-			},
-			{
-				Verbs:     []string{"list"},
-				ApiGroups: []string{"apps"},
-				Resources: []string{"deployments"},
-			},
-		},
-	}
-	nsPermissions := map[string]*pbv1.PermissionSet{
-		"ns1": {
-			ResourceRules: []*pbv1.ResourceRule{
-				{
-					Verbs:     []string{"watch"},
-					ApiGroups: []string{""},
-					Resources: []string{"pods"},
-				},
-			},
-		},
-	}
-
-	result := svc.aggregatePermissions(clusterPerms, nsPermissions)
-
-	// Should have 2 rules: /pods and apps/deployments
-	if len(result.ResourceRules) != 2 {
-		t.Fatalf("Expected 2 rules, got %d", len(result.ResourceRules))
-	}
-
-	// Find pods rule and check merged verbs
-	var podsRule *pbv1.ResourceRule
-	for _, r := range result.ResourceRules {
-		if len(r.Resources) > 0 && r.Resources[0] == "pods" {
-			podsRule = r
-			break
+func (c reportCluster) client(context.Context, string) (k8sclient.Interface, error) {
+	client := fake.NewSimpleClientset()
+	client.PrependReactor("list", "namespaces", func(clienttesting.Action) (bool, runtime.Object, error) {
+		if c.listError != nil {
+			return true, nil, c.listError
 		}
-	}
-	if podsRule == nil {
-		t.Fatal("Expected pods rule in result")
-	}
-	verbs := podsRule.Verbs
-	sort.Strings(verbs)
-	expected := []string{"get", "watch"}
-	sort.Strings(expected)
-	assertStringSliceEqual(t, verbs, expected)
-}
-
-// ============================================================================
-// mergeVerbs() tests (helper function)
-// ============================================================================
-
-func TestMergeVerbs_Deduplication(t *testing.T) {
-	result := mergeVerbs([]string{"get", "list"}, []string{"get", "watch"})
-	sort.Strings(result)
-	expected := []string{"get", "list", "watch"}
-	sort.Strings(expected)
-	assertStringSliceEqual(t, result, expected)
-}
-
-func TestMergeVerbs_WildcardInFirst(t *testing.T) {
-	result := mergeVerbs([]string{"*"}, []string{"get", "list"})
-	assertStringSliceEqual(t, result, []string{"*"})
-}
-
-func TestMergeVerbs_WildcardInSecond(t *testing.T) {
-	result := mergeVerbs([]string{"get", "list"}, []string{"*"})
-	assertStringSliceEqual(t, result, []string{"*"})
-}
-
-func TestMergeVerbs_EmptySlices(t *testing.T) {
-	result := mergeVerbs([]string{}, []string{})
-	if len(result) != 0 {
-		t.Errorf("Expected empty result, got %v", result)
-	}
-}
-
-func TestMergeVerbs_OneEmpty(t *testing.T) {
-	result := mergeVerbs([]string{"get"}, []string{})
-	assertStringSliceEqual(t, result, []string{"get"})
-}
-
-// ============================================================================
-// Unit tests for getPermissionsForNamespace() - K8s to Proto conversion
-// ============================================================================
-
-// mockAuthorizationReviewer implements authorizationReviewer for testing
-type mockAuthorizationReviewer struct {
-	result *authorizationv1.SelfSubjectRulesReview
-	err    error
-}
-
-func (m *mockAuthorizationReviewer) Create(
-	ctx context.Context,
-	review *authorizationv1.SelfSubjectRulesReview,
-	opts metav1.CreateOptions,
-) (*authorizationv1.SelfSubjectRulesReview, error) {
-	if m.err != nil {
-		return nil, m.err
-	}
-	return m.result, nil
-}
-
-func TestGetPermissionsForNamespace_OutputStructure(t *testing.T) {
-	svc := newTestAuthService(t)
-
-	// Mock returning K8s ResourceRules slice
-	mock := &mockAuthorizationReviewer{
-		result: &authorizationv1.SelfSubjectRulesReview{
-			Status: authorizationv1.SubjectRulesReviewStatus{
-				ResourceRules: []authorizationv1.ResourceRule{
-					{
-						Verbs:     []string{"get", "list"},
-						APIGroups: []string{""},
-						Resources: []string{"pods"},
-					},
-					{
-						Verbs:     []string{"create"},
-						APIGroups: []string{"apps"},
-						Resources: []string{"deployments"},
-					},
-				},
-			},
-		},
-	}
-
-	result, err := svc.getPermissionsForNamespace(context.Background(), mock, "default")
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	// Assert: Returned PermissionSet is not nil
-	if result == nil {
-		t.Fatal("Expected non-nil PermissionSet")
-	}
-
-	// Assert: Each ResourceRule has Verbs, ApiGroups, Resources populated
-	if len(result.ResourceRules) != 2 {
-		t.Fatalf("Expected 2 rules, got %d", len(result.ResourceRules))
-	}
-
-	for i, rule := range result.ResourceRules {
-		if len(rule.Verbs) == 0 {
-			t.Errorf("Rule %d: expected non-empty Verbs", i)
+		list := &corev1.NamespaceList{}
+		for _, name := range c.namespaces {
+			list.Items = append(list.Items, corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: name}})
 		}
-		if len(rule.ApiGroups) == 0 {
-			t.Errorf("Rule %d: expected non-empty ApiGroups", i)
-		}
-		if len(rule.Resources) == 0 {
-			t.Errorf("Rule %d: expected non-empty Resources", i)
-		}
-	}
-}
-
-func TestGetPermissionsForNamespace_EmptyRules(t *testing.T) {
-	svc := newTestAuthService(t)
-
-	// Mock returning empty ResourceRules slice
-	mock := &mockAuthorizationReviewer{
-		result: &authorizationv1.SelfSubjectRulesReview{
-			Status: authorizationv1.SubjectRulesReviewStatus{
-				ResourceRules: []authorizationv1.ResourceRule{},
-			},
-		},
-	}
-
-	result, err := svc.getPermissionsForNamespace(context.Background(), mock, "default")
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	// Assert: Returns PermissionSet with empty ResourceRules (not nil)
-	if result == nil {
-		t.Fatal("Expected non-nil PermissionSet")
-	}
-	if result.ResourceRules == nil {
-		t.Error("Expected non-nil ResourceRules slice")
-	}
-	if len(result.ResourceRules) != 0 {
-		t.Errorf("Expected empty ResourceRules, got %d", len(result.ResourceRules))
-	}
-}
-
-func TestGetPermissionsForNamespace_IncompleteFlag(t *testing.T) {
-	svc := newTestAuthService(t)
-
-	// Mock returning SelfSubjectRulesReviewStatus with Incomplete=true
-	mock := &mockAuthorizationReviewer{
-		result: &authorizationv1.SelfSubjectRulesReview{
-			Status: authorizationv1.SubjectRulesReviewStatus{
-				ResourceRules: []authorizationv1.ResourceRule{
-					{Verbs: []string{"get"}, APIGroups: []string{""}, Resources: []string{"pods"}},
-				},
-				Incomplete: true,
-			},
-		},
-	}
-
-	result, err := svc.getPermissionsForNamespace(context.Background(), mock, "default")
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	// Assert: PermissionSet.Incomplete = true
-	if !result.Incomplete {
-		t.Error("Expected Incomplete=true to be preserved")
-	}
-}
-
-func TestGetPermissionsForNamespace_FieldMapping(t *testing.T) {
-	svc := newTestAuthService(t)
-
-	// Mock returning K8s ResourceRule with multi-apiGroup/resource.
-	// After resolveWildcardVerbs() decomposition: 2 apiGroups × 2 resources = 4 rules.
-	// ResourceNames are dropped during decomposition (by design).
-	mock := &mockAuthorizationReviewer{
-		result: &authorizationv1.SelfSubjectRulesReview{
-			Status: authorizationv1.SubjectRulesReviewStatus{
-				ResourceRules: []authorizationv1.ResourceRule{
-					{
-						Verbs:         []string{"get", "list", "watch"},
-						APIGroups:     []string{"", "apps"},
-						Resources:     []string{"pods", "deployments"},
-						ResourceNames: []string{"specific-pod", "specific-deployment"},
-					},
-				},
-			},
-		},
-	}
-
-	result, err := svc.getPermissionsForNamespace(context.Background(), mock, "default")
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	// After decomposition: 2 apiGroups × 2 resources = 4 rules
-	if len(result.ResourceRules) != 4 {
-		t.Fatalf("Expected 4 decomposed rules (2 apiGroups × 2 resources), got %d", len(result.ResourceRules))
-	}
-
-	// Each rule should have single apiGroup and single resource
-	for i, rule := range result.ResourceRules {
-		if len(rule.ApiGroups) != 1 {
-			t.Errorf("Rule %d: expected 1 apiGroup, got %v", i, rule.ApiGroups)
-		}
-		if len(rule.Resources) != 1 {
-			t.Errorf("Rule %d: expected 1 resource, got %v", i, rule.Resources)
-		}
-		// ResourceNames dropped during decomposition
-		if len(rule.ResourceNames) != 0 {
-			t.Errorf("Rule %d: expected ResourceNames dropped, got %v", i, rule.ResourceNames)
-		}
-		// Verbs preserved
-		assertStringSliceEqual(t, rule.Verbs, []string{"get", "list", "watch"})
-	}
-}
-
-func TestGetPermissionsForNamespace_NonResourceRulesIgnored(t *testing.T) {
-	svc := newTestAuthService(t)
-
-	// Mock returning SelfSubjectRulesReviewStatus with NonResourceRules
-	mock := &mockAuthorizationReviewer{
-		result: &authorizationv1.SelfSubjectRulesReview{
-			Status: authorizationv1.SubjectRulesReviewStatus{
-				ResourceRules: []authorizationv1.ResourceRule{
-					{Verbs: []string{"get"}, APIGroups: []string{""}, Resources: []string{"pods"}},
-				},
-				NonResourceRules: []authorizationv1.NonResourceRule{
-					{Verbs: []string{"get"}, NonResourceURLs: []string{"/healthz", "/version"}},
-				},
-			},
-		},
-	}
-
-	result, err := svc.getPermissionsForNamespace(context.Background(), mock, "default")
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	// Assert: NonResourceRules are NOT in returned PermissionSet (intentionally skipped)
-	// We should only have the resource rule, not the non-resource rule
-	if len(result.ResourceRules) != 1 {
-		t.Errorf("Expected 1 ResourceRule (NonResourceRules ignored), got %d", len(result.ResourceRules))
-	}
-}
-
-func TestGetPermissionsForNamespace_Error(t *testing.T) {
-	svc := newTestAuthService(t)
-
-	// Mock returning error
-	mock := &mockAuthorizationReviewer{
-		err: fmt.Errorf("API server unavailable"),
-	}
-
-	result, err := svc.getPermissionsForNamespace(context.Background(), mock, "default")
-
-	// Assert: error is returned
-	if err == nil {
-		t.Fatal("Expected error, got nil")
-	}
-	if result != nil {
-		t.Error("Expected nil result on error")
-	}
-}
-
-// ============================================================================
-// Test Helpers
-// ============================================================================
-
-// newTestAuthService creates AuthService for unit testing with minimal dependencies
-func newTestAuthService(t *testing.T) *AuthService {
-	t.Helper()
-
-	logger, err := logpkg.New(&logpkg.Config{
-		Level:  "ERROR", // Suppress logs in tests
-		Format: "text",
-		Output: "stdout",
+		return true, list, nil
 	})
-	if err != nil {
-		t.Fatalf("Failed to create logger: %v", err)
-	}
+	client.PrependReactor("create", "selfsubjectrulesreviews", func(action clienttesting.Action) (bool, runtime.Object, error) {
+		review := action.(clienttesting.CreateAction).GetObject().(*authorizationv1.SelfSubjectRulesReview)
+		rules := []authorizationv1.ResourceRule{{Verbs: []string{"get"}, APIGroups: []string{""}, Resources: []string{"nodes"}}}
+		known := review.Spec.Namespace
+		switch known {
+		case "default":
+			rules = append(rules, authorizationv1.ResourceRule{Verbs: []string{"*"}, APIGroups: []string{"*"}, Resources: []string{"*"}})
+		case "team-a":
+			rules = append(rules, authorizationv1.ResourceRule{Verbs: []string{"list"}, APIGroups: []string{""}, Resources: []string{"pods"}})
+		case "team-b":
+			rules = append(rules, authorizationv1.ResourceRule{
+				Verbs: []string{"update"}, APIGroups: []string{""}, Resources: []string{"secrets"}, ResourceNames: []string{"db"}})
+		case "team-c", "open-read":
+		default:
+			known = ""
+		}
+		if c.fails[known] {
+			return true, nil, errors.New("the review timed out")
+		}
+		review.Status = authorizationv1.SubjectRulesReviewStatus{ResourceRules: rules, Incomplete: known == "team-c"}
+		return true, review, nil
+	})
+	return client, nil
+}
 
-	cfg := &config.AuthConfig{
-		ConcurrencyLimit: 10,
-	}
+// slowScopeBackend: the scope's reviews wait for release.
+type slowScopeBackend struct {
+	serverScopeTestBackend
+	release chan struct{}
+}
 
-	// Note: clusterManager is nil for unit tests - we test internal functions only
-	return &AuthService{
-		logger: logger,
-		config: cfg,
+func (b slowScopeBackend) ReviewClient(ctx context.Context, clusterID string, groups []string) (k8sclient.Interface, error) {
+	<-b.release
+	return b.serverScopeTestBackend.ReviewClient(ctx, clusterID, groups)
+}
+
+// goneScopeBackend: a Desktop user who may read namespaces, "gone" is none.
+type goneScopeBackend struct{ scopeTestBackend }
+
+func (b goneScopeBackend) ClientFor(ctx context.Context, clusterID string) (k8sclient.Interface, error) {
+	client, err := b.scopeTestBackend.ClientFor(ctx, clusterID)
+	client.(*fake.Clientset).PrependReactor("get", "namespaces", func(action clienttesting.Action) (bool, runtime.Object, error) {
+		if name := action.(clienttesting.GetAction).GetName(); name == "gone" {
+			return true, nil, apierrors.NewNotFound(schema.GroupResource{Resource: "namespaces"}, name)
+		}
+		return false, nil, nil
+	})
+	return client, err
+}
+
+func forbiddenList() error {
+	return apierrors.NewForbidden(schema.GroupResource{Resource: "namespaces"}, "", errors.New("may not list"))
+}
+
+func reportService(t *testing.T, cluster reportCluster) *AuthService {
+	t.Helper()
+	lifecycle := config.DefaultLifecycleConfig()
+	svc := NewAuthService(newVisCM(t, "prod"), visLogger(t), &lifecycle.Auth)
+	svc.reviewClient = cluster.client
+	return svc
+}
+
+// report is what the page shows of an answer: each namespace's entries.
+func report(resp *pbv1.GetAllPermissionsResponse) map[string][]string {
+	out := map[string][]string{}
+	for name, perms := range resp.GetNamespaces() {
+		for _, entry := range perms.GetResourceRules() {
+			out[name] = append(out[name], ruleText(entry))
+		}
+	}
+	return out
+}
+
+func TestGetAllPermissions(t *testing.T) {
+	svc := reportService(t, reportCluster{namespaces: []string{"default", "team-a", "team-b", "team-c"}})
+	resp, err := svc.GetAllPermissions(visUserCtx(), &pbv1.GetAllPermissionsRequest{ClusterId: "prod"})
+	require.NoError(t, err)
+
+	require.Len(t, resp.GetClusterScope().GetResourceRules(), 1, "the role in default is not a cluster-wide one")
+	assert.Equal(t, "/nodes get", ruleText(resp.GetClusterScope().GetResourceRules()[0]))
+	assert.Equal(t, map[string][]string{
+		"default": {"/nodes *", "*/* *"},
+		"team-a":  {"/nodes get", "/pods list"},
+		"team-b":  {"/nodes get", "/secrets[db] update"},
+		"team-c":  {"/nodes get"},
+	}, report(resp))
+	assert.EqualValues(t, 4, resp.GetNamespaceCount())
+	assert.Empty(t, resp.GetUncheckedNamespaces())
+	assert.True(t, resp.GetNamespaces()["team-c"].GetIncomplete(), "the authorizer's word that rules are missing")
+	assert.False(t, resp.GetNamespaces()["team-a"].GetIncomplete())
+	assert.False(t, resp.GetNamespacesLimited())
+	assert.Empty(t, resp.GetNamespacesProblem())
+}
+
+// At client-go's default of 5 requests a second a report over some hundred
+// namespaces ran out of its time.
+func TestReviewClient_RateFollowsTheConcurrency(t *testing.T) {
+	lifecycle := config.DefaultLifecycleConfig()
+	svc := NewAuthService(newVisCM(t, "prod"), visLogger(t), &lifecycle.Auth)
+	client, err := svc.reviewClient(visUserCtx(), "prod")
+	require.NoError(t, err)
+	assert.EqualValues(t, 10*lifecycle.Auth.ConcurrencyLimit, client.AuthorizationV1().RESTClient().GetRateLimiter().QPS())
+}
+
+func TestGetAllPermissions_NamesWhatDidNotAnswer(t *testing.T) {
+	cluster := reportCluster{
+		namespaces: []string{"team-c", "team-a", "team-b"},
+		fails:      map[string]bool{"team-c": true, "team-b": true},
+	}
+	resp, err := reportService(t, cluster).GetAllPermissions(visUserCtx(), &pbv1.GetAllPermissionsRequest{ClusterId: "prod"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"team-b", "team-c"}, resp.GetUncheckedNamespaces())
+	assert.EqualValues(t, 3, resp.GetNamespaceCount())
+	assert.Len(t, resp.GetNamespaces(), 1)
+
+	// Asked again for those alone: nothing else is listed or reviewed, the
+	// cluster-wide permissions come with them.
+	cluster = reportCluster{listError: errors.New("not to be called")}
+	resp, err = reportService(t, cluster).GetAllPermissions(visUserCtx(),
+		&pbv1.GetAllPermissionsRequest{ClusterId: "prod", Namespaces: resp.GetUncheckedNamespaces()})
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]string{"team-b": {"/nodes get", "/secrets[db] update"}, "team-c": {"/nodes get"}}, report(resp))
+	assert.NotNil(t, resp.GetClusterScope())
+	assert.Empty(t, resp.GetNamespacesProblem())
+}
+
+func TestGetAllPermissions_AnswersInTime(t *testing.T) {
+	cluster := reportCluster{namespaces: []string{"team-a", "team-b", "team-c"}}
+	svc := reportService(t, cluster)
+	svc.config = &config.AuthConfig{ConcurrencyLimit: 1, RequestTimeout: 200 * time.Millisecond, SingleTimeout: time.Second}
+	svc.reviewClient = func(ctx context.Context, id string) (k8sclient.Interface, error) {
+		client, err := cluster.client(ctx, id)
+		// The second namespace never answers: its time and the report's end together.
+		client.(*fake.Clientset).PrependReactor("create", "selfsubjectrulesreviews", func(action clienttesting.Action) (bool, runtime.Object, error) {
+			review := action.(clienttesting.CreateAction).GetObject().(*authorizationv1.SelfSubjectRulesReview)
+			if review.Spec.Namespace != "team-a" && (review.Spec.Namespace == "team-b" || review.Spec.Namespace == "team-c") {
+				<-ctx.Done()
+				return true, nil, ctx.Err()
+			}
+			return false, nil, nil
+		})
+		return client, err
+	}
+	resp, err := svc.GetAllPermissions(visUserCtx(), &pbv1.GetAllPermissionsRequest{ClusterId: "prod"})
+	require.NoError(t, err)
+	assert.Contains(t, resp.GetNamespaces(), "team-a")
+	assert.Equal(t, []string{"team-b", "team-c"}, resp.GetUncheckedNamespaces())
+}
+
+func TestGetAllPermissions_Refused(t *testing.T) {
+	for name, tc := range map[string]struct {
+		cluster reportCluster
+		asked   []string
+		want    codes.Code
+	}{
+		"no cluster-wide answer": {reportCluster{fails: map[string]bool{"": true}}, nil, codes.Unavailable},
+		"a name that is none":    {reportCluster{}, []string{"team-a", "Not_A_Name"}, codes.InvalidArgument},
+	} {
+		_, err := reportService(t, tc.cluster).GetAllPermissions(visUserCtx(),
+			&pbv1.GetAllPermissionsRequest{ClusterId: "prod", Namespaces: tc.asked})
+		assert.Equal(t, tc.want, status.Code(err), name)
 	}
 }
 
-// assertStringSliceEqual compares two string slices (order-insensitive comparison)
-func assertStringSliceEqual(t *testing.T, got, want []string) {
-	t.Helper()
+// Whatever keeps the namespaces from being known, the cluster-wide permissions
+// are shown, with the reason.
+func TestGetAllPermissions_WithoutTheListOfNamespaces(t *testing.T) {
+	t.Run("the list failed", func(t *testing.T) {
+		svc := reportService(t, reportCluster{listError: errors.New("connection refused")})
+		resp, err := svc.GetAllPermissions(visUserCtx(), &pbv1.GetAllPermissionsRequest{ClusterId: "prod"})
+		require.NoError(t, err)
+		assert.Len(t, resp.GetClusterScope().GetResourceRules(), 1)
+		assert.Equal(t, problemListFailed, resp.GetNamespacesProblem())
+		assert.False(t, resp.GetNamespacesLimited())
+	})
 
-	if len(got) != len(want) {
-		t.Errorf("Slice length mismatch: got %v, want %v", got, want)
-		return
-	}
+	t.Run("not allowed, no scope in this deployment", func(t *testing.T) {
+		svc := reportService(t, reportCluster{listError: forbiddenList()})
+		resp, err := svc.GetAllPermissions(visUserCtx(), &pbv1.GetAllPermissionsRequest{ClusterId: "prod"})
+		require.NoError(t, err)
+		assert.True(t, resp.GetNamespacesLimited())
+		assert.Equal(t, problemNoScope, resp.GetNamespacesProblem())
+	})
 
-	// Sort copies for comparison
-	gotSorted := make([]string, len(got))
-	wantSorted := make([]string, len(want))
-	copy(gotSorted, got)
-	copy(wantSorted, want)
-	sort.Strings(gotSorted)
-	sort.Strings(wantSorted)
+	t.Run("not allowed: the caller's scope", func(t *testing.T) {
+		svc, _ := newServerScopeService(t, serverScopeTestBackend{})
+		svc.reviewClient = reportCluster{listError: forbiddenList()}.client
+		resp, err := svc.GetAllPermissions(visUserCtx(), &pbv1.GetAllPermissionsRequest{ClusterId: "prod"})
+		require.NoError(t, err)
+		// team-b reads nothing, but the role on one Secret is a permission.
+		// "public", bound to every authenticated user, is not the caller's to learn.
+		assert.Equal(t, map[string][]string{
+			"open-read": {"/nodes get"},
+			"team-a":    {"/nodes get", "/pods list"},
+			"team-b":    {"/nodes get", "/secrets[db] update"},
+		}, report(resp))
+		assert.True(t, resp.GetNamespacesLimited())
+		assert.Empty(t, resp.GetNamespacesProblem())
+	})
 
-	for i := range gotSorted {
-		if gotSorted[i] != wantSorted[i] {
-			t.Errorf("Slice mismatch: got %v, want %v", got, want)
-			return
-		}
-	}
+	t.Run("not allowed, Scout does not act as the caller", func(t *testing.T) {
+		svc, _ := newServerScopeService(t, serverScopeTestBackend{})
+		svc.reviewClient = reportCluster{listError: forbiddenList()}.client
+		resp, err := svc.GetAllPermissions(context.Background(), &pbv1.GetAllPermissionsRequest{ClusterId: "prod"})
+		require.NoError(t, err)
+		assert.Equal(t, problemNoScope, resp.GetNamespacesProblem())
+	})
+
+	t.Run("not allowed, the scope has a problem", func(t *testing.T) {
+		svc, _ := newServerScopeService(t, serverScopeTestBackend{refuseReviewUser: true})
+		svc.reviewClient = reportCluster{listError: forbiddenList()}.client
+		resp, err := svc.GetAllPermissions(visUserCtx(), &pbv1.GetAllPermissionsRequest{ClusterId: "prod"})
+		require.NoError(t, err)
+		assert.Contains(t, resp.GetNamespacesProblem(), "test:review")
+	})
+
+	// The first evaluation of a scope may be slow: the report does not wait for
+	// it beyond its share of the time, and the next one has it.
+	t.Run("not allowed, the scope is not ready", func(t *testing.T) {
+		backend := slowScopeBackend{serverScopeTestBackend{rulesReviews: &atomic.Int32{}}, make(chan struct{})}
+		log := visLogger(t)
+		registry := access.NewGrantedRegistryForTesting(backend, map[string][]string{"team-a": {"vorpilot:dev"}}, access.Config{}, log)
+		t.Cleanup(registry.Stop)
+		svc := NewAuthService(newVisCM(t, "prod"), log,
+			&config.AuthConfig{ConcurrencyLimit: 10, RequestTimeout: 500 * time.Millisecond, SingleTimeout: time.Second})
+		svc.SetAccessRegistry(registry)
+		svc.reviewClient = reportCluster{listError: forbiddenList()}.client
+
+		resp, err := svc.GetAllPermissions(visUserCtx(), &pbv1.GetAllPermissionsRequest{ClusterId: "prod"})
+		close(backend.release)
+		require.NoError(t, err)
+		assert.Len(t, resp.GetClusterScope().GetResourceRules(), 1)
+		assert.Equal(t, problemScopePending, resp.GetNamespacesProblem())
+
+		require.Eventually(t, func() bool {
+			resp, err = svc.GetAllPermissions(visUserCtx(), &pbv1.GetAllPermissionsRequest{ClusterId: "prod"})
+			return err == nil && resp.GetNamespacesProblem() == ""
+		}, 5*time.Second, 20*time.Millisecond)
+		assert.Contains(t, resp.GetNamespaces(), "team-a")
+	})
+
+	t.Run("Desktop: a hint that names no namespace is left out", func(t *testing.T) {
+		log := visLogger(t)
+		registry := access.NewRegistry(goneScopeBackend{scopeTestBackend{rulesReviews: &atomic.Int32{}}}, access.Config{}, log)
+		t.Cleanup(registry.Stop)
+		svc := reportService(t, reportCluster{listError: forbiddenList()})
+		svc.SetAccessRegistry(registry)
+		scope, err := svc.SetNamespaceScope(context.Background(), &pbv1.SetNamespaceScopeRequest{ClusterId: "prod", Namespaces: []string{"gone"}})
+		require.NoError(t, err)
+		state, _ := stateOf(scope, "gone")
+		require.Equal(t, pbv1.NamespaceAccessState_NAMESPACE_ACCESS_STATE_NOT_FOUND, state)
+		resp, err := svc.GetAllPermissions(context.Background(), &pbv1.GetAllPermissionsRequest{ClusterId: "prod"})
+		require.NoError(t, err)
+		assert.Contains(t, resp.GetNamespaces(), "team-a")
+		assert.NotContains(t, resp.GetNamespaces(), "gone")
+	})
+
+	t.Run("Desktop: the context's namespace and the hints", func(t *testing.T) {
+		svc := newScopeService(t, nil).svc
+		_, err := svc.SetNamespaceScope(context.Background(), &pbv1.SetNamespaceScopeRequest{ClusterId: "prod", Namespaces: []string{"team-c"}})
+		require.NoError(t, err)
+		svc.reviewClient = reportCluster{listError: forbiddenList()}.client
+		resp, err := svc.GetAllPermissions(context.Background(), &pbv1.GetAllPermissionsRequest{ClusterId: "prod"})
+		require.NoError(t, err)
+		assert.Equal(t, map[string][]string{"team-a": {"/nodes get", "/pods list"}, "team-c": {"/nodes get"}}, report(resp))
+		assert.True(t, resp.GetNamespacesLimited())
+	})
+}
+
+// The cluster page takes "everything" here for a cluster admin: a role in
+// "default" must not read as one.
+func TestGetPermissionsSummary_ClusterWideOnly(t *testing.T) {
+	resp, err := reportService(t, reportCluster{}).GetPermissionsSummary(visUserCtx(), &pbv1.GetPermissionsSummaryRequest{ClusterId: "prod"})
+	require.NoError(t, err)
+	require.Len(t, resp.GetClusterScope().GetResourceRules(), 1)
+	assert.Equal(t, "/nodes get", ruleText(resp.GetClusterScope().GetResourceRules()[0]))
+
+	_, err = reportService(t, reportCluster{fails: map[string]bool{"": true}}).GetPermissionsSummary(visUserCtx(),
+		&pbv1.GetPermissionsSummaryRequest{ClusterId: "prod"})
+	assert.Equal(t, codes.Unavailable, status.Code(err))
 }

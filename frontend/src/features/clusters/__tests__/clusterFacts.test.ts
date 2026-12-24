@@ -206,6 +206,18 @@ describe('useClusterPageFacts', () => {
     expect(api.access.value).toEqual({ state: 'no-access' })
   })
 
+  it.each([
+    ['every verb on everything', undefined, true],
+    ['every verb, on objects by one name only', ['x'], false],
+  ])('full access: %s', async (_name, resourceNames, full) => {
+    getPermissionsSummary.mockResolvedValue({
+      clusterScope: { resourceRules: [{ verbs: ['*'], apiGroups: ['*'], resources: ['*'], resourceNames }], incomplete: false },
+    })
+    mountPage()
+    await flushPromises()
+    expect(api.access.value).toEqual({ state: 'ready', value: { full } })
+  })
+
   it('reads nothing for a cluster that is not HEALTHY', async () => {
     state.healthy = false
     mountPage()

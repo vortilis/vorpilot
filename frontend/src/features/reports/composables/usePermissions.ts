@@ -1,11 +1,12 @@
 /**
  * usePermissions - Composable for loading and processing user permissions
  *
- * Loads permissions via adapter and provides computed properties
- * for UI rendering (grouped by verb set, etc.)
+ * Loads the report via the adapter and shapes it for the page: the cluster-wide
+ * permissions, then the namespaces that have more, grouped by equal
+ * permissions; what could not be checked, and a way to check only that.
  */
 
-import { ref, computed, watch } from 'vue'
+import { ref, shallowRef, computed, watch, onScopeDispose } from 'vue'
 import { useScoutClient } from '@/services/scoutClient'
 import type { AllPermissionsResponse, PermissionSet } from '@/services/adapters/types'
 import { useContextStore } from '@/stores/contextStore'
@@ -71,7 +72,7 @@ const VERB_GROUP_ORDER: VerbGroup[] = ['full', 'readWrite', 'readDelete', 'readO
  * - create/update without read → 'writeOnly'
  * - anything else (e.g., read+create+delete) → 'custom'
  *
- * Exported for unit testing (see usePermissions.spec.ts).
+ * Exported for unit testing.
  */
 export function classifyVerbs(verbs: string[]): VerbGroup {
   if (verbs.length === 0) return 'none'
@@ -213,132 +214,158 @@ export function groupNamespacesByFingerprint(
 // Composable
 // ============================================================
 
+/** The report as the page shows it. */
+export interface PermissionsReport {
+  /** Granted by cluster-wide bindings: hold in every namespace. */
+  clusterWide: VerbSetGroup[]
+  /** Namespaces where nothing holds beyond the cluster-wide permissions. */
+  withoutOwn: string[]
+  /** The other namespaces, those with the same permissions together. */
+  groups: NamespacePermGroup[]
+  namespaceCount: number
+  /** Namespaces that did not answer: nothing is known about them. */
+  unchecked: string[]
+  /** Kubernetes could not name every rule, cluster-wide or somewhere. */
+  incomplete: boolean
+  /** What to know about the list of namespaces itself: sentences for the user. */
+  notices: string[]
+}
+
+const LIMITED_NOTICE = 'You may not list the namespaces of this cluster, so only the ones VorPilot knows you work in are shown.'
+const TRUNCATED_NOTICE = 'There are more namespaces than VorPilot checks for you, so some are missing.'
+
+/**
+ * Tells whether a permission of a namespace holds cluster-wide already: its
+ * verbs come from the cluster-wide rules for the resource, by name or by a
+ * wildcard, or for the same named objects. A role in a namespace may repeat what
+ * a cluster-wide "*" grants, so comparing the rules themselves is not enough.
+ */
+function holdsClusterWide(clusterScope: PermissionSet): (permission: GroupedResource) => boolean {
+  const key = (apiGroup: string, resource: string, names: string[] = []) => JSON.stringify([apiGroup, resource, [...names].sort()])
+  const verbs = new Map<string, string[]>()
+  for (const rule of clusterScope.resourceRules) {
+    for (const apiGroup of rule.apiGroups) {
+      for (const resource of rule.resources) {
+        const id = key(apiGroup, resource, rule.resourceNames)
+        verbs.set(id, [...(verbs.get(id) ?? []), ...rule.verbs])
+      }
+    }
+  }
+  return ({ apiGroup, resource, verbs: wanted, resourceNames }) => {
+    const matching = [key(apiGroup, resource), key('*', '*'), key(apiGroup, '*'), key('*', resource), key(apiGroup, resource, resourceNames)]
+    const granted = new Set(matching.flatMap(id => verbs.get(id) ?? []))
+    return granted.has('*') || wanted.every(verb => granted.has(verb))
+  }
+}
+
+/** Exported for unit testing. */
+export function buildReport(data: AllPermissionsResponse): PermissionsReport {
+  const known = holdsClusterWide(data.clusterScope)
+  const hasOwn = (group: NamespacePermGroup) => group.verbSets.some(set => set.resources.some(resource => !known(resource)))
+  const all = groupNamespacesByFingerprint(data.namespaces)
+  const notices: string[] = []
+  if (data.namespacesProblem) notices.push(data.namespacesProblem)
+  else if (data.namespacesLimited) notices.push(LIMITED_NOTICE)
+  if (data.namespacesTruncated) notices.push(TRUNCATED_NOTICE)
+  return {
+    clusterWide: groupByVerbSet(data.clusterScope),
+    withoutOwn: all.filter(group => !hasOwn(group)).flatMap(group => group.namespaces).sort(),
+    groups: all.filter(hasOwn),
+    namespaceCount: data.namespaceCount,
+    unchecked: data.uncheckedNamespaces,
+    incomplete: data.clusterScope.incomplete || Object.values(data.namespaces).some(ns => ns.incomplete),
+    notices,
+  }
+}
+
 export function usePermissions() {
   const adapter = useScoutClient()
-  const contextStore = useContextStore()
-  const { cluster } = storeToRefs(contextStore)
+  const { cluster } = storeToRefs(useContextStore())
 
   const loading = ref(false)
   const error = ref<string | null>(null)
-  const data = ref<AllPermissionsResponse | null>(null)
+  // The rest: the namespaces the report has no answer about.
+  const checkingRest = ref(false)
+  const restError = ref<string | null>(null)
+  // Shallow: hundreds of namespaces with their rules, replaced as a whole.
+  const data = shallowRef<AllPermissionsResponse | null>(null)
 
-  // View mode: 'aggregated' or 'byNamespace'
-  const viewMode = ref<'aggregated' | 'byNamespace'>('aggregated')
+  /** One per report: an answer that belongs to an earlier one is dropped, also after a → b → a. */
+  let epoch = 0
 
-  // Guard against race condition when cluster changes during load
-  let currentLoadCluster: string | null = null
-
-  async function load() {
-    if (!cluster.value) {
-      error.value = 'No cluster selected'
-      return
-    }
-
-    if (!adapter.getAllPermissions) {
-      error.value = 'Permissions report is not available in web mode'
-      return
-    }
-
-    const targetCluster = cluster.value
-    currentLoadCluster = targetCluster
-
-    loading.value = true
+  function startOver(): number {
+    checkingRest.value = false
+    restError.value = null
     error.value = null
+    return ++epoch
+  }
 
+  /** Reads the whole report; the one on the page stays until the new one is here. */
+  async function refresh(): Promise<void> {
+    const mine = startOver()
+    const target = cluster.value
+    if (!target || !adapter.getAllPermissions) {
+      error.value = target ? 'The Permissions report is not available here' : 'No cluster selected'
+      loading.value = false
+      return
+    }
+    loading.value = true
     try {
-      const result = await adapter.getAllPermissions(targetCluster)
-
-      // Ignore stale response if cluster changed during request
-      if (currentLoadCluster !== targetCluster) {
-        return
-      }
-
-      data.value = result
+      const result = await adapter.getAllPermissions(target)
+      if (mine === epoch) data.value = result
     } catch (e) {
-      // Ignore error if cluster changed during request
-      if (currentLoadCluster !== targetCluster) {
+      if (mine === epoch) error.value = e instanceof Error ? e.message : 'Failed to load permissions'
+    } finally {
+      if (mine === epoch) loading.value = false
+    }
+  }
+
+  /** Asks again about the unchecked namespaces only, and adds them to the report. */
+  async function checkRest(): Promise<void> {
+    const mine = epoch
+    const current = data.value
+    const target = cluster.value
+    // An empty list would ask about every namespace.
+    if (!target || !current?.uncheckedNamespaces.length || checkingRest.value || loading.value || !adapter.getAllPermissions) return
+    checkingRest.value = true
+    restError.value = null
+    try {
+      const rest = await adapter.getAllPermissions(target, current.uncheckedNamespaces)
+      if (mine !== epoch) return
+      // Cluster-wide permissions changed meanwhile: the namespaces already read
+      // are out of date too.
+      if (computePermissionFingerprint(rest.clusterScope) !== computePermissionFingerprint(current.clusterScope)) {
+        await refresh()
         return
       }
-      error.value = e instanceof Error ? e.message : 'Failed to load permissions'
+      data.value = {
+        ...current,
+        namespaces: { ...current.namespaces, ...rest.namespaces },
+        uncheckedNamespaces: rest.uncheckedNamespaces,
+      }
+    } catch (e) {
+      if (mine === epoch) restError.value = e instanceof Error ? e.message : 'Failed to check the namespaces'
     } finally {
-      // Only clear loading if this is still the current request
-      if (currentLoadCluster === targetCluster) {
-        loading.value = false
-      }
+      if (mine === epoch) checkingRest.value = false
     }
   }
 
-  async function refresh() {
-    await load()
-  }
+  const report = computed(() => data.value && buildReport(data.value))
 
-  // Computed: aggregated view (grouped by exact verb set)
-  const aggregatedVerbSets = computed(() => {
-    if (!data.value) return []
-    return groupByVerbSet(data.value.aggregated)
-  })
-
-  // Computed: namespace fingerprint groups (namespaces with identical permissions collapsed)
-  const namespaceFingerprintGroups = computed(() => {
-    if (!data.value) return []
-    return groupNamespacesByFingerprint(data.value.namespaces)
-  })
-
-  // Get cluster-scoped verb-set groups
-  const clusterScopedVerbSets = computed(() => {
-    if (!data.value) return []
-    return groupByVerbSet(data.value.clusterScope)
-  })
-
-  // Statistics from response
-  const stats = computed(() => {
-    if (!data.value) return null
-
-    // Check incomplete flag across all scopes
-    const hasIncomplete =
-      data.value.aggregated.incomplete ||
-      data.value.clusterScope.incomplete ||
-      Object.values(data.value.namespaces).some(ns => ns.incomplete)
-
-    return {
-      namespaceCount: data.value.namespaceCount,
-      failedNamespaces: data.value.failedNamespaces,
-      hasFailures: data.value.failedNamespaces > 0,
-      // Incomplete flag (K8s couldn't compute all rules in any scope)
-      isIncomplete: hasIncomplete,
+  // Loads on mount and whenever the cluster changes; never shows one cluster's
+  // permissions under another.
+  watch(cluster, (target) => {
+    data.value = null
+    if (target) {
+      void refresh()
+    } else {
+      startOver()
+      loading.value = false
     }
-  })
+  }, { immediate: true })
 
-  // Auto-load when cluster changes (including initial mount)
-  watch(
-    () => cluster.value,
-    (newCluster) => {
-      if (newCluster) {
-        load()
-      } else {
-        // Reset state when no cluster selected
-        data.value = null
-        error.value = null
-      }
-    },
-    { immediate: true }
-  )
+  // An answer after the page is gone changes nothing.
+  onScopeDispose(() => { epoch++ })
 
-  return {
-    // State
-    loading,
-    error,
-    data,
-    viewMode,
-
-    // Actions
-    load,
-    refresh,
-
-    // Computed
-    aggregatedVerbSets,
-    namespaceFingerprintGroups,
-    clusterScopedVerbSets,
-    stats,
-  }
+  return { loading, error, report, refresh, checkingRest, restError, checkRest }
 }

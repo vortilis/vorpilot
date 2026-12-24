@@ -634,8 +634,8 @@ export class GrpcWebAdapter implements ScoutClientAdapter {
     return _getApiGroups(this.getDiscoveryClient(), clusterId)
   }
 
-  async getAllPermissions(clusterId: string): Promise<AllPermissionsResponse> {
-    return _getAllPermissions(this.getAuthClient(), clusterId)
+  async getAllPermissions(clusterId: string, namespaces?: string[]): Promise<AllPermissionsResponse> {
+    return _getAllPermissions(this.getAuthClient(), clusterId, namespaces)
   }
 
   async getPermissionsSummary(clusterId: string): Promise<PermissionsSummaryResponse> {
