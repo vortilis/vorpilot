@@ -11,16 +11,13 @@ option go_package = "vortilis.com/vorpilot/gen/go/scout/v1;scoutv1";
 // Uses Kubernetes SelfSubjectRulesReview API to get effective permissions.
 
 service AuthService {
-  // GetAllPermissions returns full permissions report:
-  // - cluster-scope permissions
-  // - per-namespace permissions (parallel queries)
-  // - aggregated view (union of all)
+  // GetAllPermissions returns the full permissions report: what the caller may
+  // do across the cluster, and in each namespace (parallel queries). It answers
+  // within SCOUT_AUTH_REQUEST_TIMEOUT with what it has, and names the rest.
   rpc GetAllPermissions(GetAllPermissionsRequest) returns (GetAllPermissionsResponse);
 
-  // GetPermissionsSummary returns simplified permissions:
-  // - cluster-scope permissions only
-  // - aggregated from cluster-scope (no per-namespace queries)
-  // Faster than GetAllPermissions, suitable for quick checks
+  // GetPermissionsSummary returns the cluster-wide permissions only: one query,
+  // for quick checks.
   rpc GetPermissionsSummary(GetPermissionsSummaryRequest) returns (GetPermissionsSummaryResponse);
 
   // SetNamespaceScope replaces the client's namespace hints for a cluster —
@@ -68,21 +65,39 @@ message CheckCreateAccessResponse {
 
 message GetAllPermissionsRequest {
   string cluster_id = 1;
+  // Only these namespaces — the ones an earlier answer named in
+  // unchecked_namespaces. Empty: every namespace. Invalid names →
+  // INVALID_ARGUMENT.
+  repeated string namespaces = 2;
 }
 
 message GetAllPermissionsResponse {
-  // Cluster-scoped permissions (namespace="")
+  reserved 3, 5;
+  reserved "aggregated", "failed_namespaces";
+
+  // What cluster-wide bindings grant: it holds in every namespace, and for
+  // resources without one. Always set, whatever namespaces were asked for.
   PermissionSet cluster_scope = 1;
 
-  // Per-namespace permissions
+  // Per-namespace permissions, the cluster-wide ones included.
   map<string, PermissionSet> namespaces = 2;
 
-  // Aggregated view (union across cluster + all namespaces)
-  PermissionSet aggregated = 3;
+  // Namespaces asked about: those in namespaces plus unchecked_namespaces.
+  int32 namespace_count = 4;
 
-  // Metadata
-  int32 namespace_count = 4;        // Total namespaces processed
-  int32 failed_namespaces = 5;      // Namespaces where query failed
+  // Namespaces whose query did not answer in time or failed, by name.
+  repeated string unchecked_namespaces = 6;
+
+  // The caller may not list namespaces: the report has only those Scout knows
+  // the caller by (see NamespaceScope).
+  bool namespaces_limited = 7;
+
+  // More such namespaces than Scout evaluates.
+  bool namespaces_truncated = 8;
+
+  // Why the report has no namespaces, or perhaps not all of them; a sentence for
+  // the user, empty when the list is complete.
+  string namespaces_problem = 9;
 }
 
 // ============================================================================
@@ -94,12 +109,11 @@ message GetPermissionsSummaryRequest {
 }
 
 message GetPermissionsSummaryResponse {
-  // Cluster-scoped permissions (namespace="")
-  PermissionSet cluster_scope = 1;
+  reserved 2;
+  reserved "aggregated";
 
-  // For Summary: aggregated == cluster_scope (kept for API consistency with GetAllPermissions)
-  // Client code can use same logic to process both responses
-  PermissionSet aggregated = 2;
+  // As in GetAllPermissionsResponse.
+  PermissionSet cluster_scope = 1;
 }
 
 // ============================================================================
@@ -194,6 +208,7 @@ message ResourceRule {
   // Resources: "pods", "deployments", "secrets", "*"
   repeated string resources = 3;
 
-  // Optional: specific resource names (empty = all)
+  // The only objects the rule covers, by name (empty = all). Such a rule comes
+  // beside the one for every object of the resource, never merged into it.
   repeated string resource_names = 4;
 }

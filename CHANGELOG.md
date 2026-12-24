@@ -24,6 +24,12 @@ app tells its users after an update is not this file but its own notes,
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-24
+
+### Desktop and Server CE — changed
+
+- The Permissions report is fast on clusters with many namespaces, shows cluster-wide permissions apart from each namespace's own, and names the objects a role is limited to. The Aggregated view is gone.
+
 ## [0.17.1] - 2026-12-23
 
 ### Desktop and Server CE — changed

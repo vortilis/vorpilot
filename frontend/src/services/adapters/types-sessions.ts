@@ -405,19 +405,20 @@ export interface PermissionSet {
   incomplete: boolean // true if K8s couldn't compute all rules
 }
 
-/** Response from GetAllPermissions - full report */
+/** Response from GetAllPermissions - full report (auth.proto says more of each field) */
 export interface AllPermissionsResponse {
-  clusterScope: PermissionSet                    // namespace=""
-  namespaces: Record<string, PermissionSet>      // ns_name -> permissions
-  aggregated: PermissionSet                      // union of all
-  namespaceCount: number                         // Total namespaces processed
-  failedNamespaces: number                       // Namespaces where query failed
+  clusterScope: PermissionSet                // granted cluster-wide: holds in every namespace
+  namespaces: Record<string, PermissionSet>  // ns_name -> permissions, the cluster-wide ones included
+  namespaceCount: number                     // namespaces asked about
+  uncheckedNamespaces: string[]              // of those, the ones that did not answer
+  namespacesLimited: boolean                 // the user may not list namespaces: only known ones
+  namespacesTruncated: boolean               // more of them than Scout evaluates
+  namespacesProblem: string                  // why namespaces may be missing; "" = none
 }
 
 /** Response from GetPermissionsSummary - quick cluster-scope only */
 export interface PermissionsSummaryResponse {
   clusterScope: PermissionSet
-  aggregated: PermissionSet  // Same as clusterScope
 }
 
 /** Request of CheckCreateAccess: may the caller create this type here? */

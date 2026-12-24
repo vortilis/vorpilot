@@ -780,7 +780,7 @@ func (s *Scope) compute(ctx context.Context) (*evaluation, error) {
 	// The cluster-wide rules: what a namespace's own bindings add is told from
 	// them. A failed baseline review leaves only the workload test.
 	baselineCtx, baselineCancel := context.WithTimeout(ctx, cfg.SingleTimeout)
-	baseline, _, baselineErr := rulesReview(baselineCtx, client, baselineNamespace())
+	baseline, _, baselineErr := rulesReview(baselineCtx, client, BaselineNamespace())
 	baselineCancel()
 	baselineKeys := baseline.keys()
 	if baselineErr != nil {

@@ -329,7 +329,7 @@ func (s *Scope) computeLayer(ctx context.Context, user string, groups, names []s
 	}
 	result := &personalResult{names: names, crb: crb, truncated: truncated}
 	baselineCtx, cancel := context.WithTimeout(ctx, s.registry.cfg.SingleTimeout)
-	baseline, _, baselineErr := rulesReview(baselineCtx, client, baselineNamespace())
+	baseline, _, baselineErr := rulesReview(baselineCtx, client, BaselineNamespace())
 	cancel()
 	switch {
 	case baselineErr == nil:

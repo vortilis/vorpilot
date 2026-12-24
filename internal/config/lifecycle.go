@@ -572,13 +572,17 @@ type SessionConfig struct {
 
 // AuthConfig holds the AuthService (RBAC permissions API) configuration.
 type AuthConfig struct {
-	// ConcurrencyLimit is the maximum number of concurrent SelfSubjectRulesReview requests
+	// ConcurrencyLimit is the maximum number of concurrent SelfSubjectRulesReview requests;
+	// their rate follows it (10 a second for each).
 	// Default: 10
 	// ENV: SCOUT_AUTH_CONCURRENCY_LIMIT
 	ConcurrencyLimit int `json:"concurrency_limit"`
 
-	// RequestTimeout is the overall timeout for GetAllPermissions (all namespaces)
-	// Default: 30s
+	// RequestTimeout is the overall timeout for GetAllPermissions (all namespaces):
+	// it then answers with the namespaces it has. Keep it below the timeout of a
+	// proxy in front of Scout (30s in the Server chart's Envoy), or that one
+	// ends the request and the caller gets an error instead.
+	// Default: 25s
 	// ENV: SCOUT_AUTH_REQUEST_TIMEOUT
 	RequestTimeout time.Duration `json:"request_timeout"`
 

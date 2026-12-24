@@ -424,8 +424,8 @@ export async function getTopology(request: GetTopologyRequest): Promise<GetTopol
 // Permissions Report
 // ============================================================
 
-export async function getAllPermissions(clusterId: string): Promise<AllPermissionsResponse> {
-  return await GetAllPermissions(clusterId)
+export async function getAllPermissions(clusterId: string, namespaces: string[] = []): Promise<AllPermissionsResponse> {
+  return await GetAllPermissions(clusterId, namespaces)
 }
 
 export async function getPermissionsSummary(clusterId: string): Promise<PermissionsSummaryResponse> {

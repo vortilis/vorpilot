@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file scout/v1/auth.proto.
  */
 export const file_scout_v1_auth: GenFile = /*@__PURE__*/
-  fileDesc("ChNzY291dC92MS9hdXRoLnByb3RvEghzY291dC52MSJiChhDaGVja0NyZWF0ZUFjY2Vzc1JlcXVlc3QSEgoKY2x1c3Rlcl9pZBgBIAEoCRINCgVncm91cBgCIAEoCRIQCghyZXNvdXJjZRgDIAEoCRIRCgluYW1lc3BhY2UYBCABKAkiPAoZQ2hlY2tDcmVhdGVBY2Nlc3NSZXNwb25zZRIPCgdhbGxvd2VkGAEgASgIEg4KBnJlYXNvbhgCIAEoCSIuChhHZXRBbGxQZXJtaXNzaW9uc1JlcXVlc3QSEgoKY2x1c3Rlcl9pZBgBIAEoCSLBAgoZR2V0QWxsUGVybWlzc2lvbnNSZXNwb25zZRIuCg1jbHVzdGVyX3Njb3BlGAEgASgLMhcuc2NvdXQudjEuUGVybWlzc2lvblNldBJHCgpuYW1lc3BhY2VzGAIgAygLMjMuc2NvdXQudjEuR2V0QWxsUGVybWlzc2lvbnNSZXNwb25zZS5OYW1lc3BhY2VzRW50cnkSKwoKYWdncmVnYXRlZBgDIAEoCzIXLnNjb3V0LnYxLlBlcm1pc3Npb25TZXQSFwoPbmFtZXNwYWNlX2NvdW50GAQgASgFEhkKEWZhaWxlZF9uYW1lc3BhY2VzGAUgASgFGkoKD05hbWVzcGFjZXNFbnRyeRILCgNrZXkYASABKAkSJgoFdmFsdWUYAiABKAsyFy5zY291dC52MS5QZXJtaXNzaW9uU2V0OgI4ASIyChxHZXRQZXJtaXNzaW9uc1N1bW1hcnlSZXF1ZXN0EhIKCmNsdXN0ZXJfaWQYASABKAkifAodR2V0UGVybWlzc2lvbnNTdW1tYXJ5UmVzcG9uc2USLgoNY2x1c3Rlcl9zY29wZRgBIAEoCzIXLnNjb3V0LnYxLlBlcm1pc3Npb25TZXQSKwoKYWdncmVnYXRlZBgCIAEoCzIXLnNjb3V0LnYxLlBlcm1pc3Npb25TZXQiQgoYU2V0TmFtZXNwYWNlU2NvcGVSZXF1ZXN0EhIKCmNsdXN0ZXJfaWQYASABKAkSEgoKbmFtZXNwYWNlcxgCIAMoCSI/ChhHZXROYW1lc3BhY2VTY29wZVJlcXVlc3QSEgoKY2x1c3Rlcl9pZBgBIAEoCRIPCgdyZWZyZXNoGAIgASgIIqsBCg5OYW1lc3BhY2VTY29wZRIPCgdsaW1pdGVkGAEgASgIEhkKEWNvbnRleHRfbmFtZXNwYWNlGAIgASgJEi0KCm5hbWVzcGFjZXMYAyADKAsyGS5zY291dC52MS5OYW1lc3BhY2VBY2Nlc3MSEQoJdHJ1bmNhdGVkGAQgASgIEhoKEnVubGlzdGVkX25vX2FjY2VzcxgFIAEoCBIPCgdwcm9ibGVtGAYgASgJInQKD05hbWVzcGFjZUFjY2VzcxIMCgRuYW1lGAEgASgJEi0KBXN0YXRlGAIgASgOMh4uc2NvdXQudjEuTmFtZXNwYWNlQWNjZXNzU3RhdGUSFAoMZnJvbV9jb250ZXh0GAMgASgIEg4KBmhpbnRlZBgEIAEoCCJTCg1QZXJtaXNzaW9uU2V0Ei4KDnJlc291cmNlX3J1bGVzGAEgAygLMhYuc2NvdXQudjEuUmVzb3VyY2VSdWxlEhIKCmluY29tcGxldGUYAiABKAgiXAoMUmVzb3VyY2VSdWxlEg0KBXZlcmJzGAEgAygJEhIKCmFwaV9ncm91cHMYAiADKAkSEQoJcmVzb3VyY2VzGAMgAygJEhYKDnJlc291cmNlX25hbWVzGAQgAygJKtUBChROYW1lc3BhY2VBY2Nlc3NTdGF0ZRImCiJOQU1FU1BBQ0VfQUNDRVNTX1NUQVRFX1VOU1BFQ0lGSUVEEAASJQohTkFNRVNQQUNFX0FDQ0VTU19TVEFURV9BQ0NFU1NJQkxFEAESJAogTkFNRVNQQUNFX0FDQ0VTU19TVEFURV9OT19BQ0NFU1MQAhIkCiBOQU1FU1BBQ0VfQUNDRVNTX1NUQVRFX05PVF9GT1VORBADEiIKHk5BTUVTUEFDRV9BQ0NFU1NfU1RBVEVfVU5LTk9XThAEMtkDCgtBdXRoU2VydmljZRJcChFHZXRBbGxQZXJtaXNzaW9ucxIiLnNjb3V0LnYxLkdldEFsbFBlcm1pc3Npb25zUmVxdWVzdBojLnNjb3V0LnYxLkdldEFsbFBlcm1pc3Npb25zUmVzcG9uc2USaAoVR2V0UGVybWlzc2lvbnNTdW1tYXJ5EiYuc2NvdXQudjEuR2V0UGVybWlzc2lvbnNTdW1tYXJ5UmVxdWVzdBonLnNjb3V0LnYxLkdldFBlcm1pc3Npb25zU3VtbWFyeVJlc3BvbnNlElEKEVNldE5hbWVzcGFjZVNjb3BlEiIuc2NvdXQudjEuU2V0TmFtZXNwYWNlU2NvcGVSZXF1ZXN0Ghguc2NvdXQudjEuTmFtZXNwYWNlU2NvcGUSUQoRR2V0TmFtZXNwYWNlU2NvcGUSIi5zY291dC52MS5HZXROYW1lc3BhY2VTY29wZVJlcXVlc3QaGC5zY291dC52MS5OYW1lc3BhY2VTY29wZRJcChFDaGVja0NyZWF0ZUFjY2VzcxIiLnNjb3V0LnYxLkNoZWNrQ3JlYXRlQWNjZXNzUmVxdWVzdBojLnNjb3V0LnYxLkNoZWNrQ3JlYXRlQWNjZXNzUmVzcG9uc2VCL1otdm9ydGlsaXMuY29tL3ZvcnBpbG90L2dlbi9nby9zY291dC92MTtzY291dHYxYgZwcm90bzM");
+  fileDesc("ChNzY291dC92MS9hdXRoLnByb3RvEghzY291dC52MSJiChhDaGVja0NyZWF0ZUFjY2Vzc1JlcXVlc3QSEgoKY2x1c3Rlcl9pZBgBIAEoCRINCgVncm91cBgCIAEoCRIQCghyZXNvdXJjZRgDIAEoCRIRCgluYW1lc3BhY2UYBCABKAkiPAoZQ2hlY2tDcmVhdGVBY2Nlc3NSZXNwb25zZRIPCgdhbGxvd2VkGAEgASgIEg4KBnJlYXNvbhgCIAEoCSJCChhHZXRBbGxQZXJtaXNzaW9uc1JlcXVlc3QSEgoKY2x1c3Rlcl9pZBgBIAEoCRISCgpuYW1lc3BhY2VzGAIgAygJIpgDChlHZXRBbGxQZXJtaXNzaW9uc1Jlc3BvbnNlEi4KDWNsdXN0ZXJfc2NvcGUYASABKAsyFy5zY291dC52MS5QZXJtaXNzaW9uU2V0EkcKCm5hbWVzcGFjZXMYAiADKAsyMy5zY291dC52MS5HZXRBbGxQZXJtaXNzaW9uc1Jlc3BvbnNlLk5hbWVzcGFjZXNFbnRyeRIXCg9uYW1lc3BhY2VfY291bnQYBCABKAUSHAoUdW5jaGVja2VkX25hbWVzcGFjZXMYBiADKAkSGgoSbmFtZXNwYWNlc19saW1pdGVkGAcgASgIEhwKFG5hbWVzcGFjZXNfdHJ1bmNhdGVkGAggASgIEhoKEm5hbWVzcGFjZXNfcHJvYmxlbRgJIAEoCRpKCg9OYW1lc3BhY2VzRW50cnkSCwoDa2V5GAEgASgJEiYKBXZhbHVlGAIgASgLMhcuc2NvdXQudjEuUGVybWlzc2lvblNldDoCOAFKBAgDEARKBAgFEAZSCmFnZ3JlZ2F0ZWRSEWZhaWxlZF9uYW1lc3BhY2VzIjIKHEdldFBlcm1pc3Npb25zU3VtbWFyeVJlcXVlc3QSEgoKY2x1c3Rlcl9pZBgBIAEoCSJhCh1HZXRQZXJtaXNzaW9uc1N1bW1hcnlSZXNwb25zZRIuCg1jbHVzdGVyX3Njb3BlGAEgASgLMhcuc2NvdXQudjEuUGVybWlzc2lvblNldEoECAIQA1IKYWdncmVnYXRlZCJCChhTZXROYW1lc3BhY2VTY29wZVJlcXVlc3QSEgoKY2x1c3Rlcl9pZBgBIAEoCRISCgpuYW1lc3BhY2VzGAIgAygJIj8KGEdldE5hbWVzcGFjZVNjb3BlUmVxdWVzdBISCgpjbHVzdGVyX2lkGAEgASgJEg8KB3JlZnJlc2gYAiABKAgiqwEKDk5hbWVzcGFjZVNjb3BlEg8KB2xpbWl0ZWQYASABKAgSGQoRY29udGV4dF9uYW1lc3BhY2UYAiABKAkSLQoKbmFtZXNwYWNlcxgDIAMoCzIZLnNjb3V0LnYxLk5hbWVzcGFjZUFjY2VzcxIRCgl0cnVuY2F0ZWQYBCABKAgSGgoSdW5saXN0ZWRfbm9fYWNjZXNzGAUgASgIEg8KB3Byb2JsZW0YBiABKAkidAoPTmFtZXNwYWNlQWNjZXNzEgwKBG5hbWUYASABKAkSLQoFc3RhdGUYAiABKA4yHi5zY291dC52MS5OYW1lc3BhY2VBY2Nlc3NTdGF0ZRIUCgxmcm9tX2NvbnRleHQYAyABKAgSDgoGaGludGVkGAQgASgIIlMKDVBlcm1pc3Npb25TZXQSLgoOcmVzb3VyY2VfcnVsZXMYASADKAsyFi5zY291dC52MS5SZXNvdXJjZVJ1bGUSEgoKaW5jb21wbGV0ZRgCIAEoCCJcCgxSZXNvdXJjZVJ1bGUSDQoFdmVyYnMYASADKAkSEgoKYXBpX2dyb3VwcxgCIAMoCRIRCglyZXNvdXJjZXMYAyADKAkSFgoOcmVzb3VyY2VfbmFtZXMYBCADKAkq1QEKFE5hbWVzcGFjZUFjY2Vzc1N0YXRlEiYKIk5BTUVTUEFDRV9BQ0NFU1NfU1RBVEVfVU5TUEVDSUZJRUQQABIlCiFOQU1FU1BBQ0VfQUNDRVNTX1NUQVRFX0FDQ0VTU0lCTEUQARIkCiBOQU1FU1BBQ0VfQUNDRVNTX1NUQVRFX05PX0FDQ0VTUxACEiQKIE5BTUVTUEFDRV9BQ0NFU1NfU1RBVEVfTk9UX0ZPVU5EEAMSIgoeTkFNRVNQQUNFX0FDQ0VTU19TVEFURV9VTktOT1dOEAQy2QMKC0F1dGhTZXJ2aWNlElwKEUdldEFsbFBlcm1pc3Npb25zEiIuc2NvdXQudjEuR2V0QWxsUGVybWlzc2lvbnNSZXF1ZXN0GiMuc2NvdXQudjEuR2V0QWxsUGVybWlzc2lvbnNSZXNwb25zZRJoChVHZXRQZXJtaXNzaW9uc1N1bW1hcnkSJi5zY291dC52MS5HZXRQZXJtaXNzaW9uc1N1bW1hcnlSZXF1ZXN0Gicuc2NvdXQudjEuR2V0UGVybWlzc2lvbnNTdW1tYXJ5UmVzcG9uc2USUQoRU2V0TmFtZXNwYWNlU2NvcGUSIi5zY291dC52MS5TZXROYW1lc3BhY2VTY29wZVJlcXVlc3QaGC5zY291dC52MS5OYW1lc3BhY2VTY29wZRJRChFHZXROYW1lc3BhY2VTY29wZRIiLnNjb3V0LnYxLkdldE5hbWVzcGFjZVNjb3BlUmVxdWVzdBoYLnNjb3V0LnYxLk5hbWVzcGFjZVNjb3BlElwKEUNoZWNrQ3JlYXRlQWNjZXNzEiIuc2NvdXQudjEuQ2hlY2tDcmVhdGVBY2Nlc3NSZXF1ZXN0GiMuc2NvdXQudjEuQ2hlY2tDcmVhdGVBY2Nlc3NSZXNwb25zZUIvWi12b3J0aWxpcy5jb20vdm9ycGlsb3QvZ2VuL2dvL3Njb3V0L3YxO3Njb3V0djFiBnByb3RvMw");
 
 /**
  * @generated from message scout.v1.CheckCreateAccessRequest
@@ -82,6 +82,15 @@ export type GetAllPermissionsRequest = Message<"scout.v1.GetAllPermissionsReques
    * @generated from field: string cluster_id = 1;
    */
   clusterId: string;
+
+  /**
+   * Only these namespaces — the ones an earlier answer named in
+   * unchecked_namespaces. Empty: every namespace. Invalid names →
+   * INVALID_ARGUMENT.
+   *
+   * @generated from field: repeated string namespaces = 2;
+   */
+  namespaces: string[];
 };
 
 /**
@@ -96,41 +105,56 @@ export const GetAllPermissionsRequestSchema: GenMessage<GetAllPermissionsRequest
  */
 export type GetAllPermissionsResponse = Message<"scout.v1.GetAllPermissionsResponse"> & {
   /**
-   * Cluster-scoped permissions (namespace="")
+   * What cluster-wide bindings grant: it holds in every namespace, and for
+   * resources without one. Always set, whatever namespaces were asked for.
    *
    * @generated from field: scout.v1.PermissionSet cluster_scope = 1;
    */
   clusterScope?: PermissionSet;
 
   /**
-   * Per-namespace permissions
+   * Per-namespace permissions, the cluster-wide ones included.
    *
    * @generated from field: map<string, scout.v1.PermissionSet> namespaces = 2;
    */
   namespaces: { [key: string]: PermissionSet };
 
   /**
-   * Aggregated view (union across cluster + all namespaces)
-   *
-   * @generated from field: scout.v1.PermissionSet aggregated = 3;
-   */
-  aggregated?: PermissionSet;
-
-  /**
-   * Metadata
-   *
-   * Total namespaces processed
+   * Namespaces asked about: those in namespaces plus unchecked_namespaces.
    *
    * @generated from field: int32 namespace_count = 4;
    */
   namespaceCount: number;
 
   /**
-   * Namespaces where query failed
+   * Namespaces whose query did not answer in time or failed, by name.
    *
-   * @generated from field: int32 failed_namespaces = 5;
+   * @generated from field: repeated string unchecked_namespaces = 6;
    */
-  failedNamespaces: number;
+  uncheckedNamespaces: string[];
+
+  /**
+   * The caller may not list namespaces: the report has only those Scout knows
+   * the caller by (see NamespaceScope).
+   *
+   * @generated from field: bool namespaces_limited = 7;
+   */
+  namespacesLimited: boolean;
+
+  /**
+   * More such namespaces than Scout evaluates.
+   *
+   * @generated from field: bool namespaces_truncated = 8;
+   */
+  namespacesTruncated: boolean;
+
+  /**
+   * Why the report has no namespaces, or perhaps not all of them; a sentence for
+   * the user, empty when the list is complete.
+   *
+   * @generated from field: string namespaces_problem = 9;
+   */
+  namespacesProblem: string;
 };
 
 /**
@@ -162,19 +186,11 @@ export const GetPermissionsSummaryRequestSchema: GenMessage<GetPermissionsSummar
  */
 export type GetPermissionsSummaryResponse = Message<"scout.v1.GetPermissionsSummaryResponse"> & {
   /**
-   * Cluster-scoped permissions (namespace="")
+   * As in GetAllPermissionsResponse.
    *
    * @generated from field: scout.v1.PermissionSet cluster_scope = 1;
    */
   clusterScope?: PermissionSet;
-
-  /**
-   * For Summary: aggregated == cluster_scope (kept for API consistency with GetAllPermissions)
-   * Client code can use same logic to process both responses
-   *
-   * @generated from field: scout.v1.PermissionSet aggregated = 2;
-   */
-  aggregated?: PermissionSet;
 };
 
 /**
@@ -390,7 +406,8 @@ export type ResourceRule = Message<"scout.v1.ResourceRule"> & {
   resources: string[];
 
   /**
-   * Optional: specific resource names (empty = all)
+   * The only objects the rule covers, by name (empty = all). Such a rule comes
+   * beside the one for every object of the resource, never merged into it.
    *
    * @generated from field: repeated string resource_names = 4;
    */
@@ -454,10 +471,9 @@ export const NamespaceAccessStateSchema: GenEnum<NamespaceAccessState> = /*@__PU
  */
 export const AuthService: GenService<{
   /**
-   * GetAllPermissions returns full permissions report:
-   * - cluster-scope permissions
-   * - per-namespace permissions (parallel queries)
-   * - aggregated view (union of all)
+   * GetAllPermissions returns the full permissions report: what the caller may
+   * do across the cluster, and in each namespace (parallel queries). It answers
+   * within SCOUT_AUTH_REQUEST_TIMEOUT with what it has, and names the rest.
    *
    * @generated from rpc scout.v1.AuthService.GetAllPermissions
    */
@@ -467,10 +483,8 @@ export const AuthService: GenService<{
     output: typeof GetAllPermissionsResponseSchema;
   },
   /**
-   * GetPermissionsSummary returns simplified permissions:
-   * - cluster-scope permissions only
-   * - aggregated from cluster-scope (no per-namespace queries)
-   * Faster than GetAllPermissions, suitable for quick checks
+   * GetPermissionsSummary returns the cluster-wide permissions only: one query,
+   * for quick checks.
    *
    * @generated from rpc scout.v1.AuthService.GetPermissionsSummary
    */

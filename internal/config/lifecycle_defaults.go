@@ -38,7 +38,7 @@ func DefaultLifecycleConfig() *LifecycleConfig {
 		Session:            defaultSessionConfig(),
 		Logs:               LogsConfig{MaxReconnectAttempts: 5, ReconnectTimeout: 30 * time.Second, IdleTimeout: 10 * time.Minute},
 		BulkSync:           BulkSyncConfig{ChunkSize: 500, MaxChunks: 100},
-		Auth:               AuthConfig{ConcurrencyLimit: 10, RequestTimeout: 30 * time.Second, SingleTimeout: 5 * time.Second},
+		Auth:               AuthConfig{ConcurrencyLimit: 10, RequestTimeout: 25 * time.Second, SingleTimeout: 5 * time.Second},
 		AccessScope:        defaultAccessScopeConfig(),
 		KubeletStats:       KubeletStatsConfig{RequestTimeout: 60 * time.Second, KubeletTimeout: 55 * time.Second},
 		MetricsStore:       defaultMetricsStoreConfig(),

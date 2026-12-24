@@ -43,6 +43,17 @@ export interface ReleaseEntry {
 
 export const RELEASES: readonly ReleaseEntry[] = [
   {
+    version: '0.18.0',
+    items: [
+      {
+        title: 'Permissions report',
+        text: 'It loads in seconds on clusters with many namespaces and shows cluster-wide permissions apart from each namespace\'s own. The Aggregated view is gone.',
+        screen: 'permissions',
+      },
+    ],
+    also: [],
+  },
+  {
     version: '0.17.1',
     items: [
       {

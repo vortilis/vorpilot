@@ -2,7 +2,7 @@
  * permissions.go - VorP backend wrapper for Scout AuthService
  *
  * Provides Go bindings for permission report API:
- * - GetAllPermissions: full report with all namespaces
+ * - GetAllPermissions: the full report, or some of its namespaces
  * - GetPermissionsSummary: quick cluster-scope only
  * - CheckCreateAccess: may the caller create one resource type in one
  *   namespace (the create form) — one review, no licence feature
@@ -11,6 +11,8 @@ package backend
 
 import (
 	"context"
+
+	"google.golang.org/grpc"
 
 	scoutv1 "vortilis.com/vorpilot/gen/go/scout/v1"
 )
@@ -29,26 +31,33 @@ type ResourceRule struct {
 	ResourceNames []string `json:"resourceNames,omitempty"`
 }
 
-// AllPermissionsResponse - full permissions report
+// AllPermissionsResponse - full permissions report (fields: auth.proto)
 type AllPermissionsResponse struct {
-	ClusterScope     PermissionSet            `json:"clusterScope"`
-	Namespaces       map[string]PermissionSet `json:"namespaces"`
-	Aggregated       PermissionSet            `json:"aggregated"`
-	NamespaceCount   int                      `json:"namespaceCount"`   // Total namespaces processed
-	FailedNamespaces int                      `json:"failedNamespaces"` // Namespaces where query failed
+	ClusterScope        PermissionSet            `json:"clusterScope"`
+	Namespaces          map[string]PermissionSet `json:"namespaces"`
+	NamespaceCount      int                      `json:"namespaceCount"`
+	UncheckedNamespaces []string                 `json:"uncheckedNamespaces"`
+	NamespacesLimited   bool                     `json:"namespacesLimited"`
+	NamespacesTruncated bool                     `json:"namespacesTruncated"`
+	NamespacesProblem   string                   `json:"namespacesProblem"`
 }
 
 // PermissionsSummaryResponse - quick cluster-scope only
 type PermissionsSummaryResponse struct {
 	ClusterScope PermissionSet `json:"clusterScope"`
-	Aggregated   PermissionSet `json:"aggregated"` // Same as clusterScope
 }
 
-// GetAllPermissions - full report with all namespaces (slower)
-func (b *ScoutBackend) GetAllPermissions(clusterId string) (AllPermissionsResponse, error) {
+// maxPermissionsReport bounds the report's message within this process. At
+// gRPC's own 4 MiB the report of a cluster admin with a long list of rules
+// fails from about 760 namespaces on.
+const maxPermissionsReport = 128 << 20
+
+// GetAllPermissions - full report; namespaces: only these (empty = all)
+func (b *ScoutBackend) GetAllPermissions(clusterId string, namespaces []string) (AllPermissionsResponse, error) {
 	resp, err := b.authClient.GetAllPermissions(
 		context.Background(),
-		&scoutv1.GetAllPermissionsRequest{ClusterId: clusterId},
+		&scoutv1.GetAllPermissionsRequest{ClusterId: clusterId, Namespaces: namespaces},
+		grpc.MaxCallRecvMsgSize(maxPermissionsReport),
 	)
 	if err != nil {
 		return AllPermissionsResponse{}, err
@@ -67,10 +76,7 @@ func (b *ScoutBackend) GetPermissionsSummary(clusterId string) (PermissionsSumma
 		return PermissionsSummaryResponse{}, err
 	}
 
-	return PermissionsSummaryResponse{
-		ClusterScope: convertPermissionSet(resp.ClusterScope),
-		Aggregated:   convertPermissionSet(resp.Aggregated),
-	}, nil
+	return PermissionsSummaryResponse{ClusterScope: convertPermissionSet(resp.ClusterScope)}, nil
 }
 
 // CreateAccessResponse - answer of CheckCreateAccess (matches types.ts)
@@ -97,11 +103,13 @@ func (b *ScoutBackend) CheckCreateAccess(clusterId, group, resource, namespace s
 
 func convertAllPermissionsResponse(resp *scoutv1.GetAllPermissionsResponse) AllPermissionsResponse {
 	result := AllPermissionsResponse{
-		ClusterScope:     convertPermissionSet(resp.ClusterScope),
-		Namespaces:       make(map[string]PermissionSet),
-		Aggregated:       convertPermissionSet(resp.Aggregated),
-		NamespaceCount:   int(resp.NamespaceCount),
-		FailedNamespaces: int(resp.FailedNamespaces),
+		ClusterScope:        convertPermissionSet(resp.ClusterScope),
+		Namespaces:          make(map[string]PermissionSet, len(resp.Namespaces)),
+		NamespaceCount:      int(resp.NamespaceCount),
+		UncheckedNamespaces: append([]string{}, resp.UncheckedNamespaces...), // [] in JSON, not null
+		NamespacesLimited:   resp.NamespacesLimited,
+		NamespacesTruncated: resp.NamespacesTruncated,
+		NamespacesProblem:   resp.NamespacesProblem,
 	}
 
 	for ns, ps := range resp.Namespaces {
@@ -113,7 +121,7 @@ func convertAllPermissionsResponse(resp *scoutv1.GetAllPermissionsResponse) AllP
 
 func convertPermissionSet(ps *scoutv1.PermissionSet) PermissionSet {
 	if ps == nil {
-		return PermissionSet{}
+		return PermissionSet{ResourceRules: []ResourceRule{}}
 	}
 
 	result := PermissionSet{

@@ -4,8 +4,9 @@ Server SE is the edition of VorPilot Server for teams in production. It runs the
 same web UI as [Server CE](https://github.com/vortilis/vorpilot/blob/main/deploy/docs/server-ce.md), built on the code of this repository,
 and adds what a team needs to give many people access to many clusters safely.
 Its charts and images are published by VorPilot; the edition is used under the
-[Server SE EULA](https://vortilis.com/eula/) with a license key: free during the beta,
-no account, no registration (see [License](#7-license)). Its charts call it
+[Server SE EULA](https://vortilis.com/eula/). During the beta it is free: up to 10 people at
+a time without a license key, more with a free one, no account, no registration
+(see [License](#7-license)). Its charts call it
 Server Standard (online license) and Server Pro (air-gapped license): the
 software is the same.
 
@@ -49,9 +50,9 @@ In more detail:
 - **Users' groups from your own source**, optionally: a `UserGroups` object per
   user, written by your job from LDAP or an HR system, sets the user's groups in
   the whole hub and can decide who may sign in.
-- **Admins area**: cluster agents, cluster visibility, kubectl access, sign-in,
-  chart sources for the Helm pages, the license and its seats, the hub's
-  settings.
+- **Admins area**: cluster agents, cluster visibility, kubectl access, the users
+  working now, sign-in, chart sources for the Helm pages, the hub's settings,
+  the license.
 - **Scales out**: Scout runs in several replicas with a leader, the proxies, the
   sign-in and the UI in two each, spread over nodes.
 - **Monitoring**: Prometheus metrics, an optional PodMonitor and alert rules, an
@@ -73,7 +74,8 @@ You need:
   `https://<UI hostname>/oauth2/callback`, whose ID token carries the user's
   email and groups;
 - the identity provider's group of VorPilot admins (there is no default);
-- outbound HTTPS from the hub to `api.vortilis.com` for the online license.
+- for a license key, outbound HTTPS from the hub to `api.vortilis.com`. Without a
+  key, or with an air-gapped license, the hub does not contact it.
 
 Clusters you connect need Kubernetes 1.27+ and outbound TCP 443 to the hub's
 agent endpoints.
@@ -237,9 +239,7 @@ helm install vorpilot vorpilot/vorpilot-server --version "$VERSION" \
   --namespace "$NS" -f vorpilot-values.yaml
 ```
 
-In a few minutes `kubectl -n "$NS" get pods` shows every pod ready except
-`scout-pf`, the port-forward service: it stays 0/1 until the license is active
-(step 7). For the same reason `helm install --wait` would time out.
+In a few minutes `kubectl -n "$NS" get pods` shows every pod ready.
 
 `helm show values vorpilot/vorpilot-server --version "$VERSION"` lists every
 option with what it does; the chart checks them and stops with a message if
@@ -302,33 +302,53 @@ shows `CN=scout-agent-gateway`.
 Wait until `kubectl -n "$NS" get certificate vorp-tls` is Ready. Then
 `curl -sI "https://$HOST/"` answers `302` with a `location` at your identity
 provider. Open `https://$HOST` and sign in: members of `$ADMINS` sign in as
-admins. Until a license is active, the hub shows **License Required**.
+admins.
 
 ## 7. License
 
-Server SE is free during the beta: free licenses are valid until February 28,
-2028, and we'll publish prices well before anyone has to pay. There is no
-account and no registration: just a license key.
+The hub works without a license: every feature, for up to 10 people at a time.
+Nothing about it is sent to us, and there is nothing to do in this step.
 
-1. On **License Required**, choose **Request a beta license**. It opens the
-   license portal, [lic.vortilis.com/beta](https://lic.vortilis.com/beta).
-2. Enter your email on the portal. There is no account and no password: we send
-   a one-time code to confirm the address. Agree to the
-   [EULA](https://vortilis.com/eula/) and send the request; the license key
-   comes to the same address.
-3. Back on **License Required**, choose **Activate License** and paste the
-   key. Later, the license is in **Admins area → License**.
+**More people.** During the beta Server SE is free, and so is a key for up to 99
+people at a time: in **Admins area → License** choose **Get a free key**. The hub
+sends us its ID and the version of the [EULA](https://vortilis.com/eula/) you
+accept with it, and nothing else: no email address, no account. After that it
+confirms the key with us when it starts and about every two days, and more often
+once the key has ended or while it is not confirmed; it sends the key and its ID.
+The key belongs to this hub. Free keys are valid until February 28, 2028, and
+we'll publish prices well before anyone has to pay. We remove the free key of a
+hub that has not contacted us for 90 days; it can get one again the same way.
 
-A free license allows up to 99 users at the same time and works on one hub at a
-time: the hub that activates it takes it. To move it to another hub, for example
-after rebuilding the cluster, sign in to the portal again and choose **Free this
-hub**, then activate the key on the new one. One email can have two free
-licenses.
+A key we sent by email before stays valid; enter it with **Activate license**. To
+use it on another hub, for example after rebuilding the cluster, sign in to the
+license portal, [lic.vortilis.com](https://lic.vortilis.com), choose **Free this
+hub** and activate the key on the new one.
 
-The hub checks the license online with `api.vortilis.com` and keeps working
-through short outages. For a hub without internet access there is an air-gapped
-license: a file issued for the hub's ID shown on the License tab, entered in the
-same dialog. Ask support@vortilis.com for one.
+**Who counts.** A person holds one seat, whatever they use: the web UI, a port
+forward or `kubectl` through the hub. The seat is free a few minutes after the
+last use (`scout.config.sessionTTL`, 15 minutes by default). A `kubectl` lease
+that an admin or a `UserGroups` object renews takes no seat: using `kubectl`
+does. **Admins area → Users** shows who holds one and with what.
+
+**When every seat is taken**, the next person is told so and waits: VorPilot
+opens by itself once a seat is free. While more people work than there are
+seats, for example after a license ended, nobody's `kubectl` access is renewed.
+An admin can still sign in, to free a seat or to change the license. Freeing a
+seat ends that person's web session, port forwards and `kubectl` access; they can
+come back after 5 minutes if there is a seat.
+
+**Without a license** a `kubectl` lease lasts at most 72 hours, whatever the
+setting in **Admins area → kubectl access** says.
+
+**When a license ends**, its seats stay for 14 days, then the hub goes on as one
+without a license. In those days the key can be entered again only on the same
+hub, for example after a reinstall. Admins see a warning from 14 days before the
+end. The hub checks a key with `api.vortilis.com` and keeps its seats for 14 days
+without contact. Nobody is signed out when the limit goes down.
+
+For a hub without internet access that needs more than 10 people there is an
+air-gapped license: a file issued for the hub's ID shown on the License tab,
+entered with **Activate license**. Ask support@vortilis.com for one.
 
 Server SE is built on the open-source code of this repository. If you use it
 commercially, you can ask support@vortilis.com for access to the rest of its
@@ -450,6 +470,8 @@ those prefixed names.
 - **Cluster agents**: the connected clusters, their enrollment tokens, renaming,
   revoking.
 - **kubectl access**: the users' tokens and leases, and how a lease is renewed.
+- **Users**: who holds a seat now and with what, freeing a seat, blocking a user
+  from the UI and `kubectl`.
 - **Sign-in**: with users' groups from your own source, who may sign in.
 - **Chart sources**: the Helm repositories and registries of the Helm pages.
 
@@ -561,9 +583,42 @@ keepalive field stops with `gateway.clientKeepalive.timeout (30s) must be below
 its interval`: the values file or `--reset-then-reuse-values` takes the new
 default, 29s.
 
+### Upgrading from 0.17 or earlier
+
+From 0.18 a license belongs to one hub: its cluster and its namespace. The hub's
+ID (HWID) changes with that, so the license has to be activated once more. The
+hub is not blocked meanwhile: it works for up to 10 people at a time, and
+`kubectl` leases last at most 72 hours.
+
+When the rollout has finished (`kubectl -n "$NS" rollout status deploy/scout`),
+open **Admins area → License** and choose one of:
+
+- **Get a free key**, if the hub ran on a free license: a new key for this hub, up
+  to 99 people. The old key stays unused.
+- **Activate license**, to keep the key you have. First free the old activation:
+  sign in to the license portal, [lic.vortilis.com](https://lic.vortilis.com),
+  with the email the license was sent to, and choose **Free this hub**. If the
+  activation says that the license is active on another hub, or on this one from
+  before its upgrade, this was not done.
+
+If more than 10 people work at the time of the upgrade, free the license in the
+portal right before it and enter the key right after it.
+
+With `scout.licensing.uiHidden: true` there is no License tab: upgrade with
+`false`, do the above, then set `true` again. An air-gapped license needs a new
+file, issued for the ID the License tab shows after the upgrade.
+
+`kubectl` through the hub now counts as a use of the hub: a person who works only
+in `kubectl` holds a seat too. Where the CRDs belong to a `vorpilot-crds`
+release, upgrade that release first.
+
+After a rollback to 0.17 or earlier the hub has its old ID and needs its license
+again: free it in the portal and activate the same key. An older hub is blocked
+until then, and a key got with **Get a free key** does not work there.
+
 ### Upgrading from 0.16 or earlier
 
-From this version a cluster can run several hubs. The upgrade itself is the
+From 0.17 a cluster can run several hubs. The upgrade itself is the
 usual one; what changes on the way, and what to do when the hub stops and says
 why, is below.
 
@@ -660,7 +715,8 @@ the cluster's CRDs, one set for all hubs, which `vorpilot-crds` owns:
    - its own client in the identity provider, with the second hub's
      `https://<host>/oauth2/callback` as redirect URI; its Secret
      `vorpilot-oidc` holds that client's secret and a new cookie key;
-   - its own license (step 7): each hub is licensed on its own;
+   - its own license, if more than 10 people use it at a time (step 7): a key is
+     for one hub;
    - a registry namespace of its own, and — if its agents will run on
      clusters where the first hub's agents run — its own namespace for them,
      which `agents.gateway.routeDomain` names.
@@ -712,8 +768,9 @@ PriorityClass as it renders; the account running `helm` needs to read CRDs,
 PriorityClasses, ServiceAccounts, and the RoleBindings and ConfigMaps of the
 registry namespace (a cluster admin can).
 
-**GitOps (Argo CD, Flux)** renders without reading the cluster, so these checks
-happen in the pods instead:
+**Argo CD** renders without reading the cluster, so these checks happen in the
+pods instead (Flux runs Helm against the cluster, so there they work as with
+`helm`):
 
 - set `agents.crd.create`, `scout.kubeAccess.crd.create` and
   `scout.userGroups.crd.create` to `false` on every hub, and deploy

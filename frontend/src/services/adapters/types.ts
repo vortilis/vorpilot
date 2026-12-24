@@ -232,8 +232,8 @@ export interface ScoutClientAdapter {
   // DiscoveryService - the cluster's API groups in one answer
   getApiGroups?(clusterId: string): Promise<ApiGroupsResponse>
 
-  // Permissions Report
-  getAllPermissions?(clusterId: string): Promise<AllPermissionsResponse>
+  // Permissions Report; namespaces: only these (none = all)
+  getAllPermissions?(clusterId: string, namespaces?: string[]): Promise<AllPermissionsResponse>
   getPermissionsSummary?(clusterId: string): Promise<PermissionsSummaryResponse>
   // One create check, no licence feature; a throw means "unknown".
   checkCreateAccess?(request: CreateAccessRequest): Promise<CreateAccessResponse>

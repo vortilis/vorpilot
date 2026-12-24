@@ -569,9 +569,10 @@ export async function getTopology(
 
 export async function getAllPermissions(
   client: Client<typeof AuthService>,
-  clusterId: string
+  clusterId: string,
+  namespacesOnly: string[] = [],
 ): Promise<AllPermissionsResponse> {
-  const response = await client.getAllPermissions({ clusterId })
+  const response = await client.getAllPermissions({ clusterId, namespaces: namespacesOnly })
 
   const namespaces: Record<string, PermissionSet> = {}
   for (const [ns, ps] of Object.entries(response.namespaces)) {
@@ -581,9 +582,11 @@ export async function getAllPermissions(
   return {
     clusterScope: mapPermissionSet(response.clusterScope),
     namespaces,
-    aggregated: mapPermissionSet(response.aggregated),
     namespaceCount: response.namespaceCount,
-    failedNamespaces: response.failedNamespaces,
+    uncheckedNamespaces: [...response.uncheckedNamespaces],
+    namespacesLimited: response.namespacesLimited,
+    namespacesTruncated: response.namespacesTruncated,
+    namespacesProblem: response.namespacesProblem,
   }
 }
 
@@ -592,10 +595,7 @@ export async function getPermissionsSummary(
   clusterId: string
 ): Promise<PermissionsSummaryResponse> {
   const response = await client.getPermissionsSummary({ clusterId })
-  return {
-    clusterScope: mapPermissionSet(response.clusterScope),
-    aggregated: mapPermissionSet(response.aggregated),
-  }
+  return { clusterScope: mapPermissionSet(response.clusterScope) }
 }
 
 // One SelfSubjectAccessReview for the create form.

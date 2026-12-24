@@ -158,7 +158,7 @@ func (c *LifecycleConfig) Validate() error {
 	}
 
 	ensurePositiveInt("SCOUT_AUTH_CONCURRENCY_LIMIT", &c.Auth.ConcurrencyLimit, 10)
-	ensurePositiveDuration("SCOUT_AUTH_REQUEST_TIMEOUT", &c.Auth.RequestTimeout, 30*time.Second)
+	ensurePositiveDuration("SCOUT_AUTH_REQUEST_TIMEOUT", &c.Auth.RequestTimeout, 25*time.Second)
 	ensurePositiveDuration("SCOUT_AUTH_SINGLE_TIMEOUT", &c.Auth.SingleTimeout, 5*time.Second)
 	c.BulkAction.validate()
 	c.Helm.validate()
