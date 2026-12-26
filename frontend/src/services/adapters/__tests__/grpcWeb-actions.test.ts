@@ -8,7 +8,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import type { Client } from '@connectrpc/connect'
 import type { ActionService } from '@/gen/scout/v1/action_pb'
-import { mapApplyMode, mapPatchType, patchResource, applyManifest, executeBulkAction } from '../grpcWeb-actions'
+import { mapApplyMode, mapPatchType, patchResource, addDebugContainer, applyManifest, executeBulkAction } from '../grpcWeb-actions'
 import type { BulkActionUpdate } from '../types'
 
 describe('grpcWeb-actions executeBulkAction stream end', () => {
@@ -73,6 +73,23 @@ describe('grpcWeb-actions enum maps', () => {
   it('mapPatchType maps MERGE↔0 and JSON↔1', () => {
     expect(mapPatchType('MERGE')).toBe(0)
     expect(mapPatchType('JSON')).toBe(1)
+  })
+})
+
+describe('grpcWeb-actions addDebugContainer', () => {
+  it('sends the profile it was asked for and names the one Scout applied', async () => {
+    // By the proto's own numbers: a swapped pair would run with other permissions.
+    const numbers = { automatic: 0, general: 1, baseline: 2, restricted: 3, networkAdmin: 4 } as const
+    for (const profile of Object.keys(numbers) as (keyof typeof numbers)[]) {
+      const call = vi.fn().mockResolvedValue({ containerName: 'debugger-a', podUid: 'u1', appliedProfile: numbers[profile] })
+      const answer = await addDebugContainer({ addDebugContainer: call } as unknown as Client<typeof ActionService>, {
+        clusterId: 'c', namespace: 'n', podName: 'p', image: 'busybox', profile, lifetimeSeconds: 3600,
+      })
+      expect(call).toHaveBeenCalledWith({
+        clusterId: 'c', namespace: 'n', podName: 'p', image: 'busybox', targetContainer: '', profile: numbers[profile], lifetimeSeconds: 3600,
+      })
+      expect(answer).toEqual({ containerName: 'debugger-a', podUid: 'u1', appliedProfile: profile })
+    }
   })
 })
 
@@ -143,6 +160,30 @@ describe('grpcWeb-actions applyManifest conflicts mapping', () => {
   })
 })
 
+describe('grpcWeb-actions applyManifest preview', () => {
+  it('sends what was agreed to; the preview comes back as plain data, replicas as numbers', async () => {
+    const preview = {
+      digest: 'd', removedFields: ['spec.paused'], removedOmitted: 1,
+      changedLists: [{ path: 'rules', from: 2, to: 1 }],
+      replicas: { from: 3n, to: 1n },
+      keptFields: [{ manager: 'hpa', count: 1, paths: ['spec.x'] }],
+      overriddenFields: [], overriddenOmitted: 0,
+    }
+    const send = vi.fn().mockResolvedValue({
+      status: 0, errorMessage: '', conflicts: [],
+      results: [{ documentIndex: 0, status: 0, action: 2, conflicts: [], preview }, { documentIndex: 1, status: 0, action: 2, conflicts: [] }],
+    })
+    const confirmed = [{ documentIndex: 0, digest: 'd' }]
+    const res = await applyManifest(
+      { applyManifest: send } as unknown as Client<typeof ActionService>,
+      { clusterId: 'c', manifest: 'm', removeMissing: true, confirmed },
+    )
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ removeMissing: true, confirmed }))
+    expect(res.results?.[0].preview).toEqual({ ...preview, replicas: { from: 3, to: 1 } })
+    expect(res.results?.[1].preview).toBeUndefined()
+  })
+})
+
 describe('grpcWeb-actions applyManifest reason mapping', () => {
   const doc = (name: string, reason: string) => ({
     documentIndex: 0,
@@ -196,6 +237,9 @@ describe('grpcWeb-actions applyManifest reason mapping', () => {
     expect(res.results?.[1].fieldErrors).toBeUndefined()
     const sent = (fakeClient.applyManifest as ReturnType<typeof vi.fn>).mock.calls[0][0]
     expect(sent.mode).toBe(2) // CREATE
+    expect(sent.fromExport).toBe(false)
+    await applyManifest(fakeClient, { clusterId: 'c', manifest: 'm', mode: 'UPDATE', fromExport: true })
+    expect(fakeClient.applyManifest).toHaveBeenLastCalledWith(expect.objectContaining({ mode: 1, fromExport: true }))
   })
 
   it('maps warnings per document; empty and 0 (or a hub without the fields) → undefined', async () => {

@@ -23,7 +23,7 @@ func TestNewFileCopyHandler(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create base OperationHandler (required, cannot be nil)
-	baseHandler := NewOperationHandler(nil, nil, "", logger)
+	baseHandler := NewOperationHandler(nil, nil, logger)
 
 	handler := NewFileCopyHandler(baseHandler, logger, nil, nil)
 	assert.NotNil(t, handler)
@@ -40,7 +40,7 @@ func TestValidateDownloadRequest(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	baseHandler := NewOperationHandler(nil, nil, "", logger)
+	baseHandler := NewOperationHandler(nil, nil, logger)
 	handler := NewFileCopyHandler(baseHandler, logger, nil, nil)
 
 	tests := []struct {
@@ -197,7 +197,7 @@ func TestGetDefaultChunkSize(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	baseHandler := NewOperationHandler(nil, nil, "", logger)
+	baseHandler := NewOperationHandler(nil, nil, logger)
 	handler := NewFileCopyHandler(baseHandler, logger, nil, nil)
 
 	chunkSize := handler.getDefaultChunkSize()
@@ -213,7 +213,7 @@ func TestPrepareTarCommand(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	baseHandler := NewOperationHandler(nil, nil, "", logger)
+	baseHandler := NewOperationHandler(nil, nil, logger)
 	handler := NewFileCopyHandler(baseHandler, logger, nil, nil)
 
 	tests := []struct {
@@ -302,7 +302,7 @@ func TestGetBufferMultiplier(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	baseHandler := NewOperationHandler(nil, nil, "", logger)
+	baseHandler := NewOperationHandler(nil, nil, logger)
 
 	t.Run("nil config returns default", func(t *testing.T) {
 		handler := NewFileCopyHandler(baseHandler, logger, nil, nil)

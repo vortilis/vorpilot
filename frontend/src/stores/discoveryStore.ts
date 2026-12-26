@@ -301,17 +301,16 @@ export const useDiscoveryStore = defineStore('discovery', () => {
   }
 
   /**
-   * Set up listener for connection-recovery events — OS wake (reason 'wake',
-   * desktop only), window restored after a long background spell
-   * (reason 'visible', both transports) and changed user groups
+   * Set up listener for connection-recovery events — OS wake (reason 'wake'),
+   * window restored after a long background spell
+   * (reason 'visible') and changed user groups
    * (reason 'identity', from an extension only; never guarded — a live
    * stream was opened under the old groups). Resets retry state and
    * immediately re-subscribes to the current cluster.
    *
    * This used to be two listeners with byte-identical bodies, one
    * per event. They are one recovery, so they are now one listener. No
-   * isWailsMode gate: the producer emits 'wake' only under Wails, and gating
-   * here would have swallowed 'visible' in gRPC-Web.
+   * isWailsMode gate: both transports recover.
    */
   function setupRecoverListener(): void {
     window.addEventListener('vorp:connection-recover', (e) => {

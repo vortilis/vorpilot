@@ -24,8 +24,8 @@
  * stop if the cluster came back meanwhile; drop the cluster's queued notices
  * (actionDialogsStore, whatever the route); clear the active context (stops
  * namespaces and discovery), close the bottom-panel tabs (ending exec / shell
- * sessions), drop recent views, table state, the namespace hints, the
- * upgrade-readiness report, a failed cloud sign-in's sentence and the cluster
+ * sessions), drop recent views, table state, the namespace hints, the labels
+ * its nodes were grouped by, the upgrade-readiness report, a failed cloud sign-in's sentence and the cluster
  * cache, then one notification per burst. Discovery and pinned views get the catalog check
  * injected (they cannot import clustersStore without creating its listeners).
  * The route is left only when the URL names the cluster (the `/c/:cluster`
@@ -68,6 +68,7 @@ import { remoteClusterMayJoinLate } from '@/lib/remoteClusterStatus'
 import type { ClusterInfo } from '@/services/adapters/types'
 import { parseCompareQuery } from '@/lib/resourceCompare'
 import { forgetAllUpgradeReadiness, forgetUpgradeReadiness } from '@/features/reports/upgrade/useUpgradeReadiness'
+import { useNodeGroupChoice } from '@/features/reports/nodeGroups/useNodeGroupChoice'
 import { forgetCloudSignIn } from '@/features/clusters/useCloudContextSignIn'
 
 export const CATALOG_REMOVED_GRACE_MS = 2_000
@@ -97,6 +98,7 @@ export function useCatalogMembership(): void {
   const recentViews = useRecentViewsStore()
   const tableState = useTableStateStore()
   const namespaceScope = useNamespaceScopeStore()
+  const nodeGroupChoice = useNodeGroupChoice()
   const cache = useClusterCacheStore()
   const dialogs = useActionDialogsStore()
   const { warning } = useNotifications()
@@ -192,6 +194,7 @@ export function useCatalogMembership(): void {
     recentViews.removeViewsForCluster(clusterId)
     tableState.clearCluster(clusterId)
     namespaceScope.forgetCluster(clusterId)
+    nodeGroupChoice.forgetCluster(clusterId)
     forgetUpgradeReadiness(clusterId)
     forgetCloudSignIn(clusterId)
     cache.removeCluster(clusterId)

@@ -20,14 +20,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
-	"sigs.k8s.io/yaml"
 
 	scoutv1 "vortilis.com/vorpilot/gen/go/scout/v1"
+	"vortilis.com/vorpilot/internal/core/yamltext"
 	logpkg "vortilis.com/vorpilot/pkg/logger"
 )
 
@@ -202,7 +203,7 @@ func (h *OperationHandler) cleanupMetadataForExport(resource *unstructured.Unstr
 	if annotations, found := metadata["annotations"].(map[string]interface{}); found {
 		// Remove kubectl annotations
 		for key := range annotations {
-			if len(key) >= 22 && key[:22] == "kubectl.kubernetes.io/" {
+			if isKubectlAnnotation(key) {
 				delete(annotations, key)
 			}
 		}
@@ -221,10 +222,50 @@ func (h *OperationHandler) cleanupMetadataForExport(resource *unstructured.Unstr
 	h.logger.TypedDebug(logpkg.LogTypeKubernetes, "Cleaned up metadata for export")
 }
 
+func isKubectlAnnotation(key string) bool {
+	return strings.HasPrefix(key, "kubectl.kubernetes.io/")
+}
+
+// restoreHidden gives edited, an export mode manifest about to replace live as
+// a whole, what cleanupMetadataForExport took out of it and the replacement
+// would delete: kubectl's annotations (without last-applied-configuration
+// `kubectl apply` no longer removes fields dropped from the file) and the
+// status of a kind that keeps it as an ordinary field. What edited has itself
+// stays. The other fields export mode hides the API server keeps on its own.
+func restoreHidden(edited, live *unstructured.Unstructured) {
+	if status, ok := live.Object["status"]; ok {
+		if _, own := edited.Object["status"]; !own {
+			edited.Object["status"] = status
+		}
+	}
+	restoreHiddenAnnotations(edited, live)
+}
+
+func restoreHiddenAnnotations(edited, live *unstructured.Unstructured) {
+	metadata, ok := edited.Object["metadata"].(map[string]any)
+	if !ok {
+		return
+	}
+	annotations, ok := metadata["annotations"].(map[string]any)
+	if !ok && metadata["annotations"] != nil {
+		return // not a map: the API server refuses it
+	}
+	for key, value := range live.GetAnnotations() {
+		if _, own := annotations[key]; own || !isKubectlAnnotation(key) {
+			continue
+		}
+		if annotations == nil {
+			annotations = map[string]any{}
+			metadata["annotations"] = annotations
+		}
+		annotations[key] = value
+	}
+}
+
 // serializeToYAML serializes the resource to YAML format.
 func (h *OperationHandler) serializeToYAML(resource *unstructured.Unstructured) (string, error) {
 	// Convert to YAML
-	yamlBytes, err := yaml.Marshal(resource.Object)
+	yamlBytes, err := yamltext.Marshal(resource.Object)
 	if err != nil {
 		return "", fmt.Errorf("failed to marshal to YAML: %w", err)
 	}

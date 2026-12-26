@@ -8,7 +8,9 @@ package metricsstore
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -55,7 +57,7 @@ func TestPodQueries_ShapeAndEscaping(t *testing.T) {
 	for _, want := range []string{
 		`exported_namespace="prod"`, `namespace="prod",exported_namespace=""`,
 		`pod=~"api\\.v2-[bcdfghjklmnpqrstvwxz2456789]{5}"`, `container!="POD"`,
-		`sum(max by (pod, container) (rate(`, `[300s])`,
+		`sum(max by (pod, container) (increase(`, `[300s]) / 300`,
 	} {
 		if !strings.Contains(cpu, want) {
 			t.Errorf("cpu query lacks %q:\n%s", want, cpu)
@@ -78,10 +80,10 @@ func TestPodQueries_PodCgroupOnlyWithoutContainers(t *testing.T) {
 	for name, queries := range map[string][]historyQuery{
 		"pod": podQueries("prod", exactPod("api-0"), w), "namespace": podQueries("prod", "", w),
 	} {
-		for _, q := range queries[:2] {
-			parts := strings.Split(q.expr, " unless on (pod) ")
+		for _, expr := range []string{queries[0].expr, queries[1].lighter} {
+			parts := strings.Split(expr, " unless on (pod) ")
 			if len(parts) != 2 {
-				t.Fatalf("%s: the pod cgroup must give way to the pod's containers: %s", name, q.expr)
+				t.Fatalf("%s: the pod cgroup must give way to the pod's containers: %s", name, expr)
 			}
 			if !strings.Contains(parts[0], `max by (pod) (`) || !strings.Contains(parts[0], `container="",image=""`) {
 				t.Errorf("%s: the pod cgroup without the pause one: %s", name, parts[0])
@@ -121,28 +123,127 @@ func TestSumNodes(t *testing.T) {
 	series := func(labels map[string]string, points ...Point) RangeSeries {
 		return RangeSeries{Labels: labels, Points: points}
 	}
-	resolver := newNodeResolver([]Sample{sample(1, "instance", "10.0.0.2:9100", "nodename", "b")},
-		newTestIndex([]string{"a", "b"}, nil))
+	everywhere := []Point{{1000, 1}, {1015, 1}, {1030, 1}}
+	uname := []RangeSeries{series(labelsOf("instance", "10.0.0.2:9100", "nodename", "b"), everywhere...)}
+	nodeOf := clusterNodeOf(&historyAnswers{uname: uname}, newTestIndex([]string{"a", "b"}, nil), w)
 	got := sumNodes([]RangeSeries{
 		series(map[string]string{"node": "a"}, Point{1000, 1}, Point{1015, 1}, Point{1030, 1}),
 		series(map[string]string{"node": "a", "instance": "dup"}, Point{1000, 3}), // a scraped twice: the larger counts
 		series(map[string]string{"instance": "10.0.0.2:9100"}, Point{1015, 2}),    // b by node_uname_info
 		series(map[string]string{"instance": "outsider:9100"}, Point{1000, 100}),  // a host outside the cluster
-	}, resolver, w)
+	}, nodeOf, w)
 	if got[0] != 3 || got[1] != 3 || got[2] != 1 {
 		t.Fatalf("got %v, want [3 3 1]", got)
 	}
-	if empty := sumNodes(nil, resolver, w); !math.IsNaN(empty[0]) {
+	if empty := sumNodes(nil, nodeOf, w); !math.IsNaN(empty[0]) {
 		t.Fatal("no node, no value")
 	}
-	// Without an index, a bare host could be anyone's: only `node`-labelled series count.
-	noIndex := newNodeResolver([]Sample{sample(1, "instance", "db:9100", "nodename", "db-host")}, nil)
+	// Without an index, a bare host could be anyone's: only `node`-labelled
+	// series count, whatever kube-state-metrics knows.
+	noIndex := clusterNodeOf(&historyAnswers{
+		uname:    []RangeSeries{series(labelsOf("instance", "10.0.0.1:9100", "nodename", "b"), everywhere...)},
+		nodeInfo: []RangeSeries{series(labelsOf("node", "b", "internal_ip", "10.0.0.1"), everywhere...)},
+	}, nil, w)
 	got = sumNodes([]RangeSeries{
 		series(map[string]string{"node": "a"}, Point{1000, 1}),
-		series(map[string]string{"instance": "db:9100"}, Point{1000, 5}),
+		series(map[string]string{"instance": "10.0.0.1:9100"}, Point{1000, 5}),
 	}, noIndex, w)
 	if got[0] != 1 {
 		t.Fatalf("without an index: got %v, want 1", got[0])
+	}
+}
+
+// TestNodeExporterCPU_ANodeThatHasJustJoined: the idle time is divided by the
+// part of the window the host was there, whole where the store has no clock.
+func TestNodeExporterCPU_ANodeThatHasJustJoined(t *testing.T) {
+	const cores = `count by (node, instance) (node_cpu_seconds_total{mode="idle"})`
+	want := cores + ` - sum by (node, instance) (rate(node_cpu_seconds_total{mode="idle"}[300s]))` +
+		` / (clamp_max(max by (node, instance) (rate(node_time_seconds[300s])), 1) or clamp_max(` + cores + `, 1))`
+	if got := fmt.Sprintf(nodeExporterCPU, "300s"); got != want {
+		t.Fatalf("got %s", got)
+	}
+	w := newHistoryWindow(24*time.Hour, time.Unix(1_800_000_000, 0), config.DefaultLifecycleConfig().MetricsStore)
+	queries := clusterQueries(FamilyNodeExporter, w)
+	// A node may live shorter than a step: looked for within it.
+	if !slices.ContainsFunc(queries, func(q historyQuery) bool {
+		return strings.Contains(q.expr, `(last_over_time(kube_node_info[720s]))`)
+	}) {
+		t.Fatalf("got %+v", queries)
+	}
+}
+
+// TestSumNodes_NodesThatAreGone: the cluster's history keeps the nodes it had,
+// and still leaves out hosts that never were its nodes.
+func TestSumNodes_NodesThatAreGone(t *testing.T) {
+	w := groupWindow()
+	uname := []RangeSeries{
+		onPoints(0, 4, 1, "instance", "10.0.0.5:9100", "nodename", "gone"),
+		onPoints(5, 9, 1, "instance", "10.0.0.5:9100", "nodename", "new"), // the address changed hands
+		onPoints(0, 3, 1, "instance", "10.0.0.6:9100", "nodename", "gone-too"),
+		onPoints(0, 9, 1, "instance", "10.9.9.9:9100", "nodename", "a-vm-outside"),
+	}
+	info := []RangeSeries{
+		onPoints(0, 6, 1, "node", "gone", "internal_ip", "10.0.0.5"), // within the rate window, so past its end
+		onPoints(5, 9, 1, "node", "new", "internal_ip", "10.0.0.5"),
+		onPoints(0, 5, 1, "node", "gone-too", "internal_ip", "10.0.0.6"),
+	}
+	cpu := []RangeSeries{
+		onPoints(0, 9, 2, "instance", "10.0.0.5:9100"), onPoints(0, 4, 3, "instance", "10.0.0.6:9100"),
+		onPoints(0, 9, 100, "instance", "10.9.9.9:9100"),
+	}
+	index := newTestIndex([]string{"new"}, map[string]string{"10.0.0.5": "new"})
+	sum := func(info []RangeSeries) string {
+		return row(sumNodes(cpu, clusterNodeOf(&historyAnswers{uname: uname, nodeInfo: info}, index, w), w))
+	}
+	if got := sum(info); got != "5555522222" {
+		t.Errorf("got %s", got)
+	}
+	// Without kube-state-metrics nothing says which of the gone hosts were nodes.
+	if got := sum(nil); got != "-----22222" {
+		t.Errorf("without kube-state-metrics: %s", got)
+	}
+}
+
+// TestHistory_ClusterFromNodeExporter: the whole way from the queries, and a
+// failed kube-state-metrics makes the history partial, not wrong.
+func TestHistory_ClusterFromNodeExporter(t *testing.T) {
+	f := newStoreFixture(t, nil)
+	f.query.answer("prometheus-operated", "container_cpu_usage_seconds_total")
+	f.query.answer("prometheus-operated", "node_cpu_seconds_total", sample(1, "node", "node-a"))
+	f.query.answer("prometheus-operated", "node_memory_MemTotal_bytes", sample(1, "node", "node-a"))
+	if got := f.store.Get(context.Background(), "c1"); got.CPUMemoryFamily != FamilyNodeExporter {
+		t.Fatalf("setup: %+v", got)
+	}
+	w := newHistoryWindow(time.Hour, f.clock.Now(), f.store.opts.Config)
+	first, last := float64(w.r.Start.Unix()), float64(w.r.End.Unix())
+	f.query.answerRange("node_cpu_seconds_total",
+		RangeSeries{Labels: labelsOf("node", "node-a"), Points: []Point{{first, 1}, {last, 1}}},
+		RangeSeries{Labels: labelsOf("node", "node-gone"), Points: []Point{{first, 2}}})
+	f.query.answerRange("kube_node_info", RangeSeries{Labels: labelsOf("node", "node-gone", "internal_ip", "10.0.0.9"), Points: []Point{{first, 1}}})
+	cpu := func() (values []float64, partial bool) {
+		history, err := f.store.History(context.Background(), "c1", HistoryRequest{Target: Target{Kind: TargetCluster}, Window: time.Hour})
+		if err != nil || !hasMetric(history, MetricCPU) {
+			t.Fatalf("got %+v, %v", history, err)
+		}
+		return history.Series[0].Values, history.Partial
+	}
+	if values, partial := cpu(); values[0] != 3 || lastOf(values) != 1 || partial {
+		t.Fatalf("first %v, last %v, partial %v", values[0], lastOf(values), partial)
+	}
+	f.clock.advance(podStep(f))
+	f.query.failRange("kube_node_info", &QueryError{Reason: ReasonError, Code: 500, FromStore: true})
+	if _, partial := cpu(); !partial {
+		t.Fatal("the nodes that are gone are missing: that must be said")
+	}
+}
+
+func TestClusterQueries_OnlyScrapedNodesHavePeaks(t *testing.T) {
+	w := newHistoryWindow(time.Hour, time.Unix(1_800_000_000, 0), config.DefaultLifecycleConfig().MetricsStore)
+	memory := clusterQueries(FamilyCAdvisor, w)[1].expr
+	const x = `container_memory_working_set_bytes{id="/",node=""}`
+	if want := `(max_over_time(` + x + `[75s]) and on (job, instance, node) (up or (` + x + ` unless on (job) (` + x +
+		` and on (job, instance, node) up))))`; !strings.Contains(memory, want) {
+		t.Fatalf("lacks %s:\n%s", want, memory)
 	}
 }
 
@@ -159,8 +260,8 @@ func TestHistory_Cluster(t *testing.T) {
 	}
 	exprs := strings.Join(f.query.exprs(), "\n")
 	// cAdvisor: summed by the store, one series whatever the cluster's size.
-	if !strings.Contains(exprs, `sum(max by (node) (rate(container_cpu_usage_seconds_total{id="/",node!=""}`) ||
-		!strings.Contains(exprs, `label_replace(rate(container_cpu_usage_seconds_total{id="/",node=""}`) ||
+	if !strings.Contains(exprs, `sum(max by (node) (increase(container_cpu_usage_seconds_total{id="/",node!=""}`) ||
+		!strings.Contains(exprs, `label_replace(increase(container_cpu_usage_seconds_total{id="/",node=""}`) ||
 		!strings.Contains(exprs, `exported_pod=""`) || !strings.Contains(exprs, `restart_policy="Always"`) {
 		t.Fatalf("the cluster's queries:\n%s", exprs)
 	}
@@ -193,7 +294,8 @@ func TestNodeQueries_PerFamily(t *testing.T) {
 		t.Fatalf("cadvisor: %+v", cadvisor)
 	}
 	exporter := nodeQueries(FamilyNodeExporter, nodeMatcher{cpuMem: `instance="n1"`}, w)
-	if len(exporter) != 2 || !strings.Contains(exporter[0].expr, `count(count by (cpu)`) {
+	if len(exporter) != 2 || !strings.Contains(exporter[0].expr, `count(count by (cpu)`) ||
+		!strings.Contains(exporter[0].expr, `/ (clamp_max(max(rate(node_time_seconds{instance="n1"}[300s])), 1) or vector(1))`) {
 		t.Fatalf("node_exporter: %+v", exporter)
 	}
 }

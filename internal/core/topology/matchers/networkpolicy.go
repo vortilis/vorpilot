@@ -44,24 +44,21 @@ func (m *NetworkPolicyMatcher) Match(
 		return result, nil
 	}
 
-	// Get podSelector
-	selector := m.parsePodSelector(spec)
-	if len(selector) == 0 {
-		// Empty selector matches all pods in namespace
-		return result, nil
-	}
-
-	// List pods matching selector
-	pods, err := crawler.ListResources(ctx, "pods", node.Namespace, selectorMapToString(selector))
+	// List pods matching selector; an empty one is of the whole namespace
+	selector, err := labelSelector(spec["podSelector"])
 	if err != nil {
 		result.Errors = append(result.Errors, topology.PartialError{
 			ResourceID: node.ID,
-			Message:    err.Error(),
+			Message:    fmt.Sprintf("the policy's podSelector: %v", err),
 			Code:       topology.ErrorAPIError,
 		})
 		return result, nil
 	}
-
+	pods, err := crawler.ListResources(ctx, "pods", node.Namespace, selector)
+	if err != nil {
+		result.Errors = append(result.Errors, topology.NotListed("pods", node.Namespace, err))
+		return result, nil
+	}
 	if len(pods) == 0 {
 		return result, nil
 	}
@@ -69,44 +66,10 @@ func (m *NetworkPolicyMatcher) Match(
 	// Add pods summary to node
 	node.Summary["pods"] = summarizePods(pods)
 
-	// Find unique controllers from pod ownerReferences
-	ownerSet := make(map[string]topology.ResourceRef)
-	for _, pod := range pods {
-		ownerRefs := crawler.ParseOwnerReferences(pod.Object)
-		for _, ref := range ownerRefs {
-			key := fmt.Sprintf("%s/%s/%s", ref.Kind, pod.Namespace, ref.Name)
-			if _, exists := ownerSet[key]; !exists {
-				ownerSet[key] = topology.ResourceRef{
-					ResourceType: crawler.KindToResourceType(ref.Kind),
-					Namespace:    pod.Namespace,
-					Name:         ref.Name,
-				}
-			}
-		}
-	}
-
-	// Fetch controllers in parallel
-	if len(ownerSet) > 0 {
-		requests := make([]topology.ResourceRef, 0, len(ownerSet))
-		for _, ref := range ownerSet {
-			requests = append(requests, ref)
-		}
-
-		controllers, errors := crawler.GetResourcesBatch(ctx, requests, opts.MaxConcurrent)
-		result.Errors = append(result.Errors, errors...)
-
-		// Climb up to find top-level controllers
-		for _, ctrl := range controllers {
-			topCtrl := climbOwnerChain(ctx, crawler, ctrl, opts)
-			result.Nodes = append(result.Nodes, topCtrl)
-			result.Edges = append(result.Edges, &topology.Edge{
-				ID:       topology.MakeEdgeID(node.ID, topCtrl.ID, topology.RelationIsolates),
-				Source:   node.ID,
-				Target:   topCtrl.ID,
-				Relation: topology.RelationIsolates,
-				Style:    topology.StyleForRelation(topology.RelationIsolates),
-			})
-		}
+	controllers, errors := topology.TopOwners(ctx, crawler, pods, opts.MaxConcurrent)
+	result.Errors = append(result.Errors, errors...)
+	for _, controller := range controllers {
+		appendRelatedNode(result, controller, node.ID, controller.ID, topology.RelationIsolates)
 	}
 
 	return result, nil
@@ -119,27 +82,6 @@ func (m *NetworkPolicyMatcher) getSpec(obj map[string]any) map[string]any {
 		return nil
 	}
 	return spec
-}
-
-// parsePodSelector extracts podSelector from NetworkPolicy spec.
-func (m *NetworkPolicyMatcher) parsePodSelector(spec map[string]any) map[string]string {
-	podSelector, ok := spec["podSelector"].(map[string]any)
-	if !ok {
-		return nil
-	}
-
-	matchLabels, ok := podSelector["matchLabels"].(map[string]any)
-	if !ok {
-		return nil
-	}
-
-	result := make(map[string]string)
-	for k, v := range matchLabels {
-		if strVal, ok := v.(string); ok {
-			result[k] = strVal
-		}
-	}
-	return result
 }
 
 // ensure NetworkPolicyMatcher implements Matcher interface

@@ -115,7 +115,7 @@
           >
             <div class="font-medium text-foreground">{{ group.resource }}</div>
             <ul class="mt-1 flex flex-col gap-1 text-muted-foreground">
-              <li v-for="field in group.fields" :key="field.fieldPath">
+              <li v-for="field in group.fields" :key="`${field.fieldPath} ${field.manager}`">
                 <code class="text-foreground">{{ field.fieldPath }}</code>
                 owned by <span class="text-foreground">{{ field.manager }}</span>
               </li>

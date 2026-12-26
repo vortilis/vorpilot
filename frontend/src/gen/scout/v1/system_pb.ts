@@ -80,7 +80,7 @@ export const GetConfigRequestSchema: GenMessage<GetConfigRequest> = /*@__PURE__*
 
 /**
  * Response with exposed configuration key-value pairs.
- * Keys are ENV variable names (e.g., "SCOUT_FIELD_MANAGER").
+ * Keys are ENV variable names (e.g., "SCOUT_PROCESS_ROLE").
  * Values are string representations of current runtime values.
  *
  * @generated from message scout.v1.GetConfigResponse

@@ -14,7 +14,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file scout/v1/action.proto.
  */
 export const file_scout_v1_action: GenFile = /*@__PURE__*/
-  fileDesc("ChVzY291dC92MS9hY3Rpb24ucHJvdG8SCHNjb3V0LnYxIqcBChJHZXRNYW5pZmVzdFJlcXVlc3QSLgoIcmVzb3VyY2UYASABKAsyHC5zY291dC52MS5SZXNvdXJjZUlkZW50aWZpZXISMwoGZm9ybWF0GAIgASgOMiMuc2NvdXQudjEuR2V0TWFuaWZlc3RSZXF1ZXN0LkZvcm1hdBIOCgZleHBvcnQYAyABKAgiHAoGRm9ybWF0EggKBFlBTUwQABIICgRKU09OEAEiQQoTR2V0TWFuaWZlc3RSZXNwb25zZRIQCghtYW5pZmVzdBgBIAEoCRIYChByZXNvdXJjZV92ZXJzaW9uGAIgASgJIpYBChRBcHBseU1hbmlmZXN0UmVxdWVzdBISCgpjbHVzdGVyX2lkGAEgASgJEhAKCG1hbmlmZXN0GAIgASgJEg8KB2RyeV9ydW4YAyABKAgSDQoFZm9yY2UYBCABKAgSFQoNZmllbGRfbWFuYWdlchgFIAEoCRIhCgRtb2RlGAYgASgOMhMuc2NvdXQudjEuQXBwbHlNb2RlIjoKCkZpZWxkQ2F1c2USDQoFZmllbGQYASABKAkSDwoHbWVzc2FnZRgCIAEoCRIMCgR0eXBlGAMgASgJIjQKDUZpZWxkQ29uZmxpY3QSEgoKZmllbGRfcGF0aBgBIAEoCRIPCgdtYW5hZ2VyGAIgASgJIpIDChVBcHBseU1hbmlmZXN0UmVzcG9uc2USNgoGc3RhdHVzGAEgASgOMiYuc2NvdXQudjEuQXBwbHlNYW5pZmVzdFJlc3BvbnNlLlN0YXR1cxInCgZvYmplY3QYAiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EhgKEHJlc291cmNlX3ZlcnNpb24YAyABKAkSFQoNZXJyb3JfbWVzc2FnZRgEIAEoCRIuCgdyZXN1bHRzGAUgAygLMh0uc2NvdXQudjEuUmVzb3VyY2VBcHBseVJlc3VsdBINCgV0b3RhbBgGIAEoBRISCgpzdWNjZXNzZnVsGAcgASgFEg4KBmZhaWxlZBgIIAEoBRIRCgl1bmNoYW5nZWQYCSABKAUSKgoJY29uZmxpY3RzGAogAygLMhcuc2NvdXQudjEuRmllbGRDb25mbGljdCJFCgZTdGF0dXMSCwoHU1VDQ0VTUxAAEgoKBkZBSUxFRBABEg0KCVVOQ0hBTkdFRBACEhMKD1BBUlRJQUxfU1VDQ0VTUxADIu8DChNSZXNvdXJjZUFwcGx5UmVzdWx0EhYKDmRvY3VtZW50X2luZGV4GAEgASgFEhMKC2FwaV92ZXJzaW9uGAIgASgJEgwKBGtpbmQYAyABKAkSDAoEbmFtZRgEIAEoCRIRCgluYW1lc3BhY2UYBSABKAkSNgoGc3RhdHVzGAYgASgOMiYuc2NvdXQudjEuQXBwbHlNYW5pZmVzdFJlc3BvbnNlLlN0YXR1cxIVCg1lcnJvcl9tZXNzYWdlGAcgASgJEhgKEHJlc291cmNlX3ZlcnNpb24YCCABKAkSNAoGYWN0aW9uGAkgASgOMiQuc2NvdXQudjEuUmVzb3VyY2VBcHBseVJlc3VsdC5BY3Rpb24SKgoJY29uZmxpY3RzGAogAygLMhcuc2NvdXQudjEuRmllbGRDb25mbGljdBIOCgZyZWFzb24YCyABKAkSKgoMZmllbGRfZXJyb3JzGAwgAygLMhQuc2NvdXQudjEuRmllbGRDYXVzZRIQCgh3YXJuaW5ncxgNIAMoCRIYChB3YXJuaW5nc19vbWl0dGVkGA4gASgFIkkKBkFjdGlvbhIWChJBQ1RJT05fVU5TUEVDSUZJRUQQABILCgdDUkVBVEVEEAESCwoHVVBEQVRFRBACEg0KCVVOQ0hBTkdFRBADIt0BChRQYXRjaFJlc291cmNlUmVxdWVzdBIuCghyZXNvdXJjZRgBIAEoCzIcLnNjb3V0LnYxLlJlc291cmNlSWRlbnRpZmllchI8CgpwYXRjaF90eXBlGAIgASgOMiguc2NvdXQudjEuUGF0Y2hSZXNvdXJjZVJlcXVlc3QuUGF0Y2hUeXBlEg0KBXBhdGNoGAMgASgMEg8KB2RyeV9ydW4YBCABKAgSFQoNZmllbGRfbWFuYWdlchgFIAEoCSIgCglQYXRjaFR5cGUSCQoFTUVSR0UQABIICgRKU09OEAEiWgoVUGF0Y2hSZXNvdXJjZVJlc3BvbnNlEicKBm9iamVjdBgBIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSGAoQcmVzb3VyY2VfdmVyc2lvbhgCIAEoCSL+AgoRQnVsa0FjdGlvblJlcXVlc3QSEgoKY2x1c3Rlcl9pZBgBIAEoCRIRCgluYW1lc3BhY2UYAiABKAkSFQoNcmVzb3VyY2VfdHlwZRgDIAEoCRI2CgZhY3Rpb24YBCABKA4yJi5zY291dC52MS5CdWxrQWN0aW9uUmVxdWVzdC5BY3Rpb25UeXBlEhgKDmxhYmVsX3NlbGVjdG9yGAUgASgJSAASGAoOZmllbGRfc2VsZWN0b3IYBiABKAlIABIrCgVuYW1lcxgHIAEoCzIaLnNjb3V0LnYxLlJlc291cmNlTmFtZUxpc3RIABIrCgxsYWJlbF9wYXJhbXMYCiABKAsyFS5zY291dC52MS5MYWJlbFBhcmFtcxItCg1kZWxldGVfcGFyYW1zGAsgASgLMhYuc2NvdXQudjEuRGVsZXRlUGFyYW1zIiMKCkFjdGlvblR5cGUSCgoGREVMRVRFEAASCQoFTEFCRUwQAUIRCg90YXJnZXRfc2VsZWN0b3IiIQoQUmVzb3VyY2VOYW1lTGlzdBINCgVuYW1lcxgBIAMoCSKGAQoLTGFiZWxQYXJhbXMSMQoGbGFiZWxzGAEgAygLMiEuc2NvdXQudjEuTGFiZWxQYXJhbXMuTGFiZWxzRW50cnkSFQoNcmVtb3ZlX2xhYmVscxgCIAMoCRotCgtMYWJlbHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIjsKDERlbGV0ZVBhcmFtcxIcChRncmFjZV9wZXJpb2Rfc2Vjb25kcxgBIAEoAxINCgVmb3JjZRgCIAEoCCJ8ChBCdWxrQWN0aW9uVXBkYXRlEjUKDXRhcmdldF9zdGF0dXMYASABKAsyHC5zY291dC52MS5UYXJnZXRTdGF0dXNVcGRhdGVIABInCgdzdW1tYXJ5GAIgASgLMhQuc2NvdXQudjEuSm9iU3VtbWFyeUgAQggKBnVwZGF0ZSLnAQoSVGFyZ2V0U3RhdHVzVXBkYXRlEhUKDXJlc291cmNlX25hbWUYASABKAkSMwoGc3RhdHVzGAIgASgOMiMuc2NvdXQudjEuVGFyZ2V0U3RhdHVzVXBkYXRlLlN0YXR1cxIVCg1lcnJvcl9tZXNzYWdlGAMgASgJEi0KCXRpbWVzdGFtcBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiPwoGU3RhdHVzEgsKB1BFTkRJTkcQABIPCgtJTl9QUk9HUkVTUxABEgsKB1NVQ0NFU1MQAhIKCgZGQUlMRUQQAyLBAQoKSm9iU3VtbWFyeRIVCg10b3RhbF90YXJnZXRzGAEgASgFEhIKCnN1Y2Nlc3NmdWwYAiABKAUSDgoGZmFpbGVkGAMgASgFEi4KCnN0YXJ0ZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjAKDGNvbXBsZXRlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFgoOZmFpbGVkX3RhcmdldHMYBiADKAki6QMKFVdvcmtsb2FkQWN0aW9uUmVxdWVzdBISCgpjbHVzdGVyX2lkGAEgASgJEhEKCW5hbWVzcGFjZRgCIAEoCRItCg13b3JrbG9hZF90eXBlGAMgASgOMhYuc2NvdXQudjEuV29ya2xvYWRUeXBlEiwKBmFjdGlvbhgEIAEoDjIcLnNjb3V0LnYxLldvcmtsb2FkQWN0aW9uVHlwZRIYCg5sYWJlbF9zZWxlY3RvchgFIAEoCUgAEhgKDmZpZWxkX3NlbGVjdG9yGAYgASgJSAASKwoFbmFtZXMYByABKAsyGi5zY291dC52MS5SZXNvdXJjZU5hbWVMaXN0SAASJgoFc2NhbGUYCiABKAsyFS5zY291dC52MS5TY2FsZVBhcmFtc0gBEikKBWltYWdlGAsgASgLMhguc2NvdXQudjEuU2V0SW1hZ2VQYXJhbXNIARIlCgNlbnYYDCABKAsyFi5zY291dC52MS5TZXRFbnZQYXJhbXNIARIoCgZyZXN1bWUYDSABKAsyFi5zY291dC52MS5SZXN1bWVQYXJhbXNIARIqCgdzdXNwZW5kGA4gASgLMhcuc2NvdXQudjEuU3VzcGVuZFBhcmFtc0gBQhEKD3RhcmdldF9zZWxlY3RvckIICgZwYXJhbXMiJwoNU3VzcGVuZFBhcmFtcxIWCg5yZXF1aXJlX3JlY29yZBgBIAEoCCJCCgxSZXN1bWVQYXJhbXMSHQoQZGVmYXVsdF9yZXBsaWNhcxgBIAEoBUgAiAEBQhMKEV9kZWZhdWx0X3JlcGxpY2FzIh8KC1NjYWxlUGFyYW1zEhAKCHJlcGxpY2FzGAEgASgFIjcKDlNldEltYWdlUGFyYW1zEhYKDmNvbnRhaW5lcl9uYW1lGAEgASgJEg0KBWltYWdlGAIgASgJIl8KDFNldEVudlBhcmFtcxIWCg5jb250YWluZXJfbmFtZRgBIAEoCRIiCghlbnZfdmFycxgCIAMoCzIQLnNjb3V0LnYxLkVudlZhchITCgtyZW1vdmVfdmFycxgDIAMoCSKYAQoGRW52VmFyEgwKBG5hbWUYASABKAkSDQoFdmFsdWUYAiABKAkSMwoOY29uZmlnX21hcF9yZWYYCiABKAsyGS5zY291dC52MS5Db25maWdNYXBLZXlSZWZIABIsCgpzZWNyZXRfcmVmGAsgASgLMhYuc2NvdXQudjEuU2VjcmV0S2V5UmVmSABCDgoMdmFsdWVfc291cmNlIiwKD0NvbmZpZ01hcEtleVJlZhIMCgRuYW1lGAEgASgJEgsKA2tleRgCIAEoCSIpCgxTZWNyZXRLZXlSZWYSDAoEbmFtZRgBIAEoCRILCgNrZXkYAiABKAkihAEKFFdvcmtsb2FkQWN0aW9uVXBkYXRlEjkKD3dvcmtsb2FkX3N0YXR1cxgBIAEoCzIeLnNjb3V0LnYxLldvcmtsb2FkU3RhdHVzVXBkYXRlSAASJwoHc3VtbWFyeRgCIAEoCzIULnNjb3V0LnYxLkpvYlN1bW1hcnlIAEIICgZ1cGRhdGUiqQMKFFdvcmtsb2FkU3RhdHVzVXBkYXRlEhUKDXdvcmtsb2FkX25hbWUYASABKAkSNQoGc3RhdHVzGAIgASgOMiUuc2NvdXQudjEuV29ya2xvYWRTdGF0dXNVcGRhdGUuU3RhdHVzEhgKEGN1cnJlbnRfcmVwbGljYXMYAyABKAUSFwoPdGFyZ2V0X3JlcGxpY2FzGAQgASgFEhUKDWVycm9yX21lc3NhZ2UYBSABKAkSLQoJdGltZXN0YW1wGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIMCgRub3RlGAcgASgJEjUKBmNoYW5nZRgIIAEoDjIlLnNjb3V0LnYxLldvcmtsb2FkU3RhdHVzVXBkYXRlLkNoYW5nZSI/CgZTdGF0dXMSCwoHUEVORElORxAAEg8KC0lOX1BST0dSRVNTEAESCwoHU1VDQ0VTUxACEgoKBkZBSUxFRBADIkQKBkNoYW5nZRISCg5DSEFOR0VfQVBQTElFRBAAEg8KC0NIQU5HRV9OT05FEAESFQoRQ0hBTkdFX1VOUkVDT1JERUQQAiK1AgoRTm9kZUFjdGlvblJlcXVlc3QSEgoKY2x1c3Rlcl9pZBgBIAEoCRI2CgZhY3Rpb24YAiABKA4yJi5zY291dC52MS5Ob2RlQWN0aW9uUmVxdWVzdC5BY3Rpb25UeXBlEhgKDmxhYmVsX3NlbGVjdG9yGAMgASgJSAASGAoOZmllbGRfc2VsZWN0b3IYBCABKAlIABIrCgVuYW1lcxgFIAEoCzIaLnNjb3V0LnYxLlJlc291cmNlTmFtZUxpc3RIABItCg1kcmFpbl9vcHRpb25zGAogASgLMhYuc2NvdXQudjEuRHJhaW5PcHRpb25zIjEKCkFjdGlvblR5cGUSCgoGQ09SRE9OEAASDAoIVU5DT1JET04QARIJCgVEUkFJThACQhEKD3RhcmdldF9zZWxlY3RvciKnAQoMRHJhaW5PcHRpb25zEhkKEWlnbm9yZV9kYWVtb25zZXRzGAEgASgIEhwKFGRlbGV0ZV9lbXB0eWRpcl9kYXRhGAIgASgIEg0KBWZvcmNlGAMgASgIEhwKFGdyYWNlX3BlcmlvZF9zZWNvbmRzGAQgASgDEhcKD3RpbWVvdXRfc2Vjb25kcxgFIAEoAxIYChBkaXNhYmxlX2V2aWN0aW9uGAYgASgIIngKEE5vZGVBY3Rpb25VcGRhdGUSMQoLbm9kZV9zdGF0dXMYASABKAsyGi5zY291dC52MS5Ob2RlU3RhdHVzVXBkYXRlSAASJwoHc3VtbWFyeRgCIAEoCzIULnNjb3V0LnYxLkpvYlN1bW1hcnlIAEIICgZ1cGRhdGUinwIKEE5vZGVTdGF0dXNVcGRhdGUSEQoJbm9kZV9uYW1lGAEgASgJEjEKBnN0YXR1cxgCIAEoDjIhLnNjb3V0LnYxLk5vZGVTdGF0dXNVcGRhdGUuU3RhdHVzEhUKDXBvZHNfdG9fZXZpY3QYAyABKAUSFAoMcG9kc19ldmljdGVkGAQgASgFEhEKCXBvZF9uYW1lcxgFIAMoCRIVCg1lcnJvcl9tZXNzYWdlGAYgASgJEi0KCXRpbWVzdGFtcBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiPwoGU3RhdHVzEgsKB1BFTkRJTkcQABIPCgtJTl9QUk9HUkVTUxABEgsKB1NVQ0NFU1MQAhIKCgZGQUlMRUQQAyLTAgoUQ3JvbkpvYkFjdGlvblJlcXVlc3QSEgoKY2x1c3Rlcl9pZBgBIAEoCRIRCgluYW1lc3BhY2UYAiABKAkSOQoGYWN0aW9uGAMgASgOMikuc2NvdXQudjEuQ3JvbkpvYkFjdGlvblJlcXVlc3QuQWN0aW9uVHlwZRIYCg5sYWJlbF9zZWxlY3RvchgEIAEoCUgAEhgKDmZpZWxkX3NlbGVjdG9yGAUgASgJSAASKwoFbmFtZXMYBiABKAsyGi5zY291dC52MS5SZXNvdXJjZU5hbWVMaXN0SAASMQoPdHJpZ2dlcl9vcHRpb25zGAogASgLMhguc2NvdXQudjEuVHJpZ2dlck9wdGlvbnMiMgoKQWN0aW9uVHlwZRILCgdTVVNQRU5EEAASCgoGUkVTVU1FEAESCwoHVFJJR0dFUhACQhEKD3RhcmdldF9zZWxlY3RvciKdAQoOVHJpZ2dlck9wdGlvbnMSFwoPam9iX25hbWVfcHJlZml4GAEgASgJEj4KC2Fubm90YXRpb25zGAIgAygLMikuc2NvdXQudjEuVHJpZ2dlck9wdGlvbnMuQW5ub3RhdGlvbnNFbnRyeRoyChBBbm5vdGF0aW9uc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEigQEKE0Nyb25Kb2JBY3Rpb25VcGRhdGUSNwoOY3JvbmpvYl9zdGF0dXMYASABKAsyHS5zY291dC52MS5Dcm9uSm9iU3RhdHVzVXBkYXRlSAASJwoHc3VtbWFyeRgCIAEoCzIULnNjb3V0LnYxLkpvYlN1bW1hcnlIAEIICgZ1cGRhdGUimwIKE0Nyb25Kb2JTdGF0dXNVcGRhdGUSFAoMY3JvbmpvYl9uYW1lGAEgASgJEjQKBnN0YXR1cxgCIAEoDjIkLnNjb3V0LnYxLkNyb25Kb2JTdGF0dXNVcGRhdGUuU3RhdHVzEhgKEGNyZWF0ZWRfam9iX25hbWUYAyABKAkSFwoPY3JlYXRlZF9qb2JfdWlkGAQgASgJEhUKDWVycm9yX21lc3NhZ2UYBSABKAkSLQoJdGltZXN0YW1wGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCI/CgZTdGF0dXMSCwoHUEVORElORxAAEg8KC0lOX1BST0dSRVNTEAESCwoHU1VDQ0VTUxACEgoKBkZBSUxFRBADIqUBChNEb3dubG9hZEZpbGVSZXF1ZXN0EhIKCmNsdXN0ZXJfaWQYASABKAkSEQoJbmFtZXNwYWNlGAIgASgJEhAKCHBvZF9uYW1lGAMgASgJEhEKCWNvbnRhaW5lchgEIAEoCRITCgtzb3VyY2VfcGF0aBgFIAEoCRISCgpjaHVua19zaXplGAogASgFEhkKEWxvY2FsX3RhcmdldF9wYXRoGAsgASgJIngKCUZpbGVDaHVuaxIoCghtZXRhZGF0YRgBIAEoCzIWLnNjb3V0LnYxLkZpbGVNZXRhZGF0YRIMCgRkYXRhGAIgASgMEg4KBm9mZnNldBgDIAEoAxISCgp0b3RhbF9zaXplGAQgASgDEg8KB2lzX2xhc3QYBSABKAgi/AEKDEZpbGVNZXRhZGF0YRIRCglmaWxlX25hbWUYASABKAkSEQoJZmlsZV9zaXplGAIgASgDEjEKDW1vZGlmaWVkX3RpbWUYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhQKDGNvbnRlbnRfdHlwZRgEIAEoCRISCgpjbHVzdGVyX2lkGAogASgJEhEKCW5hbWVzcGFjZRgLIAEoCRIQCghwb2RfbmFtZRgMIAEoCRIRCgljb250YWluZXIYDSABKAkSGAoQZGVzdGluYXRpb25fcGF0aBgOIAEoCRIXCg9sb2NhbF9maWxlX3BhdGgYDyABKAkiTAoSVXBsb2FkQ2h1bmtSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSIgoFY2h1bmsYAiABKAsyEy5zY291dC52MS5GaWxlQ2h1bmsidgoTVXBsb2FkQ2h1bmtSZXNwb25zZRISCgpzZXNzaW9uX2lkGAEgASgJEhUKDWJ5dGVzX3dyaXR0ZW4YAiABKAMSNAoOZmluYWxfcmVzcG9uc2UYAyABKAsyHC5zY291dC52MS5VcGxvYWRGaWxlUmVzcG9uc2UitAEKElVwbG9hZEZpbGVSZXNwb25zZRIzCgZzdGF0dXMYASABKA4yIy5zY291dC52MS5VcGxvYWRGaWxlUmVzcG9uc2UuU3RhdHVzEhUKDWJ5dGVzX3dyaXR0ZW4YAiABKAMSGAoQZGVzdGluYXRpb25fcGF0aBgDIAEoCRIVCg1lcnJvcl9tZXNzYWdlGAQgASgJIiEKBlN0YXR1cxILCgdTVUNDRVNTEAASCgoGRkFJTEVEEAEi1QIKEEpvYkFjdGlvblJlcXVlc3QSEgoKY2x1c3Rlcl9pZBgBIAEoCRIRCgluYW1lc3BhY2UYAiABKAkSNQoGYWN0aW9uGAMgASgOMiUuc2NvdXQudjEuSm9iQWN0aW9uUmVxdWVzdC5BY3Rpb25UeXBlEhgKDmxhYmVsX3NlbGVjdG9yGAQgASgJSAASGAoOZmllbGRfc2VsZWN0b3IYBSABKAlIABIrCgVuYW1lcxgGIAEoCzIaLnNjb3V0LnYxLlJlc291cmNlTmFtZUxpc3RIABI1ChFyZXRyaWdnZXJfb3B0aW9ucxgKIAEoCzIaLnNjb3V0LnYxLlJldHJpZ2dlck9wdGlvbnMiOAoKQWN0aW9uVHlwZRIbChdBQ1RJT05fVFlQRV9VTlNQRUNJRklFRBAAEg0KCVJFVFJJR0dFUhABQhEKD3RhcmdldF9zZWxlY3RvciKhAQoQUmV0cmlnZ2VyT3B0aW9ucxIXCg9qb2JfbmFtZV9wcmVmaXgYASABKAkSQAoLYW5ub3RhdGlvbnMYAiADKAsyKy5zY291dC52MS5SZXRyaWdnZXJPcHRpb25zLkFubm90YXRpb25zRW50cnkaMgoQQW5ub3RhdGlvbnNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBInUKD0pvYkFjdGlvblVwZGF0ZRIvCgpqb2Jfc3RhdHVzGAEgASgLMhkuc2NvdXQudjEuSm9iU3RhdHVzVXBkYXRlSAASJwoHc3VtbWFyeRgCIAEoCzIULnNjb3V0LnYxLkpvYlN1bW1hcnlIAEIICgZ1cGRhdGUilgIKD0pvYlN0YXR1c1VwZGF0ZRIXCg9zb3VyY2Vfam9iX25hbWUYASABKAkSMAoGc3RhdHVzGAIgASgOMiAuc2NvdXQudjEuSm9iU3RhdHVzVXBkYXRlLlN0YXR1cxIYChBjcmVhdGVkX2pvYl9uYW1lGAMgASgJEhcKD2NyZWF0ZWRfam9iX3VpZBgEIAEoCRIVCg1lcnJvcl9tZXNzYWdlGAUgASgJEi0KCXRpbWVzdGFtcBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiPwoGU3RhdHVzEgsKB1BFTkRJTkcQABIPCgtJTl9QUk9HUkVTUxABEgsKB1NVQ0NFU1MQAhIKCgZGQUlMRUQQAyo6CglBcHBseU1vZGUSFQoRU0VSVkVSX1NJREVfQVBQTFkQABIKCgZVUERBVEUQARIKCgZDUkVBVEUQAipOCgxXb3JrbG9hZFR5cGUSDgoKREVQTE9ZTUVOVBAAEg8KC1NUQVRFRlVMU0VUEAESDQoJREFFTU9OU0VUEAISDgoKUkVQTElDQVNFVBADKmEKEldvcmtsb2FkQWN0aW9uVHlwZRIJCgVTQ0FMRRAAEgsKB1JFU1RBUlQQARINCglTRVRfSU1BR0UQAhILCgdTRVRfRU5WEAMSCwoHU1VTUEVORBAEEgoKBlJFU1VNRRAFMrcGCg1BY3Rpb25TZXJ2aWNlEkoKC0dldE1hbmlmZXN0Ehwuc2NvdXQudjEuR2V0TWFuaWZlc3RSZXF1ZXN0Gh0uc2NvdXQudjEuR2V0TWFuaWZlc3RSZXNwb25zZRJQCg1BcHBseU1hbmlmZXN0Eh4uc2NvdXQudjEuQXBwbHlNYW5pZmVzdFJlcXVlc3QaHy5zY291dC52MS5BcHBseU1hbmlmZXN0UmVzcG9uc2USUAoNUGF0Y2hSZXNvdXJjZRIeLnNjb3V0LnYxLlBhdGNoUmVzb3VyY2VSZXF1ZXN0Gh8uc2NvdXQudjEuUGF0Y2hSZXNvdXJjZVJlc3BvbnNlEk4KEUV4ZWN1dGVCdWxrQWN0aW9uEhsuc2NvdXQudjEuQnVsa0FjdGlvblJlcXVlc3QaGi5zY291dC52MS5CdWxrQWN0aW9uVXBkYXRlMAESWgoVRXhlY3V0ZVdvcmtsb2FkQWN0aW9uEh8uc2NvdXQudjEuV29ya2xvYWRBY3Rpb25SZXF1ZXN0Gh4uc2NvdXQudjEuV29ya2xvYWRBY3Rpb25VcGRhdGUwARJOChFFeGVjdXRlTm9kZUFjdGlvbhIbLnNjb3V0LnYxLk5vZGVBY3Rpb25SZXF1ZXN0Ghouc2NvdXQudjEuTm9kZUFjdGlvblVwZGF0ZTABElcKFEV4ZWN1dGVDcm9uSm9iQWN0aW9uEh4uc2NvdXQudjEuQ3JvbkpvYkFjdGlvblJlcXVlc3QaHS5zY291dC52MS5Dcm9uSm9iQWN0aW9uVXBkYXRlMAESRAoMRG93bmxvYWRGaWxlEh0uc2NvdXQudjEuRG93bmxvYWRGaWxlUmVxdWVzdBoTLnNjb3V0LnYxLkZpbGVDaHVuazABEk4KD1VwbG9hZEZpbGVDaHVuaxIcLnNjb3V0LnYxLlVwbG9hZENodW5rUmVxdWVzdBodLnNjb3V0LnYxLlVwbG9hZENodW5rUmVzcG9uc2USSwoQRXhlY3V0ZUpvYkFjdGlvbhIaLnNjb3V0LnYxLkpvYkFjdGlvblJlcXVlc3QaGS5zY291dC52MS5Kb2JBY3Rpb25VcGRhdGUwAUIvWi12b3J0aWxpcy5jb20vdm9ycGlsb3QvZ2VuL2dvL3Njb3V0L3YxO3Njb3V0djFiBnByb3RvMw", [file_google_protobuf_struct, file_google_protobuf_timestamp, file_scout_v1_common]);
+  fileDesc("ChVzY291dC92MS9hY3Rpb24ucHJvdG8SCHNjb3V0LnYxIqcBChJHZXRNYW5pZmVzdFJlcXVlc3QSLgoIcmVzb3VyY2UYASABKAsyHC5zY291dC52MS5SZXNvdXJjZUlkZW50aWZpZXISMwoGZm9ybWF0GAIgASgOMiMuc2NvdXQudjEuR2V0TWFuaWZlc3RSZXF1ZXN0LkZvcm1hdBIOCgZleHBvcnQYAyABKAgiHAoGRm9ybWF0EggKBFlBTUwQABIICgRKU09OEAEiQQoTR2V0TWFuaWZlc3RSZXNwb25zZRIQCghtYW5pZmVzdBgBIAEoCRIYChByZXNvdXJjZV92ZXJzaW9uGAIgASgJIvIBChRBcHBseU1hbmlmZXN0UmVxdWVzdBISCgpjbHVzdGVyX2lkGAEgASgJEhAKCG1hbmlmZXN0GAIgASgJEg8KB2RyeV9ydW4YAyABKAgSDQoFZm9yY2UYBCABKAgSFQoNZmllbGRfbWFuYWdlchgFIAEoCRIhCgRtb2RlGAYgASgOMhMuc2NvdXQudjEuQXBwbHlNb2RlEhMKC2Zyb21fZXhwb3J0GAcgASgIEhYKDnJlbW92ZV9taXNzaW5nGAggASgIEi0KCWNvbmZpcm1lZBgJIAMoCzIaLnNjb3V0LnYxLkNvbmZpcm1lZFByZXZpZXciOgoQQ29uZmlybWVkUHJldmlldxIWCg5kb2N1bWVudF9pbmRleBgBIAEoBRIOCgZkaWdlc3QYAiABKAkiiwIKDURlcGxveVByZXZpZXcSDgoGZGlnZXN0GAEgASgJEhYKDnJlbW92ZWRfZmllbGRzGAIgAygJEhcKD3JlbW92ZWRfb21pdHRlZBgDIAEoBRIrCg1jaGFuZ2VkX2xpc3RzGAQgAygLMhQuc2NvdXQudjEuTGlzdENoYW5nZRIqCghyZXBsaWNhcxgFIAEoCzIYLnNjb3V0LnYxLlJlcGxpY2FzQ2hhbmdlEikKC2tlcHRfZmllbGRzGAYgAygLMhQuc2NvdXQudjEuS2VwdEZpZWxkcxIZChFvdmVycmlkZGVuX2ZpZWxkcxgHIAMoCRIaChJvdmVycmlkZGVuX29taXR0ZWQYCCABKAUiNAoKTGlzdENoYW5nZRIMCgRwYXRoGAEgASgJEgwKBGZyb20YAiABKAUSCgoCdG8YAyABKAUiKgoOUmVwbGljYXNDaGFuZ2USDAoEZnJvbRgBIAEoAxIKCgJ0bxgCIAEoAyI7CgpLZXB0RmllbGRzEg8KB21hbmFnZXIYASABKAkSDQoFY291bnQYAiABKAUSDQoFcGF0aHMYAyADKAkiOgoKRmllbGRDYXVzZRINCgVmaWVsZBgBIAEoCRIPCgdtZXNzYWdlGAIgASgJEgwKBHR5cGUYAyABKAkiNAoNRmllbGRDb25mbGljdBISCgpmaWVsZF9wYXRoGAEgASgJEg8KB21hbmFnZXIYAiABKAkikgMKFUFwcGx5TWFuaWZlc3RSZXNwb25zZRI2CgZzdGF0dXMYASABKA4yJi5zY291dC52MS5BcHBseU1hbmlmZXN0UmVzcG9uc2UuU3RhdHVzEicKBm9iamVjdBgCIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSGAoQcmVzb3VyY2VfdmVyc2lvbhgDIAEoCRIVCg1lcnJvcl9tZXNzYWdlGAQgASgJEi4KB3Jlc3VsdHMYBSADKAsyHS5zY291dC52MS5SZXNvdXJjZUFwcGx5UmVzdWx0Eg0KBXRvdGFsGAYgASgFEhIKCnN1Y2Nlc3NmdWwYByABKAUSDgoGZmFpbGVkGAggASgFEhEKCXVuY2hhbmdlZBgJIAEoBRIqCgljb25mbGljdHMYCiADKAsyFy5zY291dC52MS5GaWVsZENvbmZsaWN0IkUKBlN0YXR1cxILCgdTVUNDRVNTEAASCgoGRkFJTEVEEAESDQoJVU5DSEFOR0VEEAISEwoPUEFSVElBTF9TVUNDRVNTEAMimQQKE1Jlc291cmNlQXBwbHlSZXN1bHQSFgoOZG9jdW1lbnRfaW5kZXgYASABKAUSEwoLYXBpX3ZlcnNpb24YAiABKAkSDAoEa2luZBgDIAEoCRIMCgRuYW1lGAQgASgJEhEKCW5hbWVzcGFjZRgFIAEoCRI2CgZzdGF0dXMYBiABKA4yJi5zY291dC52MS5BcHBseU1hbmlmZXN0UmVzcG9uc2UuU3RhdHVzEhUKDWVycm9yX21lc3NhZ2UYByABKAkSGAoQcmVzb3VyY2VfdmVyc2lvbhgIIAEoCRI0CgZhY3Rpb24YCSABKA4yJC5zY291dC52MS5SZXNvdXJjZUFwcGx5UmVzdWx0LkFjdGlvbhIqCgljb25mbGljdHMYCiADKAsyFy5zY291dC52MS5GaWVsZENvbmZsaWN0Eg4KBnJlYXNvbhgLIAEoCRIqCgxmaWVsZF9lcnJvcnMYDCADKAsyFC5zY291dC52MS5GaWVsZENhdXNlEhAKCHdhcm5pbmdzGA0gAygJEhgKEHdhcm5pbmdzX29taXR0ZWQYDiABKAUSKAoHcHJldmlldxgPIAEoCzIXLnNjb3V0LnYxLkRlcGxveVByZXZpZXciSQoGQWN0aW9uEhYKEkFDVElPTl9VTlNQRUNJRklFRBAAEgsKB0NSRUFURUQQARILCgdVUERBVEVEEAISDQoJVU5DSEFOR0VEEAMi3QEKFFBhdGNoUmVzb3VyY2VSZXF1ZXN0Ei4KCHJlc291cmNlGAEgASgLMhwuc2NvdXQudjEuUmVzb3VyY2VJZGVudGlmaWVyEjwKCnBhdGNoX3R5cGUYAiABKA4yKC5zY291dC52MS5QYXRjaFJlc291cmNlUmVxdWVzdC5QYXRjaFR5cGUSDQoFcGF0Y2gYAyABKAwSDwoHZHJ5X3J1bhgEIAEoCBIVCg1maWVsZF9tYW5hZ2VyGAUgASgJIiAKCVBhdGNoVHlwZRIJCgVNRVJHRRAAEggKBEpTT04QASJaChVQYXRjaFJlc291cmNlUmVzcG9uc2USJwoGb2JqZWN0GAEgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIYChByZXNvdXJjZV92ZXJzaW9uGAIgASgJIv4CChFCdWxrQWN0aW9uUmVxdWVzdBISCgpjbHVzdGVyX2lkGAEgASgJEhEKCW5hbWVzcGFjZRgCIAEoCRIVCg1yZXNvdXJjZV90eXBlGAMgASgJEjYKBmFjdGlvbhgEIAEoDjImLnNjb3V0LnYxLkJ1bGtBY3Rpb25SZXF1ZXN0LkFjdGlvblR5cGUSGAoObGFiZWxfc2VsZWN0b3IYBSABKAlIABIYCg5maWVsZF9zZWxlY3RvchgGIAEoCUgAEisKBW5hbWVzGAcgASgLMhouc2NvdXQudjEuUmVzb3VyY2VOYW1lTGlzdEgAEisKDGxhYmVsX3BhcmFtcxgKIAEoCzIVLnNjb3V0LnYxLkxhYmVsUGFyYW1zEi0KDWRlbGV0ZV9wYXJhbXMYCyABKAsyFi5zY291dC52MS5EZWxldGVQYXJhbXMiIwoKQWN0aW9uVHlwZRIKCgZERUxFVEUQABIJCgVMQUJFTBABQhEKD3RhcmdldF9zZWxlY3RvciIhChBSZXNvdXJjZU5hbWVMaXN0Eg0KBW5hbWVzGAEgAygJIoYBCgtMYWJlbFBhcmFtcxIxCgZsYWJlbHMYASADKAsyIS5zY291dC52MS5MYWJlbFBhcmFtcy5MYWJlbHNFbnRyeRIVCg1yZW1vdmVfbGFiZWxzGAIgAygJGi0KC0xhYmVsc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiOwoMRGVsZXRlUGFyYW1zEhwKFGdyYWNlX3BlcmlvZF9zZWNvbmRzGAEgASgDEg0KBWZvcmNlGAIgASgIInwKEEJ1bGtBY3Rpb25VcGRhdGUSNQoNdGFyZ2V0X3N0YXR1cxgBIAEoCzIcLnNjb3V0LnYxLlRhcmdldFN0YXR1c1VwZGF0ZUgAEicKB3N1bW1hcnkYAiABKAsyFC5zY291dC52MS5Kb2JTdW1tYXJ5SABCCAoGdXBkYXRlIucBChJUYXJnZXRTdGF0dXNVcGRhdGUSFQoNcmVzb3VyY2VfbmFtZRgBIAEoCRIzCgZzdGF0dXMYAiABKA4yIy5zY291dC52MS5UYXJnZXRTdGF0dXNVcGRhdGUuU3RhdHVzEhUKDWVycm9yX21lc3NhZ2UYAyABKAkSLQoJdGltZXN0YW1wGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCI/CgZTdGF0dXMSCwoHUEVORElORxAAEg8KC0lOX1BST0dSRVNTEAESCwoHU1VDQ0VTUxACEgoKBkZBSUxFRBADIsEBCgpKb2JTdW1tYXJ5EhUKDXRvdGFsX3RhcmdldHMYASABKAUSEgoKc3VjY2Vzc2Z1bBgCIAEoBRIOCgZmYWlsZWQYAyABKAUSLgoKc3RhcnRlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMAoMY29tcGxldGVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIWCg5mYWlsZWRfdGFyZ2V0cxgGIAMoCSLpAwoVV29ya2xvYWRBY3Rpb25SZXF1ZXN0EhIKCmNsdXN0ZXJfaWQYASABKAkSEQoJbmFtZXNwYWNlGAIgASgJEi0KDXdvcmtsb2FkX3R5cGUYAyABKA4yFi5zY291dC52MS5Xb3JrbG9hZFR5cGUSLAoGYWN0aW9uGAQgASgOMhwuc2NvdXQudjEuV29ya2xvYWRBY3Rpb25UeXBlEhgKDmxhYmVsX3NlbGVjdG9yGAUgASgJSAASGAoOZmllbGRfc2VsZWN0b3IYBiABKAlIABIrCgVuYW1lcxgHIAEoCzIaLnNjb3V0LnYxLlJlc291cmNlTmFtZUxpc3RIABImCgVzY2FsZRgKIAEoCzIVLnNjb3V0LnYxLlNjYWxlUGFyYW1zSAESKQoFaW1hZ2UYCyABKAsyGC5zY291dC52MS5TZXRJbWFnZVBhcmFtc0gBEiUKA2VudhgMIAEoCzIWLnNjb3V0LnYxLlNldEVudlBhcmFtc0gBEigKBnJlc3VtZRgNIAEoCzIWLnNjb3V0LnYxLlJlc3VtZVBhcmFtc0gBEioKB3N1c3BlbmQYDiABKAsyFy5zY291dC52MS5TdXNwZW5kUGFyYW1zSAFCEQoPdGFyZ2V0X3NlbGVjdG9yQggKBnBhcmFtcyInCg1TdXNwZW5kUGFyYW1zEhYKDnJlcXVpcmVfcmVjb3JkGAEgASgIIkIKDFJlc3VtZVBhcmFtcxIdChBkZWZhdWx0X3JlcGxpY2FzGAEgASgFSACIAQFCEwoRX2RlZmF1bHRfcmVwbGljYXMiHwoLU2NhbGVQYXJhbXMSEAoIcmVwbGljYXMYASABKAUiNwoOU2V0SW1hZ2VQYXJhbXMSFgoOY29udGFpbmVyX25hbWUYASABKAkSDQoFaW1hZ2UYAiABKAkiXwoMU2V0RW52UGFyYW1zEhYKDmNvbnRhaW5lcl9uYW1lGAEgASgJEiIKCGVudl92YXJzGAIgAygLMhAuc2NvdXQudjEuRW52VmFyEhMKC3JlbW92ZV92YXJzGAMgAygJIpgBCgZFbnZWYXISDAoEbmFtZRgBIAEoCRINCgV2YWx1ZRgCIAEoCRIzCg5jb25maWdfbWFwX3JlZhgKIAEoCzIZLnNjb3V0LnYxLkNvbmZpZ01hcEtleVJlZkgAEiwKCnNlY3JldF9yZWYYCyABKAsyFi5zY291dC52MS5TZWNyZXRLZXlSZWZIAEIOCgx2YWx1ZV9zb3VyY2UiLAoPQ29uZmlnTWFwS2V5UmVmEgwKBG5hbWUYASABKAkSCwoDa2V5GAIgASgJIikKDFNlY3JldEtleVJlZhIMCgRuYW1lGAEgASgJEgsKA2tleRgCIAEoCSKEAQoUV29ya2xvYWRBY3Rpb25VcGRhdGUSOQoPd29ya2xvYWRfc3RhdHVzGAEgASgLMh4uc2NvdXQudjEuV29ya2xvYWRTdGF0dXNVcGRhdGVIABInCgdzdW1tYXJ5GAIgASgLMhQuc2NvdXQudjEuSm9iU3VtbWFyeUgAQggKBnVwZGF0ZSKpAwoUV29ya2xvYWRTdGF0dXNVcGRhdGUSFQoNd29ya2xvYWRfbmFtZRgBIAEoCRI1CgZzdGF0dXMYAiABKA4yJS5zY291dC52MS5Xb3JrbG9hZFN0YXR1c1VwZGF0ZS5TdGF0dXMSGAoQY3VycmVudF9yZXBsaWNhcxgDIAEoBRIXCg90YXJnZXRfcmVwbGljYXMYBCABKAUSFQoNZXJyb3JfbWVzc2FnZRgFIAEoCRItCgl0aW1lc3RhbXAYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEgwKBG5vdGUYByABKAkSNQoGY2hhbmdlGAggASgOMiUuc2NvdXQudjEuV29ya2xvYWRTdGF0dXNVcGRhdGUuQ2hhbmdlIj8KBlN0YXR1cxILCgdQRU5ESU5HEAASDwoLSU5fUFJPR1JFU1MQARILCgdTVUNDRVNTEAISCgoGRkFJTEVEEAMiRAoGQ2hhbmdlEhIKDkNIQU5HRV9BUFBMSUVEEAASDwoLQ0hBTkdFX05PTkUQARIVChFDSEFOR0VfVU5SRUNPUkRFRBACIrUCChFOb2RlQWN0aW9uUmVxdWVzdBISCgpjbHVzdGVyX2lkGAEgASgJEjYKBmFjdGlvbhgCIAEoDjImLnNjb3V0LnYxLk5vZGVBY3Rpb25SZXF1ZXN0LkFjdGlvblR5cGUSGAoObGFiZWxfc2VsZWN0b3IYAyABKAlIABIYCg5maWVsZF9zZWxlY3RvchgEIAEoCUgAEisKBW5hbWVzGAUgASgLMhouc2NvdXQudjEuUmVzb3VyY2VOYW1lTGlzdEgAEi0KDWRyYWluX29wdGlvbnMYCiABKAsyFi5zY291dC52MS5EcmFpbk9wdGlvbnMiMQoKQWN0aW9uVHlwZRIKCgZDT1JET04QABIMCghVTkNPUkRPThABEgkKBURSQUlOEAJCEQoPdGFyZ2V0X3NlbGVjdG9yIqcBCgxEcmFpbk9wdGlvbnMSGQoRaWdub3JlX2RhZW1vbnNldHMYASABKAgSHAoUZGVsZXRlX2VtcHR5ZGlyX2RhdGEYAiABKAgSDQoFZm9yY2UYAyABKAgSHAoUZ3JhY2VfcGVyaW9kX3NlY29uZHMYBCABKAMSFwoPdGltZW91dF9zZWNvbmRzGAUgASgDEhgKEGRpc2FibGVfZXZpY3Rpb24YBiABKAgieAoQTm9kZUFjdGlvblVwZGF0ZRIxCgtub2RlX3N0YXR1cxgBIAEoCzIaLnNjb3V0LnYxLk5vZGVTdGF0dXNVcGRhdGVIABInCgdzdW1tYXJ5GAIgASgLMhQuc2NvdXQudjEuSm9iU3VtbWFyeUgAQggKBnVwZGF0ZSKfAgoQTm9kZVN0YXR1c1VwZGF0ZRIRCglub2RlX25hbWUYASABKAkSMQoGc3RhdHVzGAIgASgOMiEuc2NvdXQudjEuTm9kZVN0YXR1c1VwZGF0ZS5TdGF0dXMSFQoNcG9kc190b19ldmljdBgDIAEoBRIUCgxwb2RzX2V2aWN0ZWQYBCABKAUSEQoJcG9kX25hbWVzGAUgAygJEhUKDWVycm9yX21lc3NhZ2UYBiABKAkSLQoJdGltZXN0YW1wGAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCI/CgZTdGF0dXMSCwoHUEVORElORxAAEg8KC0lOX1BST0dSRVNTEAESCwoHU1VDQ0VTUxACEgoKBkZBSUxFRBADItMCChRDcm9uSm9iQWN0aW9uUmVxdWVzdBISCgpjbHVzdGVyX2lkGAEgASgJEhEKCW5hbWVzcGFjZRgCIAEoCRI5CgZhY3Rpb24YAyABKA4yKS5zY291dC52MS5Dcm9uSm9iQWN0aW9uUmVxdWVzdC5BY3Rpb25UeXBlEhgKDmxhYmVsX3NlbGVjdG9yGAQgASgJSAASGAoOZmllbGRfc2VsZWN0b3IYBSABKAlIABIrCgVuYW1lcxgGIAEoCzIaLnNjb3V0LnYxLlJlc291cmNlTmFtZUxpc3RIABIxCg90cmlnZ2VyX29wdGlvbnMYCiABKAsyGC5zY291dC52MS5UcmlnZ2VyT3B0aW9ucyIyCgpBY3Rpb25UeXBlEgsKB1NVU1BFTkQQABIKCgZSRVNVTUUQARILCgdUUklHR0VSEAJCEQoPdGFyZ2V0X3NlbGVjdG9yIp0BCg5UcmlnZ2VyT3B0aW9ucxIXCg9qb2JfbmFtZV9wcmVmaXgYASABKAkSPgoLYW5ub3RhdGlvbnMYAiADKAsyKS5zY291dC52MS5UcmlnZ2VyT3B0aW9ucy5Bbm5vdGF0aW9uc0VudHJ5GjIKEEFubm90YXRpb25zRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASKBAQoTQ3JvbkpvYkFjdGlvblVwZGF0ZRI3Cg5jcm9uam9iX3N0YXR1cxgBIAEoCzIdLnNjb3V0LnYxLkNyb25Kb2JTdGF0dXNVcGRhdGVIABInCgdzdW1tYXJ5GAIgASgLMhQuc2NvdXQudjEuSm9iU3VtbWFyeUgAQggKBnVwZGF0ZSKbAgoTQ3JvbkpvYlN0YXR1c1VwZGF0ZRIUCgxjcm9uam9iX25hbWUYASABKAkSNAoGc3RhdHVzGAIgASgOMiQuc2NvdXQudjEuQ3JvbkpvYlN0YXR1c1VwZGF0ZS5TdGF0dXMSGAoQY3JlYXRlZF9qb2JfbmFtZRgDIAEoCRIXCg9jcmVhdGVkX2pvYl91aWQYBCABKAkSFQoNZXJyb3JfbWVzc2FnZRgFIAEoCRItCgl0aW1lc3RhbXAYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIj8KBlN0YXR1cxILCgdQRU5ESU5HEAASDwoLSU5fUFJPR1JFU1MQARILCgdTVUNDRVNTEAISCgoGRkFJTEVEEAMipQEKE0Rvd25sb2FkRmlsZVJlcXVlc3QSEgoKY2x1c3Rlcl9pZBgBIAEoCRIRCgluYW1lc3BhY2UYAiABKAkSEAoIcG9kX25hbWUYAyABKAkSEQoJY29udGFpbmVyGAQgASgJEhMKC3NvdXJjZV9wYXRoGAUgASgJEhIKCmNodW5rX3NpemUYCiABKAUSGQoRbG9jYWxfdGFyZ2V0X3BhdGgYCyABKAkieAoJRmlsZUNodW5rEigKCG1ldGFkYXRhGAEgASgLMhYuc2NvdXQudjEuRmlsZU1ldGFkYXRhEgwKBGRhdGEYAiABKAwSDgoGb2Zmc2V0GAMgASgDEhIKCnRvdGFsX3NpemUYBCABKAMSDwoHaXNfbGFzdBgFIAEoCCL8AQoMRmlsZU1ldGFkYXRhEhEKCWZpbGVfbmFtZRgBIAEoCRIRCglmaWxlX3NpemUYAiABKAMSMQoNbW9kaWZpZWRfdGltZRgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFAoMY29udGVudF90eXBlGAQgASgJEhIKCmNsdXN0ZXJfaWQYCiABKAkSEQoJbmFtZXNwYWNlGAsgASgJEhAKCHBvZF9uYW1lGAwgASgJEhEKCWNvbnRhaW5lchgNIAEoCRIYChBkZXN0aW5hdGlvbl9wYXRoGA4gASgJEhcKD2xvY2FsX2ZpbGVfcGF0aBgPIAEoCSJMChJVcGxvYWRDaHVua1JlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIiCgVjaHVuaxgCIAEoCzITLnNjb3V0LnYxLkZpbGVDaHVuayJ2ChNVcGxvYWRDaHVua1Jlc3BvbnNlEhIKCnNlc3Npb25faWQYASABKAkSFQoNYnl0ZXNfd3JpdHRlbhgCIAEoAxI0Cg5maW5hbF9yZXNwb25zZRgDIAEoCzIcLnNjb3V0LnYxLlVwbG9hZEZpbGVSZXNwb25zZSK0AQoSVXBsb2FkRmlsZVJlc3BvbnNlEjMKBnN0YXR1cxgBIAEoDjIjLnNjb3V0LnYxLlVwbG9hZEZpbGVSZXNwb25zZS5TdGF0dXMSFQoNYnl0ZXNfd3JpdHRlbhgCIAEoAxIYChBkZXN0aW5hdGlvbl9wYXRoGAMgASgJEhUKDWVycm9yX21lc3NhZ2UYBCABKAkiIQoGU3RhdHVzEgsKB1NVQ0NFU1MQABIKCgZGQUlMRUQQASLVAgoQSm9iQWN0aW9uUmVxdWVzdBISCgpjbHVzdGVyX2lkGAEgASgJEhEKCW5hbWVzcGFjZRgCIAEoCRI1CgZhY3Rpb24YAyABKA4yJS5zY291dC52MS5Kb2JBY3Rpb25SZXF1ZXN0LkFjdGlvblR5cGUSGAoObGFiZWxfc2VsZWN0b3IYBCABKAlIABIYCg5maWVsZF9zZWxlY3RvchgFIAEoCUgAEisKBW5hbWVzGAYgASgLMhouc2NvdXQudjEuUmVzb3VyY2VOYW1lTGlzdEgAEjUKEXJldHJpZ2dlcl9vcHRpb25zGAogASgLMhouc2NvdXQudjEuUmV0cmlnZ2VyT3B0aW9ucyI4CgpBY3Rpb25UeXBlEhsKF0FDVElPTl9UWVBFX1VOU1BFQ0lGSUVEEAASDQoJUkVUUklHR0VSEAFCEQoPdGFyZ2V0X3NlbGVjdG9yIqEBChBSZXRyaWdnZXJPcHRpb25zEhcKD2pvYl9uYW1lX3ByZWZpeBgBIAEoCRJACgthbm5vdGF0aW9ucxgCIAMoCzIrLnNjb3V0LnYxLlJldHJpZ2dlck9wdGlvbnMuQW5ub3RhdGlvbnNFbnRyeRoyChBBbm5vdGF0aW9uc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEidQoPSm9iQWN0aW9uVXBkYXRlEi8KCmpvYl9zdGF0dXMYASABKAsyGS5zY291dC52MS5Kb2JTdGF0dXNVcGRhdGVIABInCgdzdW1tYXJ5GAIgASgLMhQuc2NvdXQudjEuSm9iU3VtbWFyeUgAQggKBnVwZGF0ZSKWAgoPSm9iU3RhdHVzVXBkYXRlEhcKD3NvdXJjZV9qb2JfbmFtZRgBIAEoCRIwCgZzdGF0dXMYAiABKA4yIC5zY291dC52MS5Kb2JTdGF0dXNVcGRhdGUuU3RhdHVzEhgKEGNyZWF0ZWRfam9iX25hbWUYAyABKAkSFwoPY3JlYXRlZF9qb2JfdWlkGAQgASgJEhUKDWVycm9yX21lc3NhZ2UYBSABKAkSLQoJdGltZXN0YW1wGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCI/CgZTdGF0dXMSCwoHUEVORElORxAAEg8KC0lOX1BST0dSRVNTEAESCwoHU1VDQ0VTUxACEgoKBkZBSUxFRBADIr8BChhBZGREZWJ1Z0NvbnRhaW5lclJlcXVlc3QSEgoKY2x1c3Rlcl9pZBgBIAEoCRIRCgluYW1lc3BhY2UYAiABKAkSEAoIcG9kX25hbWUYAyABKAkSDQoFaW1hZ2UYBCABKAkSGAoQdGFyZ2V0X2NvbnRhaW5lchgFIAEoCRInCgdwcm9maWxlGAYgASgOMhYuc2NvdXQudjEuRGVidWdQcm9maWxlEhgKEGxpZmV0aW1lX3NlY29uZHMYByABKAUidQoZQWRkRGVidWdDb250YWluZXJSZXNwb25zZRIWCg5jb250YWluZXJfbmFtZRgBIAEoCRIPCgdwb2RfdWlkGAIgASgJEi8KD2FwcGxpZWRfcHJvZmlsZRgDIAEoDjIWLnNjb3V0LnYxLkRlYnVnUHJvZmlsZSo6CglBcHBseU1vZGUSFQoRU0VSVkVSX1NJREVfQVBQTFkQABIKCgZVUERBVEUQARIKCgZDUkVBVEUQAipOCgxXb3JrbG9hZFR5cGUSDgoKREVQTE9ZTUVOVBAAEg8KC1NUQVRFRlVMU0VUEAESDQoJREFFTU9OU0VUEAISDgoKUkVQTElDQVNFVBADKmEKEldvcmtsb2FkQWN0aW9uVHlwZRIJCgVTQ0FMRRAAEgsKB1JFU1RBUlQQARINCglTRVRfSU1BR0UQAhILCgdTRVRfRU5WEAMSCwoHU1VTUEVORBAEEgoKBlJFU1VNRRAFKqEBCgxEZWJ1Z1Byb2ZpbGUSGwoXREVCVUdfUFJPRklMRV9BVVRPTUFUSUMQABIZChVERUJVR19QUk9GSUxFX0dFTkVSQUwQARIaChZERUJVR19QUk9GSUxFX0JBU0VMSU5FEAISHAoYREVCVUdfUFJPRklMRV9SRVNUUklDVEVEEAMSHwobREVCVUdfUFJPRklMRV9ORVRXT1JLX0FETUlOEAQylQcKDUFjdGlvblNlcnZpY2USSgoLR2V0TWFuaWZlc3QSHC5zY291dC52MS5HZXRNYW5pZmVzdFJlcXVlc3QaHS5zY291dC52MS5HZXRNYW5pZmVzdFJlc3BvbnNlElAKDUFwcGx5TWFuaWZlc3QSHi5zY291dC52MS5BcHBseU1hbmlmZXN0UmVxdWVzdBofLnNjb3V0LnYxLkFwcGx5TWFuaWZlc3RSZXNwb25zZRJQCg1QYXRjaFJlc291cmNlEh4uc2NvdXQudjEuUGF0Y2hSZXNvdXJjZVJlcXVlc3QaHy5zY291dC52MS5QYXRjaFJlc291cmNlUmVzcG9uc2USTgoRRXhlY3V0ZUJ1bGtBY3Rpb24SGy5zY291dC52MS5CdWxrQWN0aW9uUmVxdWVzdBoaLnNjb3V0LnYxLkJ1bGtBY3Rpb25VcGRhdGUwARJaChVFeGVjdXRlV29ya2xvYWRBY3Rpb24SHy5zY291dC52MS5Xb3JrbG9hZEFjdGlvblJlcXVlc3QaHi5zY291dC52MS5Xb3JrbG9hZEFjdGlvblVwZGF0ZTABEk4KEUV4ZWN1dGVOb2RlQWN0aW9uEhsuc2NvdXQudjEuTm9kZUFjdGlvblJlcXVlc3QaGi5zY291dC52MS5Ob2RlQWN0aW9uVXBkYXRlMAESVwoURXhlY3V0ZUNyb25Kb2JBY3Rpb24SHi5zY291dC52MS5Dcm9uSm9iQWN0aW9uUmVxdWVzdBodLnNjb3V0LnYxLkNyb25Kb2JBY3Rpb25VcGRhdGUwARJECgxEb3dubG9hZEZpbGUSHS5zY291dC52MS5Eb3dubG9hZEZpbGVSZXF1ZXN0GhMuc2NvdXQudjEuRmlsZUNodW5rMAESTgoPVXBsb2FkRmlsZUNodW5rEhwuc2NvdXQudjEuVXBsb2FkQ2h1bmtSZXF1ZXN0Gh0uc2NvdXQudjEuVXBsb2FkQ2h1bmtSZXNwb25zZRJLChBFeGVjdXRlSm9iQWN0aW9uEhouc2NvdXQudjEuSm9iQWN0aW9uUmVxdWVzdBoZLnNjb3V0LnYxLkpvYkFjdGlvblVwZGF0ZTABElwKEUFkZERlYnVnQ29udGFpbmVyEiIuc2NvdXQudjEuQWRkRGVidWdDb250YWluZXJSZXF1ZXN0GiMuc2NvdXQudjEuQWRkRGVidWdDb250YWluZXJSZXNwb25zZUIvWi12b3J0aWxpcy5jb20vdm9ycGlsb3QvZ2VuL2dvL3Njb3V0L3YxO3Njb3V0djFiBnByb3RvMw", [file_google_protobuf_struct, file_google_protobuf_timestamp, file_scout_v1_common]);
 
 /**
  * Request for the manifest of a resource
@@ -144,7 +144,7 @@ export type ApplyManifestRequest = Message<"scout.v1.ApplyManifestRequest"> & {
   force: boolean;
 
   /**
-   * Field manager name for Server-Side Apply
+   * The owner the fields are written under.
    * Default: "kubectl-client-side-apply" if not set
    *
    * @generated from field: string field_manager = 5;
@@ -163,6 +163,38 @@ export type ApplyManifestRequest = Message<"scout.v1.ApplyManifestRequest"> & {
    * @generated from field: scout.v1.ApplyMode mode = 6;
    */
   mode: ApplyMode;
+
+  /**
+   * The manifest is an edited answer of GetManifest with export=true. UPDATE
+   * then keeps what export left out of it and a full replacement would delete:
+   * the object's kubectl.kubernetes.io/ annotations and a status that is an
+   * ordinary field. What the manifest has itself is written as it is.
+   * The same with remove_missing; no effect in the other modes.
+   *
+   * @generated from field: bool from_export = 7;
+   */
+  fromExport: boolean;
+
+  /**
+   * SERVER_SIDE_APPLY only: the manifest is the whole of what field_manager
+   * wants. Fields it wrote before, in any way of writing, that the manifest no
+   * longer has are removed; fields of other managers stay. With dry_run every
+   * result carries a preview; without it an object is written only as confirmed
+   * names it (reason "PreviewOutdated" otherwise): made, deleted or changed in a
+   * field of the manifest since the preview, it is not. An object given twice
+   * fails. Without the flag nothing written another way is removed.
+   *
+   * @generated from field: bool remove_missing = 8;
+   */
+  removeMissing: boolean;
+
+  /**
+   * What the user agreed to lose, per document of a remove_missing write: the
+   * digest of the preview shown. A document that is not here may lose nothing.
+   *
+   * @generated from field: repeated scout.v1.ConfirmedPreview confirmed = 9;
+   */
+  confirmed: ConfirmedPreview[];
 };
 
 /**
@@ -171,6 +203,190 @@ export type ApplyManifestRequest = Message<"scout.v1.ApplyManifestRequest"> & {
  */
 export const ApplyManifestRequestSchema: GenMessage<ApplyManifestRequest> = /*@__PURE__*/
   messageDesc(file_scout_v1_action, 2);
+
+/**
+ * One document's preview the user agreed to.
+ *
+ * @generated from message scout.v1.ConfirmedPreview
+ */
+export type ConfirmedPreview = Message<"scout.v1.ConfirmedPreview"> & {
+  /**
+   * ResourceApplyResult.document_index of the dry-run
+   *
+   * @generated from field: int32 document_index = 1;
+   */
+  documentIndex: number;
+
+  /**
+   * DeployPreview.digest of the dry-run
+   *
+   * @generated from field: string digest = 2;
+   */
+  digest: string;
+};
+
+/**
+ * Describes the message scout.v1.ConfirmedPreview.
+ * Use `create(ConfirmedPreviewSchema)` to create a new message.
+ */
+export const ConfirmedPreviewSchema: GenMessage<ConfirmedPreview> = /*@__PURE__*/
+  messageDesc(file_scout_v1_action, 3);
+
+/**
+ * What a remove_missing apply does to an existing object besides writing the
+ * values of the manifest. Paths only, never values: the object may be a Secret.
+ * Lists are bounded; the *_omitted fields count what was left out.
+ *
+ * @generated from message scout.v1.DeployPreview
+ */
+export type DeployPreview = Message<"scout.v1.DeployPreview"> & {
+  /**
+   * Identifies the object shown and everything it loses.
+   *
+   * @generated from field: string digest = 1;
+   */
+  digest: string;
+
+  /**
+   * Fields the object loses, or that go back to their default.
+   *
+   * @generated from field: repeated string removed_fields = 2;
+   */
+  removedFields: string[];
+
+  /**
+   * @generated from field: int32 removed_omitted = 3;
+   */
+  removedOmitted: number;
+
+  /**
+   * Lists written as a whole that get shorter.
+   *
+   * @generated from field: repeated scout.v1.ListChange changed_lists = 4;
+   */
+  changedLists: ListChange[];
+
+  /**
+   * spec.replicas goes back to its default as the manifest does not set it.
+   *
+   * @generated from field: scout.v1.ReplicasChange replicas = 5;
+   */
+  replicas?: ReplicasChange;
+
+  /**
+   * Fields the manifest does not have that stay, by who holds them.
+   *
+   * @generated from field: repeated scout.v1.KeptFields kept_fields = 6;
+   */
+  keptFields: KeptFields[];
+
+  /**
+   * Values the cluster changes: another value than the manifest's, or a field
+   * the manifest does not have that nobody asked to change.
+   *
+   * @generated from field: repeated string overridden_fields = 7;
+   */
+  overriddenFields: string[];
+
+  /**
+   * @generated from field: int32 overridden_omitted = 8;
+   */
+  overriddenOmitted: number;
+};
+
+/**
+ * Describes the message scout.v1.DeployPreview.
+ * Use `create(DeployPreviewSchema)` to create a new message.
+ */
+export const DeployPreviewSchema: GenMessage<DeployPreview> = /*@__PURE__*/
+  messageDesc(file_scout_v1_action, 4);
+
+/**
+ * @generated from message scout.v1.ListChange
+ */
+export type ListChange = Message<"scout.v1.ListChange"> & {
+  /**
+   * @generated from field: string path = 1;
+   */
+  path: string;
+
+  /**
+   * items now
+   *
+   * @generated from field: int32 from = 2;
+   */
+  from: number;
+
+  /**
+   * items after
+   *
+   * @generated from field: int32 to = 3;
+   */
+  to: number;
+};
+
+/**
+ * Describes the message scout.v1.ListChange.
+ * Use `create(ListChangeSchema)` to create a new message.
+ */
+export const ListChangeSchema: GenMessage<ListChange> = /*@__PURE__*/
+  messageDesc(file_scout_v1_action, 5);
+
+/**
+ * @generated from message scout.v1.ReplicasChange
+ */
+export type ReplicasChange = Message<"scout.v1.ReplicasChange"> & {
+  /**
+   * @generated from field: int64 from = 1;
+   */
+  from: bigint;
+
+  /**
+   * @generated from field: int64 to = 2;
+   */
+  to: bigint;
+};
+
+/**
+ * Describes the message scout.v1.ReplicasChange.
+ * Use `create(ReplicasChangeSchema)` to create a new message.
+ */
+export const ReplicasChangeSchema: GenMessage<ReplicasChange> = /*@__PURE__*/
+  messageDesc(file_scout_v1_action, 6);
+
+/**
+ * Fields one manager holds. Under the request's own manager: what the manifest
+ * no longer has and the cluster keeps all the same.
+ *
+ * @generated from message scout.v1.KeptFields
+ */
+export type KeptFields = Message<"scout.v1.KeptFields"> & {
+  /**
+   * empty: nobody is recorded as the owner
+   *
+   * @generated from field: string manager = 1;
+   */
+  manager: string;
+
+  /**
+   * @generated from field: int32 count = 2;
+   */
+  count: number;
+
+  /**
+   * bounded; count is of all
+   *
+   * @generated from field: repeated string paths = 3;
+   */
+  paths: string[];
+};
+
+/**
+ * Describes the message scout.v1.KeptFields.
+ * Use `create(KeptFieldsSchema)` to create a new message.
+ */
+export const KeptFieldsSchema: GenMessage<KeptFields> = /*@__PURE__*/
+  messageDesc(file_scout_v1_action, 7);
 
 /**
  * Reason one field failed validation (metav1.StatusCause of an Invalid / BadRequest error).
@@ -206,7 +422,7 @@ export type FieldCause = Message<"scout.v1.FieldCause"> & {
  * Use `create(FieldCauseSchema)` to create a new message.
  */
 export const FieldCauseSchema: GenMessage<FieldCause> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 3);
+  messageDesc(file_scout_v1_action, 8);
 
 /**
  * Detail of a field conflict on a force=false SSA conflict.
@@ -235,7 +451,7 @@ export type FieldConflict = Message<"scout.v1.FieldConflict"> & {
  * Use `create(FieldConflictSchema)` to create a new message.
  */
 export const FieldConflictSchema: GenMessage<FieldConflict> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 4);
+  messageDesc(file_scout_v1_action, 9);
 
 /**
  * Response to a manifest apply
@@ -320,7 +536,7 @@ export type ApplyManifestResponse = Message<"scout.v1.ApplyManifestResponse"> & 
  * Use `create(ApplyManifestResponseSchema)` to create a new message.
  */
 export const ApplyManifestResponseSchema: GenMessage<ApplyManifestResponse> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 5);
+  messageDesc(file_scout_v1_action, 10);
 
 /**
  * Apply status (extended for multi-document)
@@ -361,7 +577,7 @@ export enum ApplyManifestResponse_Status {
  * Describes the enum scout.v1.ApplyManifestResponse.Status.
  */
 export const ApplyManifestResponse_StatusSchema: GenEnum<ApplyManifestResponse_Status> = /*@__PURE__*/
-  enumDesc(file_scout_v1_action, 5, 0);
+  enumDesc(file_scout_v1_action, 10, 0);
 
 /**
  * Result of applying one resource in a multi-document manifest
@@ -480,6 +696,15 @@ export type ResourceApplyResult = Message<"scout.v1.ResourceApplyResult"> & {
    * @generated from field: int32 warnings_omitted = 14;
    */
   warningsOmitted: number;
+
+  /**
+   * Of a remove_missing request: what the object loses and keeps. Set on a
+   * conflict too, as it is with force. Absent when it could not be worked out,
+   * and from a hub that predates remove_missing and removes nothing.
+   *
+   * @generated from field: scout.v1.DeployPreview preview = 15;
+   */
+  preview?: DeployPreview;
 };
 
 /**
@@ -487,7 +712,7 @@ export type ResourceApplyResult = Message<"scout.v1.ResourceApplyResult"> & {
  * Use `create(ResourceApplyResultSchema)` to create a new message.
  */
 export const ResourceApplyResultSchema: GenMessage<ResourceApplyResult> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 6);
+  messageDesc(file_scout_v1_action, 11);
 
 /**
  * Action: what operation was performed on this resource
@@ -529,7 +754,7 @@ export enum ResourceApplyResult_Action {
  * Describes the enum scout.v1.ResourceApplyResult.Action.
  */
 export const ResourceApplyResult_ActionSchema: GenEnum<ResourceApplyResult_Action> = /*@__PURE__*/
-  enumDesc(file_scout_v1_action, 6, 0);
+  enumDesc(file_scout_v1_action, 11, 0);
 
 /**
  * Request for a partial patch of one resource (merge or json patch).
@@ -572,7 +797,7 @@ export type PatchResourceRequest = Message<"scout.v1.PatchResourceRequest"> & {
  * Use `create(PatchResourceRequestSchema)` to create a new message.
  */
 export const PatchResourceRequestSchema: GenMessage<PatchResourceRequest> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 7);
+  messageDesc(file_scout_v1_action, 12);
 
 /**
  * @generated from enum scout.v1.PatchResourceRequest.PatchType
@@ -597,7 +822,7 @@ export enum PatchResourceRequest_PatchType {
  * Describes the enum scout.v1.PatchResourceRequest.PatchType.
  */
 export const PatchResourceRequest_PatchTypeSchema: GenEnum<PatchResourceRequest_PatchType> = /*@__PURE__*/
-  enumDesc(file_scout_v1_action, 7, 0);
+  enumDesc(file_scout_v1_action, 12, 0);
 
 /**
  * Response to a patch of one resource.
@@ -623,7 +848,7 @@ export type PatchResourceResponse = Message<"scout.v1.PatchResourceResponse"> & 
  * Use `create(PatchResourceResponseSchema)` to create a new message.
  */
 export const PatchResourceResponseSchema: GenMessage<PatchResourceResponse> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 8);
+  messageDesc(file_scout_v1_action, 13);
 
 /**
  * Request for a bulk operation
@@ -708,7 +933,7 @@ export type BulkActionRequest = Message<"scout.v1.BulkActionRequest"> & {
  * Use `create(BulkActionRequestSchema)` to create a new message.
  */
 export const BulkActionRequestSchema: GenMessage<BulkActionRequest> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 9);
+  messageDesc(file_scout_v1_action, 14);
 
 /**
  * Operation type
@@ -735,7 +960,7 @@ export enum BulkActionRequest_ActionType {
  * Describes the enum scout.v1.BulkActionRequest.ActionType.
  */
 export const BulkActionRequest_ActionTypeSchema: GenEnum<BulkActionRequest_ActionType> = /*@__PURE__*/
-  enumDesc(file_scout_v1_action, 9, 0);
+  enumDesc(file_scout_v1_action, 14, 0);
 
 /**
  * List of resource names
@@ -754,7 +979,7 @@ export type ResourceNameList = Message<"scout.v1.ResourceNameList"> & {
  * Use `create(ResourceNameListSchema)` to create a new message.
  */
 export const ResourceNameListSchema: GenMessage<ResourceNameList> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 10);
+  messageDesc(file_scout_v1_action, 15);
 
 /**
  * Parameters for the LABEL operation
@@ -783,7 +1008,7 @@ export type LabelParams = Message<"scout.v1.LabelParams"> & {
  * Use `create(LabelParamsSchema)` to create a new message.
  */
 export const LabelParamsSchema: GenMessage<LabelParams> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 11);
+  messageDesc(file_scout_v1_action, 16);
 
 /**
  * Parameters for the DELETE operation
@@ -813,7 +1038,7 @@ export type DeleteParams = Message<"scout.v1.DeleteParams"> & {
  * Use `create(DeleteParamsSchema)` to create a new message.
  */
 export const DeleteParamsSchema: GenMessage<DeleteParams> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 12);
+  messageDesc(file_scout_v1_action, 17);
 
 /**
  * Streaming update for a bulk operation
@@ -848,7 +1073,7 @@ export type BulkActionUpdate = Message<"scout.v1.BulkActionUpdate"> & {
  * Use `create(BulkActionUpdateSchema)` to create a new message.
  */
 export const BulkActionUpdateSchema: GenMessage<BulkActionUpdate> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 13);
+  messageDesc(file_scout_v1_action, 18);
 
 /**
  * Status of one resource in a bulk operation
@@ -888,7 +1113,7 @@ export type TargetStatusUpdate = Message<"scout.v1.TargetStatusUpdate"> & {
  * Use `create(TargetStatusUpdateSchema)` to create a new message.
  */
 export const TargetStatusUpdateSchema: GenMessage<TargetStatusUpdate> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 14);
+  messageDesc(file_scout_v1_action, 19);
 
 /**
  * Operation status for this resource
@@ -929,7 +1154,7 @@ export enum TargetStatusUpdate_Status {
  * Describes the enum scout.v1.TargetStatusUpdate.Status.
  */
 export const TargetStatusUpdate_StatusSchema: GenEnum<TargetStatusUpdate_Status> = /*@__PURE__*/
-  enumDesc(file_scout_v1_action, 14, 0);
+  enumDesc(file_scout_v1_action, 19, 0);
 
 /**
  * Final summary of a bulk operation
@@ -985,7 +1210,7 @@ export type JobSummary = Message<"scout.v1.JobSummary"> & {
  * Use `create(JobSummarySchema)` to create a new message.
  */
 export const JobSummarySchema: GenMessage<JobSummary> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 15);
+  messageDesc(file_scout_v1_action, 20);
 
 /**
  * Request to run an operation on workloads
@@ -1105,7 +1330,7 @@ export type WorkloadActionRequest = Message<"scout.v1.WorkloadActionRequest"> & 
  * Use `create(WorkloadActionRequestSchema)` to create a new message.
  */
 export const WorkloadActionRequestSchema: GenMessage<WorkloadActionRequest> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 16);
+  messageDesc(file_scout_v1_action, 21);
 
 /**
  * Parameters for the SUSPEND operation
@@ -1129,7 +1354,7 @@ export type SuspendParams = Message<"scout.v1.SuspendParams"> & {
  * Use `create(SuspendParamsSchema)` to create a new message.
  */
 export const SuspendParamsSchema: GenMessage<SuspendParams> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 17);
+  messageDesc(file_scout_v1_action, 22);
 
 /**
  * Parameters for the RESUME operation
@@ -1151,7 +1376,7 @@ export type ResumeParams = Message<"scout.v1.ResumeParams"> & {
  * Use `create(ResumeParamsSchema)` to create a new message.
  */
 export const ResumeParamsSchema: GenMessage<ResumeParams> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 18);
+  messageDesc(file_scout_v1_action, 23);
 
 /**
  * Parameters for the SCALE operation
@@ -1173,7 +1398,7 @@ export type ScaleParams = Message<"scout.v1.ScaleParams"> & {
  * Use `create(ScaleParamsSchema)` to create a new message.
  */
 export const ScaleParamsSchema: GenMessage<ScaleParams> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 19);
+  messageDesc(file_scout_v1_action, 24);
 
 /**
  * Parameters for the SET_IMAGE operation
@@ -1203,7 +1428,7 @@ export type SetImageParams = Message<"scout.v1.SetImageParams"> & {
  * Use `create(SetImageParamsSchema)` to create a new message.
  */
 export const SetImageParamsSchema: GenMessage<SetImageParams> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 20);
+  messageDesc(file_scout_v1_action, 25);
 
 /**
  * Parameters for the SET_ENV operation
@@ -1239,7 +1464,7 @@ export type SetEnvParams = Message<"scout.v1.SetEnvParams"> & {
  * Use `create(SetEnvParamsSchema)` to create a new message.
  */
 export const SetEnvParamsSchema: GenMessage<SetEnvParams> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 21);
+  messageDesc(file_scout_v1_action, 26);
 
 /**
  * Environment variable
@@ -1288,7 +1513,7 @@ export type EnvVar = Message<"scout.v1.EnvVar"> & {
  * Use `create(EnvVarSchema)` to create a new message.
  */
 export const EnvVarSchema: GenMessage<EnvVar> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 22);
+  messageDesc(file_scout_v1_action, 27);
 
 /**
  * Reference to a key in a ConfigMap
@@ -1316,7 +1541,7 @@ export type ConfigMapKeyRef = Message<"scout.v1.ConfigMapKeyRef"> & {
  * Use `create(ConfigMapKeyRefSchema)` to create a new message.
  */
 export const ConfigMapKeyRefSchema: GenMessage<ConfigMapKeyRef> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 23);
+  messageDesc(file_scout_v1_action, 28);
 
 /**
  * Reference to a key in a Secret
@@ -1344,7 +1569,7 @@ export type SecretKeyRef = Message<"scout.v1.SecretKeyRef"> & {
  * Use `create(SecretKeyRefSchema)` to create a new message.
  */
 export const SecretKeyRefSchema: GenMessage<SecretKeyRef> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 24);
+  messageDesc(file_scout_v1_action, 29);
 
 /**
  * Streaming update for a workload operation
@@ -1379,7 +1604,7 @@ export type WorkloadActionUpdate = Message<"scout.v1.WorkloadActionUpdate"> & {
  * Use `create(WorkloadActionUpdateSchema)` to create a new message.
  */
 export const WorkloadActionUpdateSchema: GenMessage<WorkloadActionUpdate> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 25);
+  messageDesc(file_scout_v1_action, 30);
 
 /**
  * Status of one workload in an operation
@@ -1448,7 +1673,7 @@ export type WorkloadStatusUpdate = Message<"scout.v1.WorkloadStatusUpdate"> & {
  * Use `create(WorkloadStatusUpdateSchema)` to create a new message.
  */
 export const WorkloadStatusUpdateSchema: GenMessage<WorkloadStatusUpdate> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 26);
+  messageDesc(file_scout_v1_action, 31);
 
 /**
  * Operation status for this workload
@@ -1489,7 +1714,7 @@ export enum WorkloadStatusUpdate_Status {
  * Describes the enum scout.v1.WorkloadStatusUpdate.Status.
  */
 export const WorkloadStatusUpdate_StatusSchema: GenEnum<WorkloadStatusUpdate_Status> = /*@__PURE__*/
-  enumDesc(file_scout_v1_action, 26, 0);
+  enumDesc(file_scout_v1_action, 31, 0);
 
 /**
  * What a SUCCESS changed, for callers that count it (namespace Suspend
@@ -1525,7 +1750,7 @@ export enum WorkloadStatusUpdate_Change {
  * Describes the enum scout.v1.WorkloadStatusUpdate.Change.
  */
 export const WorkloadStatusUpdate_ChangeSchema: GenEnum<WorkloadStatusUpdate_Change> = /*@__PURE__*/
-  enumDesc(file_scout_v1_action, 26, 1);
+  enumDesc(file_scout_v1_action, 31, 1);
 
 /**
  * Request to run an operation on nodes
@@ -1589,7 +1814,7 @@ export type NodeActionRequest = Message<"scout.v1.NodeActionRequest"> & {
  * Use `create(NodeActionRequestSchema)` to create a new message.
  */
 export const NodeActionRequestSchema: GenMessage<NodeActionRequest> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 27);
+  messageDesc(file_scout_v1_action, 32);
 
 /**
  * Node operation type
@@ -1623,7 +1848,7 @@ export enum NodeActionRequest_ActionType {
  * Describes the enum scout.v1.NodeActionRequest.ActionType.
  */
 export const NodeActionRequest_ActionTypeSchema: GenEnum<NodeActionRequest_ActionType> = /*@__PURE__*/
-  enumDesc(file_scout_v1_action, 27, 0);
+  enumDesc(file_scout_v1_action, 32, 0);
 
 /**
  * Options for the DRAIN operation
@@ -1691,7 +1916,7 @@ export type DrainOptions = Message<"scout.v1.DrainOptions"> & {
  * Use `create(DrainOptionsSchema)` to create a new message.
  */
 export const DrainOptionsSchema: GenMessage<DrainOptions> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 28);
+  messageDesc(file_scout_v1_action, 33);
 
 /**
  * Streaming update for a node operation
@@ -1726,7 +1951,7 @@ export type NodeActionUpdate = Message<"scout.v1.NodeActionUpdate"> & {
  * Use `create(NodeActionUpdateSchema)` to create a new message.
  */
 export const NodeActionUpdateSchema: GenMessage<NodeActionUpdate> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 29);
+  messageDesc(file_scout_v1_action, 34);
 
 /**
  * Status of one node in an operation
@@ -1790,7 +2015,7 @@ export type NodeStatusUpdate = Message<"scout.v1.NodeStatusUpdate"> & {
  * Use `create(NodeStatusUpdateSchema)` to create a new message.
  */
 export const NodeStatusUpdateSchema: GenMessage<NodeStatusUpdate> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 30);
+  messageDesc(file_scout_v1_action, 35);
 
 /**
  * Operation status for this node
@@ -1831,7 +2056,7 @@ export enum NodeStatusUpdate_Status {
  * Describes the enum scout.v1.NodeStatusUpdate.Status.
  */
 export const NodeStatusUpdate_StatusSchema: GenEnum<NodeStatusUpdate_Status> = /*@__PURE__*/
-  enumDesc(file_scout_v1_action, 30, 0);
+  enumDesc(file_scout_v1_action, 35, 0);
 
 /**
  * Request to run an operation on CronJobs
@@ -1902,7 +2127,7 @@ export type CronJobActionRequest = Message<"scout.v1.CronJobActionRequest"> & {
  * Use `create(CronJobActionRequestSchema)` to create a new message.
  */
 export const CronJobActionRequestSchema: GenMessage<CronJobActionRequest> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 31);
+  messageDesc(file_scout_v1_action, 36);
 
 /**
  * CronJob operation type
@@ -1936,7 +2161,7 @@ export enum CronJobActionRequest_ActionType {
  * Describes the enum scout.v1.CronJobActionRequest.ActionType.
  */
 export const CronJobActionRequest_ActionTypeSchema: GenEnum<CronJobActionRequest_ActionType> = /*@__PURE__*/
-  enumDesc(file_scout_v1_action, 31, 0);
+  enumDesc(file_scout_v1_action, 36, 0);
 
 /**
  * Options for the TRIGGER operation
@@ -1967,7 +2192,7 @@ export type TriggerOptions = Message<"scout.v1.TriggerOptions"> & {
  * Use `create(TriggerOptionsSchema)` to create a new message.
  */
 export const TriggerOptionsSchema: GenMessage<TriggerOptions> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 32);
+  messageDesc(file_scout_v1_action, 37);
 
 /**
  * Streaming update for a CronJob operation
@@ -2002,7 +2227,7 @@ export type CronJobActionUpdate = Message<"scout.v1.CronJobActionUpdate"> & {
  * Use `create(CronJobActionUpdateSchema)` to create a new message.
  */
 export const CronJobActionUpdateSchema: GenMessage<CronJobActionUpdate> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 33);
+  messageDesc(file_scout_v1_action, 38);
 
 /**
  * Status of one CronJob in an operation
@@ -2059,7 +2284,7 @@ export type CronJobStatusUpdate = Message<"scout.v1.CronJobStatusUpdate"> & {
  * Use `create(CronJobStatusUpdateSchema)` to create a new message.
  */
 export const CronJobStatusUpdateSchema: GenMessage<CronJobStatusUpdate> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 34);
+  messageDesc(file_scout_v1_action, 39);
 
 /**
  * Operation status for this CronJob
@@ -2100,7 +2325,7 @@ export enum CronJobStatusUpdate_Status {
  * Describes the enum scout.v1.CronJobStatusUpdate.Status.
  */
 export const CronJobStatusUpdate_StatusSchema: GenEnum<CronJobStatusUpdate_Status> = /*@__PURE__*/
-  enumDesc(file_scout_v1_action, 34, 0);
+  enumDesc(file_scout_v1_action, 39, 0);
 
 /**
  * Request to download a file from a pod
@@ -2171,7 +2396,7 @@ export type DownloadFileRequest = Message<"scout.v1.DownloadFileRequest"> & {
  * Use `create(DownloadFileRequestSchema)` to create a new message.
  */
 export const DownloadFileRequestSchema: GenMessage<DownloadFileRequest> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 35);
+  messageDesc(file_scout_v1_action, 40);
 
 /**
  * Data chunk for streaming (Download/Upload)
@@ -2227,7 +2452,7 @@ export type FileChunk = Message<"scout.v1.FileChunk"> & {
  * Use `create(FileChunkSchema)` to create a new message.
  */
 export const FileChunkSchema: GenMessage<FileChunk> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 36);
+  messageDesc(file_scout_v1_action, 41);
 
 /**
  * File metadata
@@ -2318,7 +2543,7 @@ export type FileMetadata = Message<"scout.v1.FileMetadata"> & {
  * Use `create(FileMetadataSchema)` to create a new message.
  */
 export const FileMetadataSchema: GenMessage<FileMetadata> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 37);
+  messageDesc(file_scout_v1_action, 42);
 
 /**
  * Request to upload one chunk (unary RPC)
@@ -2360,7 +2585,7 @@ export type UploadChunkRequest = Message<"scout.v1.UploadChunkRequest"> & {
  * Use `create(UploadChunkRequestSchema)` to create a new message.
  */
 export const UploadChunkRequestSchema: GenMessage<UploadChunkRequest> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 38);
+  messageDesc(file_scout_v1_action, 43);
 
 /**
  * Response to an upload chunk
@@ -2400,7 +2625,7 @@ export type UploadChunkResponse = Message<"scout.v1.UploadChunkResponse"> & {
  * Use `create(UploadChunkResponseSchema)` to create a new message.
  */
 export const UploadChunkResponseSchema: GenMessage<UploadChunkResponse> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 39);
+  messageDesc(file_scout_v1_action, 44);
 
 /**
  * Response to the Upload operation
@@ -2442,7 +2667,7 @@ export type UploadFileResponse = Message<"scout.v1.UploadFileResponse"> & {
  * Use `create(UploadFileResponseSchema)` to create a new message.
  */
 export const UploadFileResponseSchema: GenMessage<UploadFileResponse> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 40);
+  messageDesc(file_scout_v1_action, 45);
 
 /**
  * Upload status
@@ -2469,7 +2694,7 @@ export enum UploadFileResponse_Status {
  * Describes the enum scout.v1.UploadFileResponse.Status.
  */
 export const UploadFileResponse_StatusSchema: GenEnum<UploadFileResponse_Status> = /*@__PURE__*/
-  enumDesc(file_scout_v1_action, 40, 0);
+  enumDesc(file_scout_v1_action, 45, 0);
 
 /**
  * @generated from message scout.v1.JobActionRequest
@@ -2524,7 +2749,7 @@ export type JobActionRequest = Message<"scout.v1.JobActionRequest"> & {
  * Use `create(JobActionRequestSchema)` to create a new message.
  */
 export const JobActionRequestSchema: GenMessage<JobActionRequest> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 41);
+  messageDesc(file_scout_v1_action, 46);
 
 /**
  * @generated from enum scout.v1.JobActionRequest.ActionType
@@ -2545,7 +2770,7 @@ export enum JobActionRequest_ActionType {
  * Describes the enum scout.v1.JobActionRequest.ActionType.
  */
 export const JobActionRequest_ActionTypeSchema: GenEnum<JobActionRequest_ActionType> = /*@__PURE__*/
-  enumDesc(file_scout_v1_action, 41, 0);
+  enumDesc(file_scout_v1_action, 46, 0);
 
 /**
  * @generated from message scout.v1.RetriggerOptions
@@ -2571,7 +2796,7 @@ export type RetriggerOptions = Message<"scout.v1.RetriggerOptions"> & {
  * Use `create(RetriggerOptionsSchema)` to create a new message.
  */
 export const RetriggerOptionsSchema: GenMessage<RetriggerOptions> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 42);
+  messageDesc(file_scout_v1_action, 47);
 
 /**
  * @generated from message scout.v1.JobActionUpdate
@@ -2602,7 +2827,7 @@ export type JobActionUpdate = Message<"scout.v1.JobActionUpdate"> & {
  * Use `create(JobActionUpdateSchema)` to create a new message.
  */
 export const JobActionUpdateSchema: GenMessage<JobActionUpdate> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 43);
+  messageDesc(file_scout_v1_action, 48);
 
 /**
  * @generated from message scout.v1.JobStatusUpdate
@@ -2644,7 +2869,7 @@ export type JobStatusUpdate = Message<"scout.v1.JobStatusUpdate"> & {
  * Use `create(JobStatusUpdateSchema)` to create a new message.
  */
 export const JobStatusUpdateSchema: GenMessage<JobStatusUpdate> = /*@__PURE__*/
-  messageDesc(file_scout_v1_action, 44);
+  messageDesc(file_scout_v1_action, 49);
 
 /**
  * @generated from enum scout.v1.JobStatusUpdate.Status
@@ -2675,7 +2900,111 @@ export enum JobStatusUpdate_Status {
  * Describes the enum scout.v1.JobStatusUpdate.Status.
  */
 export const JobStatusUpdate_StatusSchema: GenEnum<JobStatusUpdate_Status> = /*@__PURE__*/
-  enumDesc(file_scout_v1_action, 44, 0);
+  enumDesc(file_scout_v1_action, 49, 0);
+
+/**
+ * Request to add an ephemeral debug container to a pod
+ *
+ * @generated from message scout.v1.AddDebugContainerRequest
+ */
+export type AddDebugContainerRequest = Message<"scout.v1.AddDebugContainerRequest"> & {
+  /**
+   * Cluster ID
+   *
+   * @generated from field: string cluster_id = 1;
+   */
+  clusterId: string;
+
+  /**
+   * Pod namespace
+   *
+   * @generated from field: string namespace = 2;
+   */
+  namespace: string;
+
+  /**
+   * Pod name
+   *
+   * @generated from field: string pod_name = 3;
+   */
+  podName: string;
+
+  /**
+   * Image of the debug container. It needs /bin/sh: the container's own
+   * process and the terminals in it run it.
+   *
+   * @generated from field: string image = 4;
+   */
+  image: string;
+
+  /**
+   * Container whose processes the debug container sees (a regular or an init
+   * container of the pod; optional). It then shares that container's process
+   * namespace and ends when that container restarts. Empty: a process
+   * namespace as the pod configures it.
+   *
+   * @generated from field: string target_container = 5;
+   */
+  targetContainer: string;
+
+  /**
+   * User and permissions of the debug container
+   *
+   * @generated from field: scout.v1.DebugProfile profile = 6;
+   */
+  profile: DebugProfile;
+
+  /**
+   * How long the container runs before it ends by itself, in seconds: 60 to
+   * 28800 (8 hours). A value outside is INVALID_ARGUMENT.
+   *
+   * @generated from field: int32 lifetime_seconds = 7;
+   */
+  lifetimeSeconds: number;
+};
+
+/**
+ * Describes the message scout.v1.AddDebugContainerRequest.
+ * Use `create(AddDebugContainerRequestSchema)` to create a new message.
+ */
+export const AddDebugContainerRequestSchema: GenMessage<AddDebugContainerRequest> = /*@__PURE__*/
+  messageDesc(file_scout_v1_action, 50);
+
+/**
+ * Response to adding a debug container
+ *
+ * @generated from message scout.v1.AddDebugContainerResponse
+ */
+export type AddDebugContainerResponse = Message<"scout.v1.AddDebugContainerResponse"> & {
+  /**
+   * Name of the added container
+   *
+   * @generated from field: string container_name = 1;
+   */
+  containerName: string;
+
+  /**
+   * UID of the pod it was added to: a pod seen later under the same name with
+   * another UID is a replacement without it
+   *
+   * @generated from field: string pod_uid = 2;
+   */
+  podUid: string;
+
+  /**
+   * The profile the container was added with; never AUTOMATIC
+   *
+   * @generated from field: scout.v1.DebugProfile applied_profile = 3;
+   */
+  appliedProfile: DebugProfile;
+};
+
+/**
+ * Describes the message scout.v1.AddDebugContainerResponse.
+ * Use `create(AddDebugContainerResponseSchema)` to create a new message.
+ */
+export const AddDebugContainerResponseSchema: GenMessage<AddDebugContainerResponse> = /*@__PURE__*/
+  messageDesc(file_scout_v1_action, 51);
 
 /**
  * Manifest apply mode.
@@ -2806,6 +3135,56 @@ export enum WorkloadActionType {
  */
 export const WorkloadActionTypeSchema: GenEnum<WorkloadActionType> = /*@__PURE__*/
   enumDesc(file_scout_v1_action, 2);
+
+/**
+ * User and permissions of a debug container. All but RESTRICTED run as root,
+ * whatever user the pod sets: added capabilities have no effect for others.
+ *
+ * @generated from enum scout.v1.DebugProfile
+ */
+export enum DebugProfile {
+  /**
+   * GENERAL; where Pod Security refuses it, BASELINE, then RESTRICTED
+   *
+   * @generated from enum value: DEBUG_PROFILE_AUTOMATIC = 0;
+   */
+  AUTOMATIC = 0,
+
+  /**
+   * Traces processes and reads the target's files (SYS_PTRACE)
+   *
+   * @generated from enum value: DEBUG_PROFILE_GENERAL = 1;
+   */
+  GENERAL = 1,
+
+  /**
+   * No capabilities beyond the runtime's defaults
+   *
+   * @generated from enum value: DEBUG_PROFILE_BASELINE = 2;
+   */
+  BASELINE = 2,
+
+  /**
+   * Meets the "restricted" Pod Security Standard: the target's user, or
+   * another non-root one when the pod names none
+   *
+   * @generated from enum value: DEBUG_PROFILE_RESTRICTED = 3;
+   */
+  RESTRICTED = 3,
+
+  /**
+   * Configures and captures the pod's network (NET_ADMIN, NET_RAW)
+   *
+   * @generated from enum value: DEBUG_PROFILE_NETWORK_ADMIN = 4;
+   */
+  NETWORK_ADMIN = 4,
+}
+
+/**
+ * Describes the enum scout.v1.DebugProfile.
+ */
+export const DebugProfileSchema: GenEnum<DebugProfile> = /*@__PURE__*/
+  enumDesc(file_scout_v1_action, 3);
 
 /**
  * ===================================================================
@@ -2945,6 +3324,20 @@ export const ActionService: GenService<{
     methodKind: "server_streaming";
     input: typeof JobActionRequestSchema;
     output: typeof JobActionUpdateSchema;
+  },
+  /**
+   * Add an ephemeral debug container to a running pod. The answer comes once
+   * the API server accepted it: the kubelet still has to pull the image and
+   * start it, which the client follows on the pod. The container only waits for
+   * its lifetime to end; terminals open in it through CreateExecSession.
+   * Kubernetes has no way to remove it from the pod afterwards.
+   *
+   * @generated from rpc scout.v1.ActionService.AddDebugContainer
+   */
+  addDebugContainer: {
+    methodKind: "unary";
+    input: typeof AddDebugContainerRequestSchema;
+    output: typeof AddDebugContainerResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_scout_v1_action, 0);

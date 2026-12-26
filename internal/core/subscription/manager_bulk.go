@@ -326,7 +326,7 @@ func (sm *SubscriptionManager) prepopulateSentObjectsBatch(
 		uid, rv, ns, name := snapshot.Meta(i)
 		if filters != nil {
 			matches := filters.NeedsObject() && snapshotObjectMatches(filters, snapshot, i) ||
-				!filters.NeedsObject() && filters.MatchesMeta(ns, name, rv)
+				!filters.NeedsObject() && filters.MatchesMeta(ns, name)
 			if !matches {
 				// Skip non-matching objects so processChunk's applyMatchTransition
 				// correctly treats them as "never sent" (drop via never-matched branch).

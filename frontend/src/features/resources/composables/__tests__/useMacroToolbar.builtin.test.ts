@@ -117,8 +117,12 @@ import { FORBIDDEN_HINT } from '../useBuiltinPodSet'
 import { __resetShellPodIdForTests, shellPodId } from '@/features/resources/utils/shellPodRender'
 import type { ResourceApplyResult } from '@/services/adapters/types'
 
+const lossOf = (name: string, removedFields: string[] = []) => ({
+  digest: `d-${name}`, removedFields, removedOmitted: 0, changedLists: [], keptFields: [], overriddenFields: [], overriddenOmitted: 0,
+})
 const doc = (kind: string, name: string, namespace: string, status: string, extra: Partial<ResourceApplyResult> = {}): ResourceApplyResult => ({
-  documentIndex: 0, apiVersion: 'v1', kind, name, namespace, status, action: status === 'FAILED' ? 'ACTION_UNSPECIFIED' : 'CREATED', ...extra,
+  documentIndex: 0, apiVersion: 'v1', kind, name, namespace, status, action: status === 'FAILED' ? 'ACTION_UNSPECIFIED' : 'CREATED',
+  preview: status === 'FAILED' ? undefined : lossOf(name), ...extra,
 })
 const response = (results: ResourceApplyResult[]) => {
   const failed = results.filter((r) => r.status === 'FAILED').length
@@ -402,8 +406,8 @@ describe('recreating a Pod', () => {
       p.resourceType === 'pods' && !deleted ? { object: { status: { phase: 'Failed' } } } : notFound())
     executeDelete.mockImplementation(async () => { deleted = true; return { failed: 0, successful: 1, totalTargets: 1, failedTargets: [] } })
     applyManifest.mockResolvedValue(response([
-      doc('Namespace', 'vorp-debug', '', 'SUCCESS', { action: 'UNCHANGED' }),
-      doc('Pod', 'debug-pod', 'vorp-debug', 'SUCCESS', { action: 'UNCHANGED' }),
+      doc('Namespace', 'vorp-debug', '', 'SUCCESS', { action: 'UNCHANGED', preview: lossOf('ns', ['metadata.labels.old']) }),
+      doc('Pod', 'debug-pod', 'vorp-debug', 'SUCCESS', { action: 'UNCHANGED', preview: lossOf('pod', ['metadata.labels.old']) }),
     ]))
 
     await useMacroToolbar({ clusterId: 'c1' }).executeMacro(1)
@@ -411,6 +415,9 @@ describe('recreating a Pod', () => {
     const opts = confirmWithCheckbox.mock.calls[0][0]
     expect(opts.resourceNames).toContain('Pod/debug-pod (terminated, will be recreated)')
     expect(opts.message).toContain('1 to recreate')
+    // What an update would take from the old Pod is nothing the new one loses
+    expect(opts.deployPreview.removed.map((g: { resource: string }) => g.resource)).toEqual(['Namespace/vorp-debug'])
+    expect(applyManifest.mock.calls[1][0].confirmed).toEqual([{ documentIndex: 0, digest: 'd-ns' }])
     expect(executeDelete.mock.calls[0][0][0]).toMatchObject({ name: 'debug-pod', namespace: 'vorp-debug', resourceType: 'pods' })
     expect(executeDelete.mock.calls[0][1]).toEqual({ gracePeriodSeconds: 1 })
     expect(executeDelete.mock.invocationCallOrder[0]).toBeLessThan(applyManifest.mock.invocationCallOrder[1])

@@ -46,7 +46,7 @@ describe('exec error events', () => {
     await store.destroySession('tab')
   })
 
-  test('a detached tab follows its session end and gets a new session when reopened', async () => {
+  test('an ended session is not used again: the reopened tab gets a new one', async () => {
     mockClient.createExecSession.mockReset()
       .mockResolvedValueOnce({ sessionId: 'old-session', status: 'READY' })
       .mockResolvedValueOnce({ sessionId: 'new-session', status: 'READY' })
@@ -55,7 +55,6 @@ describe('exec error events', () => {
     await store.ensureSession('tab-detached', resource, '/bin/sh')
     const emit = mockClient.watchExecOutput.mock.calls[0][1]
 
-    store.detach('tab-detached') // collapsed bottom panel: no callbacks
     emit({ exit: { exitCode: 0, signal: '', reason: 'COMPLETED', message: '' } })
     expect(store.getSession('tab-detached')).toMatchObject({ status: 'closed' })
 

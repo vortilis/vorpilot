@@ -102,6 +102,9 @@ const (
 	TargetNamespace
 	// TargetCluster: the cluster's nodes, summed.
 	TargetCluster
+	// TargetNodeGroups: the cluster's nodes, summed by the values of node
+	// labels (Store.NodeGroups; the target's name holds the labels).
+	TargetNodeGroups
 )
 
 // Target is the object of a history, as the caller read it.

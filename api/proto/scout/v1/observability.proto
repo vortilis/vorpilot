@@ -97,20 +97,23 @@ message ControllerLogsRequest {
   LogOptions options = 5;      // Options for getting logs
 
   // Extended filtering options
-  string pod_name_filter = 6;     // Regex filter for pod names (empty = all pods)
-  string container_filter = 7;    // Regex filter for container names (empty = all containers)
-  bool include_terminated = 8;    // Include logs from terminated pods (default: false)
-  int32 max_pods = 9;             // Maximum number of pods (0 = no limit, default: 50)
+  string pod_name_filter = 6;     // Exact name of the only pod to read (empty = all pods); POD_ADDED/POD_REMOVED still come for every pod
+  string container_filter = 7;    // Exact name of the only container to read (empty = all containers)
+  bool include_terminated = 8;    // Include logs from terminated pods and from pods not running yet (default: false)
+  int32 max_pods = 9;             // Not applied: every pod of the controller is read
 }
 
 // Options for getting logs
 message LogOptions {
-  int32 tail_lines = 1;      // Number of last lines (0 = all lines, default: 100)
+  // The last N lines of each container (0 = all lines). It works with follow too:
+  // the last N lines first, then the new ones. The pods a controller has when
+  // the stream opens share 20 000 lines, but at least 20 per container.
+  int32 tail_lines = 1;
   bool follow = 2;           // Follow new logs in real time (default: true)
-  bool timestamps = 3;       // Include K8s timestamps in log lines (default: true)
-  google.protobuf.Timestamp since_time = 4;  // Get logs starting from this time
+  bool timestamps = 3;       // Has no effect: LogEntry.timestamp is always the time of the line, message never contains it
+  google.protobuf.Timestamp since_time = 4;  // Get logs starting from this time; wins over since_seconds
   int64 since_seconds = 5;   // Get logs for the last N seconds
-  int64 limit_bytes = 6;     // Log size limit in bytes (0 = no limit)
+  int64 limit_bytes = 6;     // Log size limit in bytes for each container, which ends there (0 = no limit)
   bool previous = 7;         // Get logs of the previous container (for crashed pods, default: false)
 
   // Timeout of the K8s API request in seconds
@@ -132,9 +135,7 @@ message LogOptions {
 // One log line
 // Each record carries the full context: timestamp, pod, container
 message LogEntry {
-  // Timestamp of the log line
-  // Parsed from the log message if timestamps=true
-  // Or the time the server received it if timestamps=false
+  // The time the container runtime gave the line; for events, the time of the event
   google.protobuf.Timestamp timestamp = 1;
 
   // Context
@@ -163,6 +164,7 @@ message LogEntry {
     EVENT_TYPE_POD_ADDED = 4;         // New pod added to the stream (controller logs)
     EVENT_TYPE_POD_REMOVED = 5;       // Pod removed from the stream (controller logs)
     EVENT_TYPE_CONTROLLER_DELETED = 6; // Reserved for future use (controller deletion detection)
+    EVENT_TYPE_GAP = 7;           // Lines are or may be missing at this place; message says why
   }
 
   EventType event_type = 11;      // Event type (default: EVENT_TYPE_LOG)
@@ -176,6 +178,10 @@ message LogEntry {
   // A line from the previous (crashed) terminated instance of the container.
   // Lets the client draw the "⎯ previous instance ⎯" divider.
   bool from_previous = 16;
+
+  // RECONNECTED: only lines of this container not sent before follow. Without it
+  // the client drops the repeated ones itself.
+  bool resumed = 17;
 }
 
 // PodLifecycleInfo carries information about a pod lifecycle event

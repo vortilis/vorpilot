@@ -192,6 +192,23 @@ export function triggerCronJobCommands(targets: KubectlTarget[], contextOf: Cont
     command(target, ['create', 'job', shellQuote(`${target.name}-manual`), `--from=${token(target)}`], contextOf))
 }
 
+/**
+ * An ephemeral debug container with a terminal in it. Approximate: kubectl's
+ * container ends with its shell, the app's after its lifetime. No command after
+ * `--`: `-n` comes last here and would go to it.
+ */
+export function debugCommand(
+  target: KubectlTarget,
+  image: string,
+  container: string,
+  profile: string,
+  contextOf: ContextOf,
+): string {
+  const args = ['debug', '-it', token(target), `--image=${shellQuote(image)}`]
+  if (container) args.push(`--target=${shellQuote(container)}`)
+  return command(target, [...args, `--profile=${profile}`], contextOf)
+}
+
 export function portForwardCommand(target: KubectlTarget, localPort: number, targetPort: number, contextOf: ContextOf): string {
   return command(target, ['port-forward', token(target), `${localPort}:${targetPort}`], contextOf)
 }

@@ -119,6 +119,8 @@ export interface MonacoEditorReturn {
 
   // Content methods
   setValue(value: string): void
+  /** setValue that keeps the cursor, the scroll position and undo. */
+  replaceValue(value: string): void
   getModel(): monaco.editor.ITextModel | null
   getDiffModifiedModel(): monaco.editor.ITextModel | null
 
@@ -190,7 +192,6 @@ export interface YamlOperationsReturn {
   deployManifest(): Promise<void>
   deleteManifest(): Promise<void>
   checkForConflict(): Promise<boolean>
-  refreshCleanSnapshot(): Promise<void>
   reloadAndDiscard(): Promise<void>
   forceApply(): Promise<void>
   toggleViewMode(newMode: 'full' | 'clean'): Promise<void>

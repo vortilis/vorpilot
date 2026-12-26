@@ -12,6 +12,7 @@ import (
 	"vortilis.com/vorpilot/internal/core/metricsstore"
 	"vortilis.com/vorpilot/internal/core/printers"
 	"vortilis.com/vorpilot/internal/core/session"
+	"vortilis.com/vorpilot/internal/core/subscription"
 	"vortilis.com/vorpilot/internal/kubernetes"
 	"vortilis.com/vorpilot/internal/observability/debug"
 	"vortilis.com/vorpilot/internal/observability/healthserver"
@@ -377,7 +378,8 @@ func newMetricsRegistry(cfg *config.Config, collector *observabilityMetrics.Metr
 	if pools.informerPool != nil {
 		sources.CacheBytes = pools.informerPool.CacheBytesByCluster
 	}
-	registry, err := observabilityMetrics.NewRegistry(collector, pools.informerPool, ops.NewClusterCollector(sources))
+	extra := append(subscription.Collectors(), ops.NewClusterCollector(sources))
+	registry, err := observabilityMetrics.NewRegistry(collector, pools.informerPool, extra...)
 	if err != nil {
 		return nil, fmt.Errorf("build metrics registry: %w", err)
 	}

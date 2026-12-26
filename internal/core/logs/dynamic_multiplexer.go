@@ -1,13 +1,16 @@
-// Package logs - DynamicMultiplexer for multiplexing with dynamic add/remove of pod streams
+// Package logs - dynamic_multiplexer.go
 //
-// DynamicMultiplexer multiplexes logs from a dynamic set of pods.
-// Unlike the static LogMultiplexer, it supports:
-// - Dynamically adding new pods (scale up, rolling update)
-// - Dynamically removing pods (scale down, termination)
-// - POD_ADDED/POD_REMOVED events for client visibility
+// DynamicMultiplexer merges the logs of a controller's pods as they come and
+// go: scale up and down, rolling updates, replaced pods of a StatefulSet.
 //
-// It uses a PodWatcher for real-time pod discovery and a PodLogger
-// for per-pod resilient streaming.
+//   - PodWatcher reports the pods in order. A callback only notes the change;
+//     each pod has one goroutine that reads its stream and sends its events.
+//   - Every send waits for the reader. A slow client delays lines, it does not
+//     lose them.
+//   - A deleted pod is read to its end first; its POD_REMOVED follows the last
+//     line. A pod of the same name is opened after that.
+//   - The pods found at the start share firstLines, so that a large controller
+//     does not send the tail of every container at once.
 package logs
 
 import (
@@ -19,20 +22,27 @@ import (
 	corev1 "k8s.io/api/core/v1"
 )
 
+const (
+	// firstLines is how many lines the pods found at the start may send
+	// together; minFirstLines of each container are sent however many there are.
+	firstLines    = 20_000
+	minFirstLines = 20
+	// deletedPodRest is how long a deleted pod may stay silent before its
+	// stream is ended: the last lines are still on their way.
+	deletedPodRest = 5 * time.Second
+)
+
 // DynamicMultiplexer multiplexes logs from a dynamic set of pods.
-// It adds and removes pods on the fly through a PodWatcher.
 type DynamicMultiplexer struct {
 	config     ControllerStreamConfig
 	podLogger  *PodLogger
 	podWatcher *PodWatcher
 
-	// Active pod streams (protected by mutex)
-	podStreams      map[string]*podStreamEntry // pod name -> entry
-	podStreamsMutex sync.RWMutex
+	mu      sync.Mutex
+	pods    map[string]*podEntry // pod name -> entry
+	started bool                 // the first list is complete, the pods are being read
 
-	// Output channels
 	output    chan *LogLine
-	done      chan struct{}
 	errorChan chan error
 
 	ctx    context.Context
@@ -43,12 +53,24 @@ type DynamicMultiplexer struct {
 	stopOnce sync.Once
 }
 
+// podEntry is one pod of the controller, from its discovery to its POD_REMOVED.
+type podEntry struct {
+	pod  *corev1.Pod
+	tail int64
+	gone chan struct{} // closed when the pod was deleted
+
+	// Guarded by DynamicMultiplexer.mu.
+	latest  *corev1.Pod // pod as the watch reported it last
+	deleted bool
+	stream  *LogStream
+	next    *corev1.Pod // a pod of the same name that waits for this one to end
+}
+
 // NewDynamicMultiplexer creates a new DynamicMultiplexer.
 func NewDynamicMultiplexer(
 	config ControllerStreamConfig,
 	podLogger *PodLogger,
 	output chan *LogLine,
-	done chan struct{},
 	errorChan chan error,
 	resyncPeriod time.Duration,
 ) (*DynamicMultiplexer, error) {
@@ -62,7 +84,6 @@ func NewDynamicMultiplexer(
 		config.Client = current
 	}
 
-	// Create the PodWatcher
 	podWatcher, err := NewPodWatcherWithClientProvider(
 		ctx,
 		config.Client,
@@ -83,30 +104,25 @@ func NewDynamicMultiplexer(
 		config:     config,
 		podLogger:  podLogger,
 		podWatcher: podWatcher,
-		podStreams: make(map[string]*podStreamEntry),
-		output:     output,
-		done:       done,
-		errorChan:  errorChan,
-		ctx:        ctx,
-		cancel:     cancel,
+		pods:       make(map[string]*podEntry), output: output,
+		errorChan: errorChan,
+		ctx:       ctx,
+		cancel:    cancel,
 	}
-
-	// Set the callbacks for pod events
 	podWatcher.SetCallbacks(
-		dm.onPodAdded,
-		dm.onPodUpdated,
+		dm.onPod,
+		func(_, pod *corev1.Pod) { dm.onPod(pod) },
 		dm.onPodDeleted,
 	)
-
 	return dm, nil
 }
 
 // Start starts the multiplexer.
 func (dm *DynamicMultiplexer) Start() error {
-	// Start the pod watcher
 	if err := dm.podWatcher.Start(); err != nil {
 		return fmt.Errorf("failed to start pod watcher: %w", err)
 	}
+	dm.startPods()
 	go func() {
 		select {
 		case err := <-dm.podWatcher.Errors():
@@ -118,256 +134,258 @@ func (dm *DynamicMultiplexer) Start() error {
 		case <-dm.ctx.Done():
 		}
 	}()
-
 	return nil
 }
 
-// Stop stops the multiplexer.
+// Stop stops the multiplexer and closes the output.
 func (dm *DynamicMultiplexer) Stop() {
 	dm.stopOnce.Do(func() {
 		dm.cancel()
-
-		// Stop the pod watcher
-		dm.podWatcher.Stop()
-
-		// Close all pod streams
-		dm.podStreamsMutex.Lock()
-		for podName, entry := range dm.podStreams {
-			entry.cancelFunc()
-			entry.stream.Close()
-			delete(dm.podStreams, podName)
-		}
-		dm.podStreamsMutex.Unlock()
-
-		// Wait for all goroutines to finish
+		dm.podWatcher.Stop() // no callback runs after this
 		dm.wg.Wait()
-
-		// Close the output channels
 		close(dm.output)
-		close(dm.done)
 	})
 }
 
-// Pod lifecycle callbacks
-
-// onPodAdded is called when a new pod appears.
-func (dm *DynamicMultiplexer) onPodAdded(pod *corev1.Pod) {
-	// Check that the pod is in a suitable state
-	if !dm.shouldStreamPod(pod) {
-		return
+// startPods begins to read the pods of the first list. Their number is known
+// now, and with it how many lines each container may send.
+func (dm *DynamicMultiplexer) startPods() {
+	dm.mu.Lock()
+	defer dm.mu.Unlock()
+	containers := 0
+	for _, entry := range dm.pods {
+		containers += len(dm.containersToRead(entry.pod))
 	}
-
-	// Check that this pod is not streaming yet
-	dm.podStreamsMutex.RLock()
-	_, exists := dm.podStreams[pod.Name]
-	dm.podStreamsMutex.RUnlock()
-
-	if exists {
-		return // Already streaming
+	dm.started = true
+	for _, entry := range dm.pods {
+		entry.tail = firstTail(dm.config.LogOptions.TailLines, containers)
+		dm.wg.Go(func() { dm.runPod(entry) })
 	}
+	if !dm.config.LogOptions.Follow {
+		// Read once: the stream ends with these pods.
+		go func() {
+			dm.wg.Wait()
+			dm.Stop()
+		}()
+	}
+}
 
-	// Add the pod stream
-	if err := dm.addPodStream(pod); err != nil {
-		// Send the error to the error channel (non-blocking)
-		select {
-		case dm.errorChan <- fmt.Errorf("failed to add pod %s: %w", pod.Name, err):
-		default:
+// firstTail is the tail of one container among so many. No tail asked for (0)
+// means the whole log, and stays so.
+func firstTail(asked int64, containers int) int64 {
+	if asked <= 0 || containers <= 0 {
+		return asked
+	}
+	return min(asked, max(minFirstLines, int64(firstLines/containers)))
+}
+
+// onPod is called for a new pod and for every change of a known one.
+func (dm *DynamicMultiplexer) onPod(pod *corev1.Pod) {
+	dm.mu.Lock()
+	defer dm.mu.Unlock()
+	dm.notePod(pod)
+}
+
+// notePod is onPod with mu held.
+func (dm *DynamicMultiplexer) notePod(pod *corev1.Pod) {
+	entry := dm.pods[pod.Name]
+	if entry == nil {
+		if !dm.shouldStreamPod(pod) || dm.started && !dm.config.LogOptions.Follow {
+			return
+		}
+		entry = &podEntry{pod: pod, latest: pod, tail: dm.config.LogOptions.TailLines, gone: make(chan struct{})}
+		dm.pods[pod.Name] = entry
+		if dm.started && dm.ctx.Err() == nil {
+			dm.wg.Go(func() { dm.runPod(entry) })
 		}
 		return
 	}
-
-	// Send the POD_ADDED event to the client
-	dm.sendPodLifecycleEvent(pod.Name, EventTypePodAdded, "New pod discovered")
-}
-
-// onPodUpdated is called when a pod is updated.
-func (dm *DynamicMultiplexer) onPodUpdated(oldPod, newPod *corev1.Pod) {
-	// IMPORTANT: check DeletionTimestamp SEPARATELY from the phase change
-	// On graceful deletion DeletionTimestamp is set while the phase is still Running
-	if newPod.DeletionTimestamp != nil && oldPod.DeletionTimestamp == nil {
-		dm.removePodStream(newPod.Name, "Pod terminating")
+	if entry.pod.UID != pod.UID {
+		entry.next = pod
+		dm.markDeleted(entry)
 		return
 	}
-
-	// Check for a change in the pod phase
-	if oldPod.Status.Phase != newPod.Status.Phase {
-		// If it became running → add the stream (if not there yet)
-		if newPod.Status.Phase == corev1.PodRunning {
-			dm.onPodAdded(newPod)
-		}
+	entry.latest = pod
+	if entry.stream != nil {
+		entry.stream.PodChanged()
 	}
-
-	// NOTE: Container restarts handled automatically by PodLogger (resilient reconnect)
 }
 
-// onPodDeleted is called when a pod is deleted.
+// currentPod is the entry's pod as the watch knows it, nil once it is deleted.
+func (dm *DynamicMultiplexer) currentPod(entry *podEntry) *corev1.Pod {
+	dm.mu.Lock()
+	defer dm.mu.Unlock()
+	if entry.deleted {
+		return nil
+	}
+	return entry.latest
+}
+
+// onPodDeleted is called when a pod is gone from the cluster. A pod that is
+// only being deleted still runs and still writes.
 func (dm *DynamicMultiplexer) onPodDeleted(pod *corev1.Pod) {
-	dm.removePodStream(pod.Name, "Pod deleted")
+	dm.mu.Lock()
+	defer dm.mu.Unlock()
+	entry := dm.pods[pod.Name]
+	switch {
+	case entry == nil:
+	case entry.pod.UID == pod.UID:
+		if !dm.started {
+			delete(dm.pods, pod.Name) // it was never announced
+			return
+		}
+		dm.markDeleted(entry)
+	case entry.next != nil && entry.next.UID == pod.UID:
+		entry.next = nil
+	}
 }
 
-// addPodStream adds a new pod stream to the multiplexer.
-func (dm *DynamicMultiplexer) addPodStream(pod *corev1.Pod) error {
-	// Create the context for this pod stream
-	podCtx, podCancel := context.WithCancel(dm.ctx)
-
-	// Determine container to stream
-	// Priority: LogOptions.Container > ContainerFilter
-	container := dm.config.LogOptions.Container
-	if container == "" && dm.config.ContainerFilter != "" {
-		// Use ContainerFilter as exact container name
-		// (ContainerFilter from UI is exact name from dropdown, not regex)
-		container = dm.config.ContainerFilter
+func (dm *DynamicMultiplexer) markDeleted(entry *podEntry) {
+	if !entry.deleted {
+		entry.deleted = true
+		close(entry.gone)
+		if entry.stream != nil {
+			entry.stream.PodChanged()
+		}
 	}
-
-	// Create the stream config
-	streamConfig := StreamConfig{
-		Client:              dm.config.Client,
-		ClientForAttempt:    dm.config.ClientForAttempt,
-		CredentialMayRotate: dm.config.CredentialMayRotate,
-		ClusterID:           dm.config.ClusterID,
-		Namespace:           pod.Namespace,
-		PodName:             pod.Name,
-		Container:           container,
-		TailLines:           dm.config.LogOptions.TailLines,
-		Follow:              dm.config.LogOptions.Follow,
-		Timestamps:          dm.config.LogOptions.Timestamps,
-		SinceTime:           dm.config.LogOptions.SinceTime,
-		SinceSeconds:        dm.config.LogOptions.SinceSeconds,
-		LimitBytes:          dm.config.LogOptions.LimitBytes,
-		Previous:            dm.config.LogOptions.Previous,
-		IncludePrevious:     dm.config.LogOptions.IncludePrevious, // otherwise the controller path silently skips the dump
-		Context:             podCtx,
-	}
-
-	// Create the pod stream through the PodLogger (with the resilient wrapper)
-	stream, err := dm.podLogger.StreamLogs(podCtx, streamConfig)
-	if err != nil {
-		podCancel()
-		return fmt.Errorf("failed to create stream: %w", err)
-	}
-
-	// Add to the map
-	entry := &podStreamEntry{
-		podName:    pod.Name,
-		stream:     stream,
-		cancelFunc: podCancel,
-		startedAt:  time.Now(),
-	}
-
-	dm.podStreamsMutex.Lock()
-	dm.podStreams[pod.Name] = entry
-	dm.podStreamsMutex.Unlock()
-
-	// Start a goroutine that reads from the stream and proxies to the output
-	dm.wg.Add(1)
-	go dm.streamPodLogs(entry)
-
-	return nil
 }
 
-// removePodStream removes a pod stream from the multiplexer.
-func (dm *DynamicMultiplexer) removePodStream(podName string, reason string) {
-	dm.podStreamsMutex.Lock()
-	entry, exists := dm.podStreams[podName]
-	if !exists {
-		dm.podStreamsMutex.Unlock()
+// runPod is the only sender of one pod's lines and events, so their order is
+// the pod's own: POD_ADDED, the lines, POD_REMOVED.
+func (dm *DynamicMultiplexer) runPod(entry *podEntry) {
+	dm.sendPodLifecycleEvent(entry.pod.Name, EventTypePodAdded, "New pod discovered")
+	if len(dm.containersToRead(entry.pod)) > 0 {
+		dm.readPod(entry)
+	}
+	if !dm.config.LogOptions.Follow {
 		return
-	}
-	delete(dm.podStreams, podName)
-	dm.podStreamsMutex.Unlock()
-
-	// Close the stream
-	entry.cancelFunc()
-	entry.stream.Close()
-
-	// Send the POD_REMOVED event
-	dm.sendPodLifecycleEvent(podName, EventTypePodRemoved, reason)
-}
-
-// streamPodLogs reads from the pod stream and proxies to the output.
-func (dm *DynamicMultiplexer) streamPodLogs(entry *podStreamEntry) {
-	defer dm.wg.Done()
-
-	for {
-		select {
-		case <-dm.ctx.Done():
-			return
-
-		case line, ok := <-entry.stream.Output:
-			if !ok {
-				// Stream closed
-				return
-			}
-			if !dm.forwardPodLine(line) {
-				return
-			}
-
-		case <-entry.stream.Done:
-			// PodLogger closes Output before Done. Drain buffered terminal events
-			// even when select chooses Done first; the controller RPC uses CLOSED
-			// to end a failed aggregate and let the frontend resubscribe.
-			for line := range entry.stream.Output {
-				if !dm.forwardPodLine(line) {
-					return
-				}
-			}
-			return
-		}
-	}
-}
-
-func (dm *DynamicMultiplexer) forwardPodLine(line *LogLine) bool {
-	if line.EventType == EventTypeError || line.EventType == EventTypeClosed || line.EventType == EventTypeReconnected {
-		// Control events must not disappear behind a full log buffer: a lost
-		// CLOSED(TIMEOUT) would leave the aggregate open but permanently silent.
-		select {
-		case dm.output <- line:
-			return true
-		case <-dm.ctx.Done():
-			return false
-		}
 	}
 	select {
-	case dm.output <- line:
-		return true
+	case <-entry.gone:
 	case <-dm.ctx.Done():
-		return false
-	case <-time.After(100 * time.Millisecond):
-		return true // Best-effort log line; preserve existing overload behavior.
+		return
 	}
+	dm.sendPodLifecycleEvent(entry.pod.Name, EventTypePodRemoved, "Pod deleted")
+
+	dm.mu.Lock()
+	defer dm.mu.Unlock()
+	delete(dm.pods, entry.pod.Name)
+	if entry.next != nil {
+		dm.notePod(entry.next)
+	}
+}
+
+// readPod forwards the pod's stream until it ends.
+func (dm *DynamicMultiplexer) readPod(entry *podEntry) {
+	ctx, cancel := context.WithCancel(dm.ctx)
+	defer cancel()
+	config := dm.config.LogOptions
+	config.Client = dm.config.Client
+	config.ClientForAttempt = dm.config.ClientForAttempt
+	config.CredentialMayRotate = dm.config.CredentialMayRotate
+	config.ClusterID = dm.config.ClusterID
+	config.Namespace = entry.pod.Namespace
+	config.PodName = entry.pod.Name
+	config.Pod = entry.pod
+	if latest := dm.currentPod(entry); latest != nil {
+		config.Pod = latest
+	}
+	config.CurrentPod = func() *corev1.Pod { return dm.currentPod(entry) }
+	config.Container = dm.container()
+	config.TailLines = entry.tail
+	config.Context = ctx
+	stream, err := dm.podLogger.StreamLogs(ctx, config)
+	if err != nil {
+		dm.send(&LogLine{
+			Timestamp: time.Now(), PodName: entry.pod.Name, Namespace: entry.pod.Namespace, EventType: EventTypeGap,
+			Message: fmt.Sprintf("the logs of pod %s could not be opened: %v", entry.pod.Name, err),
+		})
+		return
+	}
+	dm.mu.Lock()
+	entry.stream = stream
+	dm.mu.Unlock()
+
+	gone := (<-chan struct{})(entry.gone)
+	silence := dm.podLogger.deletedPodRest
+	rest := time.NewTimer(silence)
+	rest.Stop()
+	for {
+		select {
+		case line, ok := <-stream.Output:
+			if !ok {
+				return
+			}
+			if !endOfDeletedPod(line, gone == nil) {
+				dm.send(line)
+			}
+			if gone == nil {
+				rest.Reset(silence)
+			}
+		case <-gone:
+			gone = nil
+			rest.Reset(silence)
+		case <-rest.C:
+			cancel() // Output is closed once its goroutines have left
+		}
+	}
+}
+
+// endOfDeletedPod reports the errors that only say the pod is gone. For a
+// controller this is a scale down or an update: POD_REMOVED says it.
+func endOfDeletedPod(line *LogLine, deleted bool) bool {
+	if line.EventType != EventTypeError && line.EventType != EventTypeClosed {
+		return false
+	}
+	return deleted || line.ErrorCode == ErrorCodePodNotFound || line.ErrorCode == ErrorCodePodDeleted
+}
+
+// container is the only container to read, or empty for all of them.
+func (dm *DynamicMultiplexer) container() string {
+	if dm.config.LogOptions.Container != "" {
+		return dm.config.LogOptions.Container
+	}
+	return dm.config.ContainerFilter
+}
+
+// containersToRead applies the filters to a pod. The events of a pod that is
+// not read are still sent: the client counts and lists all pods.
+func (dm *DynamicMultiplexer) containersToRead(pod *corev1.Pod) []string {
+	if dm.config.PodNameFilter != "" && dm.config.PodNameFilter != pod.Name {
+		return nil
+	}
+	all, only := podContainers(pod), dm.container()
+	if only == "" {
+		return all
+	}
+	for _, name := range all {
+		if name == only {
+			return []string{only}
+		}
+	}
+	return nil
 }
 
 // shouldStreamPod checks that the pod is suitable for streaming.
 func (dm *DynamicMultiplexer) shouldStreamPod(pod *corev1.Pod) bool {
-	// Check the pod phase
 	switch pod.Status.Phase {
 	case corev1.PodRunning:
 		return true
-	case corev1.PodPending:
-		// Pending pods may become running soon
-		return dm.config.IncludeTerminated // If the option is on
-	case corev1.PodSucceeded, corev1.PodFailed:
-		// Terminated pods → only if the option is on
+	case corev1.PodPending, corev1.PodSucceeded, corev1.PodFailed:
 		return dm.config.IncludeTerminated
 	default:
 		return false
 	}
 }
 
-// sendPodLifecycleEvent sends a lifecycle event to the output.
-// Lifecycle events are critical for the client - a blocking send with a long timeout is used.
-func (dm *DynamicMultiplexer) sendPodLifecycleEvent(
-	podName string,
-	eventType EventType,
-	reason string,
-) {
-	// Count the current number of pods
-	dm.podStreamsMutex.RLock()
-	totalPods := len(dm.podStreams)
-	dm.podStreamsMutex.RUnlock()
+// send hands a line on, waiting for the reader while the stream lives.
+func (dm *DynamicMultiplexer) send(line *LogLine) { sendLine(dm.ctx, dm.output, line) }
 
-	event := &LogLine{
-		Timestamp: time.Now(),
+// sendPodLifecycleEvent sends a lifecycle event to the output.
+func (dm *DynamicMultiplexer) sendPodLifecycleEvent(podName string, eventType EventType, reason string) {
+	now := time.Now()
+	dm.send(&LogLine{
+		Timestamp: now,
 		PodName:   podName,
 		Namespace: dm.config.Namespace,
 		EventType: eventType,
@@ -375,20 +393,21 @@ func (dm *DynamicMultiplexer) sendPodLifecycleEvent(
 		PodLifecycle: &PodLifecycleInfo{
 			PodName:   podName,
 			Reason:    reason,
-			TotalPods: int32(totalPods),
-			Timestamp: time.Now(),
+			TotalPods: dm.livePods(),
+			Timestamp: now,
 		},
-	}
+	})
+}
 
-	// Lifecycle events are critical - a blocking send with a long timeout.
-	// Unlike log lines, lifecycle events must NOT be lost
-	select {
-	case dm.output <- event:
-		// Successfully sent
-	case <-dm.ctx.Done():
-		// Context cancelled, stop trying
-	case <-time.After(5 * time.Second):
-		// Timeout - log warning but don't block forever
-		// This should rarely happen if client is reading properly
+// livePods counts the pods that were not deleted.
+func (dm *DynamicMultiplexer) livePods() int32 {
+	dm.mu.Lock()
+	defer dm.mu.Unlock()
+	count := int32(0)
+	for _, entry := range dm.pods {
+		if !entry.deleted {
+			count++
+		}
 	}
+	return count
 }

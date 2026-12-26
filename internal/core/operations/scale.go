@@ -253,7 +253,7 @@ func (wh *WorkloadHandler) scaleUpClearingRecord(
 ) (int32, error) {
 	patch := fmt.Sprintf(`{"metadata":{"annotations":{%q:null}},"spec":{"replicas":%d}}`,
 		AnnotationOriginalReplicas, replicas)
-	updated, err := target.Patch(ctx, name, types.MergePatchType, []byte(patch), metav1.PatchOptions{})
+	updated, err := target.Patch(ctx, name, types.MergePatchType, []byte(patch), metav1.PatchOptions{FieldManager: ActionFieldManager})
 	var refused apierrors.APIStatus
 	if err != nil && errors.As(err, &refused) && !apierrors.IsNotFound(err) {
 		return wh.scaleWorkload(ctx, clientset, namespace, workloadType, name, replicas)
@@ -286,13 +286,14 @@ func updateScale(
 	ctx context.Context, clientset kubernetes.Interface, namespace string, workloadType pbv1.WorkloadType, name string,
 	scale *autoscalingv1.Scale,
 ) (*autoscalingv1.Scale, error) {
+	options := metav1.UpdateOptions{FieldManager: ActionFieldManager}
 	switch workloadType {
 	case pbv1.WorkloadType_DEPLOYMENT:
-		return clientset.AppsV1().Deployments(namespace).UpdateScale(ctx, name, scale, metav1.UpdateOptions{})
+		return clientset.AppsV1().Deployments(namespace).UpdateScale(ctx, name, scale, options)
 	case pbv1.WorkloadType_STATEFULSET:
-		return clientset.AppsV1().StatefulSets(namespace).UpdateScale(ctx, name, scale, metav1.UpdateOptions{})
+		return clientset.AppsV1().StatefulSets(namespace).UpdateScale(ctx, name, scale, options)
 	case pbv1.WorkloadType_REPLICASET:
-		return clientset.AppsV1().ReplicaSets(namespace).UpdateScale(ctx, name, scale, metav1.UpdateOptions{})
+		return clientset.AppsV1().ReplicaSets(namespace).UpdateScale(ctx, name, scale, options)
 	default:
 		return nil, fmt.Errorf("unsupported workload type for scale: %v", workloadType)
 	}

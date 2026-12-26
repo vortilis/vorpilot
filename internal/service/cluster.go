@@ -124,6 +124,18 @@ func (s *ClusterService) GetCluster(ctx context.Context, req *pbv1.GetClusterReq
 	return &pbv1.GetClusterResponse{Cluster: kubernetes.DirectClusterInfo(cluster, isActive)}, nil
 }
 
+// defaultWatcherBuffer is the default of SCOUT_CLUSTER_WATCHER_BUFFER_SIZE, for
+// a service built without the config.
+const defaultWatcherBuffer = 100
+
+// watcherBuffer is how many updates a WatchClusters stream may lag behind.
+func (s *ClusterService) watcherBuffer() int {
+	if s.config == nil || s.config.WatcherBufferSize <= 0 {
+		return defaultWatcherBuffer
+	}
+	return s.config.WatcherBufferSize
+}
+
 // WatchClusters streams real-time cluster updates.
 func (s *ClusterService) WatchClusters(req *emptypb.Empty, stream pbv1.ClusterService_WatchClustersServer) error {
 	ctx := stream.Context()
@@ -133,7 +145,7 @@ func (s *ClusterService) WatchClusters(req *emptypb.Empty, stream pbv1.ClusterSe
 	}
 
 	// Buffered channel for receiving updates
-	updatesCh := make(chan *pbv1.ClusterUpdate, 100) // Buffer size from config
+	updatesCh := make(chan *pbv1.ClusterUpdate, s.watcherBuffer())
 	defer close(updatesCh)
 
 	// Register the watcher

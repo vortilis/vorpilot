@@ -24,6 +24,9 @@ type MockCrawler struct {
 	// ListResourcesMultipleFunc returns mock response for batch LIST calls
 	ListResourcesMultipleFunc func(ctx context.Context, requests []topology.ListRequest, maxConcurrent int) (map[string][]*topology.Node, []topology.PartialError)
 
+	// ServesFunc says which types the cluster has; nil: none beyond the usual
+	ServesFunc func(resourceType string) bool
+
 	// ParseOwnerReferencesFunc extracts owner refs from object
 	ParseOwnerReferencesFunc func(obj map[string]any) []topology.OwnerRef
 
@@ -79,6 +82,21 @@ func (m *MockCrawler) ListResourcesMultiple(ctx context.Context, requests []topo
 		return m.ListResourcesMultipleFunc(ctx, requests, maxConcurrent)
 	}
 	return make(map[string][]*topology.Node), nil
+}
+
+// Serves implements topology.Crawler.
+func (m *MockCrawler) Serves(_ context.Context, resourceType string) bool {
+	return m.ServesFunc != nil && m.ServesFunc(resourceType)
+}
+
+// HasAny implements topology.Crawler.
+func (m *MockCrawler) HasAny(context.Context, string) (bool, error) {
+	return false, nil
+}
+
+// ResourceTypeOf implements topology.Crawler.
+func (m *MockCrawler) ResourceTypeOf(_ context.Context, group, kind string) (string, error) {
+	return "", fmt.Errorf("no %s in %s", kind, group)
 }
 
 // ParseOwnerReferences implements topology.Crawler.

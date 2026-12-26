@@ -58,6 +58,7 @@ import {
   getManifest as _getManifest,
   applyManifest as _applyManifest,
   patchResource as _patchResource,
+  addDebugContainer as _addDebugContainer,
   getResource as _getResource,
   getResourceSchema as _getResourceSchema,
   listResources as _listResources,
@@ -102,7 +103,7 @@ import {
   saveTextFile as _saveTextFile,
   revealInFinder as _revealInFinder,
 } from './wails-files'
-import { getClusterUsage as _getClusterUsage, getNodeStats as _getNodeStats, getUsageHistory as _getUsageHistory } from './wails-stats'
+import * as stats from './wails-stats'
 import * as helm from './wails-helm'
 import type {
   HelmOperationKind, HelmOperationPlan, HelmOperationProgress, HelmOperationRequest, HelmOperationResult,
@@ -143,6 +144,8 @@ import type {
   ApplyManifestResponse,
   PatchResourceRequest,
   PatchResourceResponse,
+  AddDebugContainerRequest,
+  AddDebugContainerResponse,
   GetResourceRequest,
   ResourceObject,
   ListResourcesRequest,
@@ -175,7 +178,10 @@ import type {
   EventEntryCallback,
   EventStreamEndCallback,
 } from './types-sessions'
-import type { ClusterUsageResponse, NodeStatsResponse, UsageHistoryRequest, UsageHistoryResponse } from './types-stats'
+import type {
+  ClusterUsageResponse, NodeGroupLabelsResponse, NodeGroupUsageRequest, NodeGroupUsageResponse, NodeStatsResponse,
+  UsageHistoryRequest, UsageHistoryResponse,
+} from './types-stats'
 export class WailsAdapter implements ScoutClientAdapter {
   private connectionState: ConnectionState = { status: 'disconnected' }
   private connectionListeners = new Set<ConnectionChangeCallback>()
@@ -623,6 +629,10 @@ export class WailsAdapter implements ScoutClientAdapter {
     return _patchResource(request)
   }
 
+  async addDebugContainer(request: AddDebugContainerRequest): Promise<AddDebugContainerResponse> {
+    return _addDebugContainer(request)
+  }
+
   async getResource(request: GetResourceRequest): Promise<ResourceObject> {
     return _getResource(request)
   }
@@ -657,11 +667,11 @@ export class WailsAdapter implements ScoutClientAdapter {
   }
 
   async getNodeStats(clusterId: string, nodeName: string): Promise<NodeStatsResponse> {
-    return _getNodeStats(clusterId, nodeName)
+    return stats.getNodeStats(clusterId, nodeName)
   }
 
   async getClusterUsage(clusterId: string): Promise<ClusterUsageResponse> {
-    return _getClusterUsage(clusterId)
+    return stats.getClusterUsage(clusterId)
   }
 
   async listHelmReleases(clusterId: string, namespace = '', labelsOnly = false): Promise<HelmReleaseList> {
@@ -736,11 +746,19 @@ export class WailsAdapter implements ScoutClientAdapter {
   }
 
   async getUsageHistory(req: UsageHistoryRequest): Promise<UsageHistoryResponse> {
-    return _getUsageHistory(req)
+    return stats.getUsageHistory(req)
   }
 
-  async getTopology(request: GetTopologyRequest): Promise<GetTopologyResponse> {
-    return _getTopology(request)
+  async listNodeGroupLabels(clusterId: string): Promise<NodeGroupLabelsResponse> {
+    return stats.listNodeGroupLabels(clusterId)
+  }
+
+  async getNodeGroupUsage(req: NodeGroupUsageRequest): Promise<NodeGroupUsageResponse> {
+    return stats.getNodeGroupUsage(req)
+  }
+
+  async getTopology(request: GetTopologyRequest, signal?: AbortSignal): Promise<GetTopologyResponse> {
+    return _getTopology(request, signal)
   }
 
   async getApiGroups(clusterId: string): Promise<ApiGroupsResponse> {

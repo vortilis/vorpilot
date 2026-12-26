@@ -37,6 +37,7 @@ import type { ParsedResource } from '@/composables/useResourceDetail'
 export const EMBEDDED_PODS_ACTIONS = [
   'action.logsPanel',
   'action.execPanel',
+  'action.debug',
   'action.yamlPanel',
   'action.editPanel',
   'action.delete',

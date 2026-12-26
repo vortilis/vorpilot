@@ -383,8 +383,9 @@ export type ValidationProgress = Message<"scout.v1.ValidationProgress"> & {
    * a separate "registered" field — it is recovered by addition.
    *
    * 0 in a healthy state. A non-zero value means some clusters dropped out of
-   * the check (today — the sticky cooldown), and the progress denominator is smaller
-   * than the number of clusters in the kubeconfig.
+   * the check (today — silent exec-auth clusters in their background cooldown, on
+   * a PERIODIC pass only), and the progress denominator is smaller than the number
+   * of clusters in the kubeconfig.
    *
    * A client that does not know this field ignores it (proto3 additive).
    *

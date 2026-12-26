@@ -169,8 +169,17 @@ func TestProxyQuerier_Range(t *testing.T) {
 		t.Fatalf("got %+v, %v (NaN must be a gap)", series, err)
 	}
 	if !strings.HasSuffix(gotPath, "/proxy/api/v1/query_range") || got.Get("start") != "1000" || got.Get("end") != "1030" ||
-		got.Get("step") != "15" || got.Get("timeout") != "28s" {
+		got.Get("step") != "15" || got.Get("timeout") != "28s" || got.Has("max_lookback") {
 		t.Fatalf("request %s %v", gotPath, got)
+	}
+	endpoint.Kind = KindVictoriaMetrics
+	if _, err := testProxyQuerier(t, server.URL).QueryRange(context.Background(), endpoint, "up",
+		Range{Start: start, End: start, Step: time.Second}); err != nil || got.Get("max_lookback") != "300s" {
+		t.Fatalf("VictoriaMetrics: %v, %v", got, err)
+	}
+	// Never shorter than the rate window, or rare scrapes leave nothing in it.
+	if q := newProxyQuerier(nil, config.MetricsStoreConfig{RateWindow: 20 * time.Minute}); q.lookback != 20*time.Minute {
+		t.Fatalf("lookback %s", q.lookback)
 	}
 }
 

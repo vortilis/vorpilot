@@ -397,6 +397,48 @@ installations. To change one, set it under `scout.env` in `vpce-values.yaml`
 | `SCOUT_HELM_MAX_REDIRECTS` | `5` | the redirects one chart request follows |
 | `SCOUT_HELM_CREDENTIALS_TTL` | `1m` | how long a source's credentials are kept before its Secret is read again |
 
+## 8. Debug containers
+
+**Debug** on a pod adds an ephemeral container with your tools to it and opens
+a terminal there. It ends by itself after the time chosen in the dialog, 8
+hours at most.
+
+The account Server CE works with on the cluster needs a permission that the
+built-in `edit` and `admin` roles do not include; `cluster-admin` does. To add
+it to an account with `edit`:
+
+```yaml
+# debug-containers.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: vorpilot-debug-containers
+rules:
+  - {apiGroups: [""], resources: [pods/ephemeralcontainers], verbs: [patch]}
+```
+
+```bash
+kubectl --context prod-gke apply -f debug-containers.yaml
+kubectl --context prod-gke -n team-a create rolebinding vorpilot-debug-containers \
+  --clusterrole vorpilot-debug-containers --serviceaccount vorpilot-ce:vorpilot-ce
+```
+
+For the cluster Server CE itself runs in, the account is `scout` in the
+installation's namespace. Whoever has this permission can run any image inside
+the pods of that namespace, as root unless the namespace's Pod Security level
+forbids it, and read the files of their applications. In Server CE that is
+every signed-in user.
+
+The dialog offers the image `busybox:1.37`. Where the nodes cannot pull from
+Docker Hub, name an image of your registry in `vpce-values.yaml` and upgrade;
+it must have `/bin/sh` and `sleep`:
+
+```yaml
+scout:
+  env:
+    SCOUT_DEBUG_IMAGE: registry.example.com/tools/busybox:1.37
+```
+
 ## Upgrades
 
 Upgrade with the values file you installed with, to the chart of the new

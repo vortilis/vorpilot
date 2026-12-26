@@ -161,6 +161,7 @@ describe('NavReports', () => {
   test.each([
     ['cluster-dashboard', 'cluster-dashboard'],
     ['cluster-dashboard-upgrade', 'cluster-dashboard'],
+    ['cluster-dashboard-node-groups', 'cluster-dashboard'],
     ['helm-release', 'helm-releases'],
     ['cluster-page', 'clusters'],
   ])('lights the item of route %s', (name, id) => {

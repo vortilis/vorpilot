@@ -1,0 +1,409 @@
+#!/usr/bin/env python3
+"""price-data — the prices of cloud nodes the app embeds.
+
+  price-data [--out DIR] [--from-dir DIR]
+
+Builds internal/core/nodeprice/data from open price tables:
+
+  - OpenCost, modules/pricing/public (Apache-2.0): AWS and Azure machines, and
+    the GPUs attached to Google's N1 machines;
+  - Cyclenerd/google-cloud-pricing-cost-calculator, pricing.yml (Apache-2.0):
+    Google Cloud machines, and from them what a custom machine costs.
+
+Both are attributed in NOTICE. The price tables of the AWS and Azure Karpenter
+providers (Apache-2.0) are read to check them against and are not shipped.
+
+Output: one <cloud>/<region>.csv.gz per region, a "name,on-demand,spot" row per
+machine type in USD per hour (an empty field is a price not known), and
+sources.json with each cloud's source, the commit read and the date of its
+prices. In Google's files "custom:<family>:cpu" and "custom:<family>:ram" are a
+vCPU and a GiB of a custom machine, "gpu:<gke-accelerator>" is one GPU.
+
+Run by hand before a release (make price-data); the app never fetches prices.
+
+Prices are checked against a second table, against the same type in the other
+regions and against the last run. A price that looks wrong stops the run and is
+listed: find out which table is right, then add it to EXCEPTIONS with the
+reason. --from-dir reads the files a run would fetch from a folder instead
+(tests, offline review); see SOURCES for their names.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import fnmatch
+import gzip
+import io
+import json
+import re
+import shutil
+import statistics
+import sys
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+DEFAULT_OUT = Path(__file__).resolve().parent.parent / "internal" / "core" / "nodeprice" / "data"
+
+# name -> (repository, path). The commit is the last one that changed the file:
+# its date is the date of the prices in it.
+SOURCES = {
+    "opencost.jsonl": ("opencost/opencost", "modules/pricing/public/usd/nodes.jsonl"),
+    "cyclenerd.yml": ("Cyclenerd/google-cloud-pricing-cost-calculator", "pricing.yml"),
+    "karpenter-aws.go": ("aws/karpenter-provider-aws", "pkg/providers/pricing/zz_generated.pricing_aws.go"),
+    "karpenter-azure.go": ("Azure/karpenter-provider-azure", "pkg/providers/pricing/zz_generated.pricing.go"),
+}
+SHIPPED = {"aws": "opencost.jsonl", "azure": "opencost.jsonl", "gcp": "cyclenerd.yml"}
+
+# (cloud, region, name, check, "keep" or "drop", why): the prices looked into.
+# Region and name may hold *, ? and [ab]; check is the one that questioned them
+# (suspects), so another one still stops the run.
+EXCEPTIONS: list[tuple[str, str, str, str, str, str]] = [
+    ("aws", "us-east-1", "m8gb.metal-24xl", "reference", "drop", "OpenCost has the price of metal-48xl"),
+    ("aws", "us-east-1", "r8gb.metal-24xl", "reference", "drop", "OpenCost has the price of metal-48xl"),
+    ("azure", "*", "Standard_NCC40ads_H100_v5", "reference", "drop", "OpenCost has the price with Windows"),
+    ("azure", "newzealandnorth", "Standard_F*ams_v6", "median", "drop",
+     "Azure's own list has a tenth of the price elsewhere, below the same machine with less memory"),
+    ("azure", "brazilsoutheast", "Standard_A8", "median", "drop", "a sixth of the price elsewhere, in Azure's own list too"),
+    ("azure", "brazilsoutheast", "Standard_A9", "median", "drop", "as A8"),
+    ("azure", "brazilsoutheast", "Standard_A1[01]", "median", "drop", "as A8"),
+    ("azure", "brazilsoutheast", "Standard_A8m_v2", "median", "keep", "Azure's list; twice A4m_v2 there"),
+    ("azure", "brazilsoutheast", "Standard_E20*_v3", "median", "keep", "Azure's list; the region is dearer than the median"),
+]
+
+# How far two tables may differ, and a price from its type's median region.
+MAX_DIFFERENCE = 0.10
+MEDIAN_BOUNDS = (0.45, 2.2)
+MEDIAN_REGIONS = 3  # with fewer regions there is no median to speak of
+# Spot by on-demand: at most the same (a hair above it is rounding), and never
+# next to nothing — the deepest discounts are about 91%.
+SPOT_BOUNDS = (0.05, 1.001)
+# Fewer regions or prices of a kind than this share of the last run's: the source
+# lost some.
+MIN_KEPT = 0.9
+
+# Google bills a custom machine by the vCPU and the GiB, at the rates of the
+# family's predefined machines and 5% on top; E2 without it.
+# family -> (GiB of <family>-standard-8, GiB of <family>-highmem-8, premium)
+CUSTOM_FAMILIES = {
+    "n1": (30, 52, 1.05), "n2": (32, 64, 1.05), "n2d": (32, 64, 1.05), "n4": (32, 64, 1.05),
+    "n4d": (32, 64, 1.05), "n4a": (32, 64, 1.05), "e2": (32, 64, 1.0),
+}
+# The GPUs attachable to N1 machines: OpenCost's name -> the value of the node
+# label cloud.google.com/gke-accelerator.
+N1_GPUS = {
+    "Tesla-T4": "nvidia-tesla-t4", "Tesla-P4": "nvidia-tesla-p4",
+    "Tesla-V100": "nvidia-tesla-v100", "Tesla-P100": "nvidia-tesla-p100",
+}
+# Google families OpenCost prices by the vCPU and the GiB alone, as Google does.
+# Not the ones with GPUs or local disks in the type: it does not count those. Only
+# the standard machines: they have 4 GiB by the vCPU in every size.
+GCP_CHECKED = re.compile(r"^(c2|c3|c3d|e2|n2|n2d|n4|t2a|t2d)-standard-(\d+)$")
+GCP_CHECKED_GIB = 4
+
+# Prices of one cloud: {region: {name: [on-demand, spot]}}, None for not known.
+Prices = dict
+
+
+class DataError(Exception):
+    """A source, or its prices, do not look the way this script expects."""
+
+
+def get(url: str) -> bytes:
+    request = urllib.request.Request(url, headers={"User-Agent": "price-data"})
+    with urllib.request.urlopen(request, timeout=120) as response:
+        return response.read()
+
+
+def fetch(name: str) -> tuple[str, dict]:
+    repo, path = SOURCES[name]
+    commits = json.loads(get(f"https://api.github.com/repos/{repo}/commits?path={path}&per_page=1"))
+    if not commits:
+        raise DataError(f"{repo}: no commit of {path}")
+    sha = commits[0]["sha"]
+    text = get(f"https://raw.githubusercontent.com/{repo}/{sha}/{path}").decode("utf-8")
+    return text, {"commit": sha, "date": commits[0]["commit"]["committer"]["date"][:10]}
+
+
+def load(from_dir: Path | None) -> dict[str, tuple[str, dict]]:
+    """Every source's text and its commit and date."""
+    if from_dir is not None:
+        origins = json.loads((from_dir / "origins.json").read_text(encoding="utf-8"))
+        return {name: ((from_dir / name).read_text(encoding="utf-8"), origins[name]) for name in SOURCES}
+    with ThreadPoolExecutor(len(SOURCES)) as pool:
+        return dict(zip(SOURCES, pool.map(fetch, SOURCES)))
+
+
+def put(prices: Prices, region: str, name: str, spot: bool, value: float) -> None:
+    if value > 0:  # a zero is a price the source does not know
+        prices.setdefault(region, {}).setdefault(name, [None, None])[spot] = value
+
+
+def read_opencost(text: str) -> tuple[Prices, Prices, Prices, Prices]:
+    """AWS and Azure by type; Google by the vCPU, the GiB and the GPU."""
+    aws, azure, parts, gpus = {}, {}, {}, {}
+    for number, line in enumerate(text.splitlines(), 1):
+        row = json.loads(line)
+        try:
+            properties, prices = row["properties"], row["prices"]
+            cloud, region, name = properties["provider"], properties["region"], properties["instanceType"].strip()
+            spot = {"on-demand": False, "spot": True}[properties["provisioning"]]
+            if cloud == "GCP":
+                product = (properties.get("labels") or {}).get("nvidia.com/gpu.product")
+                if product in N1_GPUS:
+                    put(gpus, region, "gpu:" + N1_GPUS[product], spot, unit_price(prices, "gpu", "GPU-hr"))
+                elif product is None:
+                    put(parts, region, name + ":cpu", spot, unit_price(prices, "cpu", "vCPU-hr"))
+                    put(parts, region, name + ":ram", spot, unit_price(prices, "ram", "GiB-hr"))
+            elif cloud == "AWS":
+                put(aws, region, name, spot, unit_price(prices, "node", "hr"))
+            elif cloud == "Azure":
+                # The rest are dedicated hosts, no nodes; "Global" is no region.
+                if re.match(r"(?i)(standard|basic)_", name) and region != "Global":
+                    put(azure, region, name, spot, unit_price(prices, "node", "hr"))
+            else:
+                raise DataError(f"OpenCost: unknown provider {cloud!r} in line {number}")
+        except KeyError as err:
+            raise DataError(f"OpenCost: no {err} in line {number}") from err
+    return aws, azure, parts, gpus
+
+
+def unit_price(prices: dict, resource: str, unit: str) -> float:
+    if prices[resource]["unit"] != unit:
+        raise DataError(f"OpenCost: {resource} is priced per {prices[resource]['unit']!r}, expected {unit!r}")
+    return float(prices[resource]["price"])
+
+
+def read_cyclenerd(text: str) -> Prices:
+    """compute.instance.<type>.cost.<region>.{hour,hour_spot}. The file is
+    machine-written YAML: two spaces a level, one key a line."""
+    prices: Prices = {}
+    path: list[str] = []
+    for line in text.splitlines():
+        match = re.match(r"^( *)([^\s:][^:]*):(?: (.*))?$", line)
+        if not match:
+            continue
+        depth = len(match[1]) // 2
+        path[depth:] = [match[2]]
+        if len(path) == 6 and path[:2] == ["compute", "instance"] and path[3] == "cost" and path[5] in ("hour", "hour_spot"):
+            name = path[2]
+            if not name.startswith("custom-"):  # their examples; custom rates are made below
+                put(prices, path[4], name, path[5] == "hour_spot", float(match[3]))
+    return prices
+
+
+def add_custom(prices: Prices) -> None:
+    """Adds a custom machine's vCPU and GiB, from two sizes of the family."""
+    for region, names in prices.items():
+        for family, (standard_gib, highmem_gib, premium) in CUSTOM_FAMILIES.items():
+            standard, highmem = names.get(f"{family}-standard-8"), names.get(f"{family}-highmem-8")
+            if not standard or not highmem:
+                continue
+            cpu, ram = [None, None], [None, None]
+            for i in range(2):
+                if standard[i] is None or highmem[i] is None:
+                    continue
+                gib = (highmem[i] - standard[i]) / (highmem_gib - standard_gib)
+                vcpu = (standard[i] - standard_gib * gib) / 8
+                other = names.get(f"{family}-standard-16")
+                if gib <= 0 or vcpu <= 0:
+                    raise DataError(f"gcp {region}: {family} does not split into a price of a vCPU and a GiB")
+                if other and other[i] and abs((16 * vcpu + 2 * standard_gib * gib) / other[i] - 1) > 0.01:
+                    raise DataError(f"gcp {region}: {family}-standard-16 is not the sum of its vCPUs and GiBs")
+                cpu[i], ram[i] = vcpu * premium, gib * premium
+            if any(cpu):
+                names[f"custom:{family}:cpu"], names[f"custom:{family}:ram"] = cpu, ram
+
+
+def read_karpenter(text: str, inline: bool) -> dict[tuple[str, str], float]:
+    """On-demand prices of a Karpenter provider's Go table, by region and type."""
+    region_line = re.compile(r'^\s*"([a-z0-9-]+)": \{' if inline else r'initialOnDemandPrices\["([^"]+)"\] = ')
+    out, region = {}, None
+    for line in text.splitlines():
+        if match := region_line.search(line):
+            region = match[1]
+        if region:
+            for name, price in re.findall(r'"([^"]+)":\s+(\d+\.\d+)', line):
+                out[(region, name.strip())] = float(price)
+    if not out:
+        raise DataError("a Karpenter table has no prices")
+    return out
+
+
+def reference_gcp(parts: Prices, prices: Prices) -> dict[tuple[str, str], float]:
+    """Machines priced by OpenCost's vCPU and GiB."""
+    out = {}
+    for region, names in prices.items():
+        for name in names:
+            match = GCP_CHECKED.match(name)
+            if not match:
+                continue
+            cpu = parts.get(region, {}).get(f"{match[1]}-standard:cpu")
+            ram = parts.get(region, {}).get(f"{match[1]}-standard:ram")
+            if cpu and ram and cpu[0] and ram[0]:
+                out[(region, name)] = int(match[2]) * (cpu[0] + GCP_CHECKED_GIB * ram[0])
+    return out
+
+
+def suspects(prices: Prices, reference: dict[tuple[str, str], float]) -> list[tuple[str, str, str, str]]:
+    """(region, name, check, why) of the prices that look wrong."""
+    found = []
+    by_name: dict[str, list[float]] = {}
+    for names in prices.values():
+        for name, (on_demand, _) in names.items():
+            if on_demand:
+                by_name.setdefault(name, []).append(on_demand)
+    medians = {name: statistics.median(values) for name, values in by_name.items() if len(values) >= MEDIAN_REGIONS}
+    for region, names in sorted(prices.items()):
+        for name, (on_demand, spot) in sorted(names.items()):
+            if on_demand is None:
+                continue
+            other = reference.get((region, name))
+            if other and abs(on_demand / other - 1) > MAX_DIFFERENCE:
+                found.append((region, name, "reference", f"{on_demand:.5g}, the second table has {other:.5g}"))
+            median = medians.get(name)
+            if median and not MEDIAN_BOUNDS[0] <= on_demand / median <= MEDIAN_BOUNDS[1]:
+                found.append((region, name, "median", f"{on_demand:.5g}, the median region has {median:.5g}"))
+            if spot and not SPOT_BOUNDS[0] <= spot / on_demand <= SPOT_BOUNDS[1]:
+                found.append((region, name, "spot", f"spot {spot:.5g} against on-demand {on_demand:.5g}"))
+    return found
+
+
+def settle(cloud: str, prices: Prices, found: list[tuple[str, str, str, str]], used: set[int]) -> list[str]:
+    """Applies EXCEPTIONS; returns the suspects none of them covers."""
+    open_ones = []
+    for region, name, check, why in found:
+        for i, (c, r, n, k, action, _) in enumerate(EXCEPTIONS):
+            if (c, k) == (cloud, check) and fnmatch.fnmatchcase(region, r) and fnmatch.fnmatchcase(name, n):
+                used.add(i)
+                if action == "drop":
+                    prices[region].pop(name, None)
+                break
+        else:
+            open_ones.append(f"{cloud} {region} {name}: {why}")
+    return open_ones
+
+
+def counts(prices: Prices) -> dict:
+    """The regions, and the prices of each kind: a source may lose one kind only."""
+    out = {"regions": len(prices), "onDemand": 0, "spot": 0, "gpus": 0}
+    for names in prices.values():
+        for name, (on_demand, spot) in names.items():
+            if name.startswith("gpu:"):
+                out["gpus"] += 1
+            else:
+                out["onDemand"] += on_demand is not None
+                out["spot"] += spot is not None
+    return out
+
+
+def lost(cloud: str, now: dict, before: dict | None) -> list[str]:
+    """What a source has no more, or much less of than the last time."""
+    out = [f"{cloud}: no {what} prices" for what in ("onDemand", "spot") if now[what] == 0]
+    for what in ("regions", "onDemand", "spot", "gpus"):
+        last = (before or {}).get(what, 0)
+        if now[what] < last * MIN_KEPT:
+            out.append(f"{cloud}: {now[what]} {what}, {last} the last time")
+    return out
+
+
+def number(value: float | None) -> str:
+    return "" if value is None else f"{value:.5g}"
+
+
+def packed(names: dict) -> bytes:
+    text = "".join(f"{name},{number(on_demand)},{number(spot)}\n" for name, (on_demand, spot) in sorted(names.items()))
+    out = io.BytesIO()
+    # No time and no file name in the header: the same prices make the same file.
+    with gzip.GzipFile(filename="", mode="wb", fileobj=out, compresslevel=9, mtime=0) as handle:
+        handle.write(text.encode("utf-8"))
+    return out.getvalue()
+
+
+def write(out: Path, clouds: dict[str, Prices], meta: dict) -> int:
+    size = 0
+    for cloud, prices in clouds.items():
+        folder = out / cloud
+        if folder.exists():
+            shutil.rmtree(folder)
+        folder.mkdir(parents=True)
+        for region, names in prices.items():
+            data = packed(names)
+            size += len(data)
+            (folder / f"{region}.csv.gz").write_bytes(data)
+    (out / "sources.json").write_text(json.dumps(meta, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    return size
+
+
+def build(sources: dict[str, tuple[str, dict]], before: dict) -> tuple[dict[str, Prices], dict]:
+    aws, azure, parts, gpus = read_opencost(sources["opencost.jsonl"][0])
+    gcp = read_cyclenerd(sources["cyclenerd.yml"][0])
+    clouds = {"aws": aws, "azure": azure, "gcp": gcp}
+    for cloud, prices in clouds.items():
+        for region in prices:
+            if not re.match(r"^[a-z0-9-]+$", region):
+                raise DataError(f"{cloud}: {region!r} is not a region")
+        if not prices:
+            raise DataError(f"{cloud}: no prices")
+    references = {
+        "aws": read_karpenter(sources["karpenter-aws.go"][0], inline=True),
+        "azure": read_karpenter(sources["karpenter-azure.go"][0], inline=False),
+        "gcp": reference_gcp(parts, gcp),
+    }
+    used: set[int] = set()
+    problems = []
+    for cloud, prices in clouds.items():
+        compared = sum(1 for region, name in references[cloud] if name in prices.get(region, {}))
+        if compared == 0:
+            raise DataError(f"{cloud}: nothing to compare with the second table")
+        print(f"price-data: {cloud}: {compared} of {counts(prices)['onDemand']} prices compared with the second table")
+        problems += settle(cloud, prices, suspects(prices, references[cloud]), used)
+    missing = set(N1_GPUS.values()) - {name.removeprefix("gpu:") for names in gpus.values() for name in names}
+    if missing:
+        raise DataError("OpenCost: no prices of " + ", ".join(sorted(missing)))
+    for region, names in gpus.items():
+        if region in gcp:
+            gcp[region].update(names)
+    problems += settle("gcp", gcp, suspects(gpus, {}), used)
+    # After the exceptions: a custom machine is not made from a dropped price.
+    add_custom(gcp)
+    for i, exception in enumerate(EXCEPTIONS):
+        if i not in used:
+            print("price-data: no longer needed in EXCEPTIONS:", " ".join(exception[:3]))
+    meta = {}
+    for cloud, prices in clouds.items():
+        name = SHIPPED[cloud]
+        origin = sources[name][1]
+        meta[cloud] = {"source": SOURCES[name][0], "commit": origin["commit"], "date": origin["date"], **counts(prices)}
+        problems += lost(cloud, meta[cloud], before.get(cloud))
+    if problems:
+        raise DataError("look into these (EXCEPTIONS):\n  " + "\n  ".join(problems))
+    # An N1 machine with GPUs has its prices from both tables.
+    meta["gcp"]["gpuDate"] = sources["opencost.jsonl"][1]["date"]
+    return clouds, meta
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog="price-data")
+    parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    parser.add_argument("--from-dir", type=Path)
+    args = parser.parse_args(argv)
+    try:
+        last = args.out / "sources.json"
+        before = json.loads(last.read_text(encoding="utf-8")) if last.exists() else {}
+        clouds, meta = build(load(args.from_dir), before)
+        for cloud in meta:
+            dt.date.fromisoformat(meta[cloud]["date"])
+        size = write(args.out, clouds, meta)
+    except (DataError, OSError, ValueError, KeyError) as err:
+        print(f"price-data: {err}", file=sys.stderr)
+        return 1
+    for cloud, facts in meta.items():
+        print(f"price-data: {cloud}: {facts['onDemand']} prices and {facts['spot']} spot ones "
+              f"in {facts['regions']} regions, {facts['date']}")
+    print(f"price-data: wrote {args.out} ({size // 1024} KB)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

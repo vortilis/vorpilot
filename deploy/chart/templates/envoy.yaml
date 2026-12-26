@@ -234,9 +234,13 @@ static_resources:
         envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
           "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
           explicit_http_config:
+            # One connection carries the streams of every user. A client that
+            # stops reading (a frozen browser tab) holds back a whole stream
+            # window, so the connection window has to cover all of them: with
+            # equal windows one such client stops every other stream.
             http2_protocol_options:
-              initial_stream_window_size: 10485760
-              initial_connection_window_size: 10485760
+              initial_stream_window_size: 262144
+              initial_connection_window_size: 268435456 # 1024 (max_requests) stream windows
       load_assignment:
         cluster_name: scout
         endpoints:

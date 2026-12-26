@@ -20,6 +20,17 @@ export interface SparklineReference {
   value?: number
 }
 
+/** How a reference is drawn, on the chart and in a legend. */
+export const REFERENCE_STROKES: Record<SparklineReference['tone'], { stroke: string; dash: string }> = {
+  request: { stroke: 'var(--muted-foreground)', dash: '4 3' },
+  limit: { stroke: 'var(--color-status-error)', dash: '4 3' },
+  capacity: { stroke: 'var(--muted-foreground)', dash: '2 2' },
+  quota: { stroke: 'var(--chart-5)', dash: '6 3' },
+}
+
+/** Headroom of a chart above its highest value, as a fraction of it. */
+export const HEADROOM = 0.1
+
 /** A mark at a time (a restart; an OOM kill in the error color). */
 export interface SparklineMarker {
   atMs: number
@@ -48,6 +59,8 @@ export interface SparklineInput {
   values: (number | null)[]
   /** Reference lines: over time, or one value. */
   references: { values?: (number | null)[]; value?: number }[]
+  /** Points whose bars are drawn apart, in a paler color. */
+  pale?: number[]
 }
 
 export interface SparklineGeometry {
@@ -55,6 +68,8 @@ export interface SparklineGeometry {
   yMax: number
   /** SVG path of the bars, one closed rectangle per point with a value. */
   bars: string
+  /** The same for the pale points. */
+  paleBars: string
   /** One path per reference, same order as the input. */
   references: string[]
 }
@@ -110,7 +125,8 @@ function stepPath(values: (number | null)[], yMax: number, box: SparklineBox): s
   return parts.join(' ')
 }
 
-export function sparklineGeometry(input: SparklineInput, box: SparklineBox): SparklineGeometry {
+/** The top of the scale; 0 when there is nothing to draw. */
+export function scaleTop(input: SparklineInput, headroom: number): number {
   let top = 0
   const consider = (v: number | null | undefined) => {
     if (typeof v === 'number' && Number.isFinite(v) && v > top) top = v
@@ -120,11 +136,17 @@ export function sparklineGeometry(input: SparklineInput, box: SparklineBox): Spa
     consider(ref.value)
     ref.values?.forEach(consider)
   }
-  const yMax = top > 0 ? top * (1 + box.headroom) : 0
+  return top > 0 ? top * (1 + headroom) : 0
+}
+
+export function sparklineGeometry(input: SparklineInput, box: SparklineBox): SparklineGeometry {
+  const yMax = scaleTop(input, box.headroom)
+  const pale = new Set(input.pale)
   const bars: string[] = []
+  const paleBars: string[] = []
   for (let i = 0; i < input.values.length; i++) {
     const bar = barAt(input.values, i, yMax, box)
-    if (bar) bars.push(`M${bar.x} ${bar.y} h${bar.width} V${box.height} h${-bar.width} Z`)
+    if (bar) (pale.has(i) ? paleBars : bars).push(`M${bar.x} ${bar.y} h${bar.width} V${box.height} h${-bar.width} Z`)
   }
   const references = input.references.map(ref => {
     if (ref.values) return stepPath(ref.values, yMax, box)
@@ -132,7 +154,7 @@ export function sparklineGeometry(input: SparklineInput, box: SparklineBox): Spa
     const y = round(yAt(ref.value, yMax, box.height))
     return `M0 ${y} L${box.width} ${y}`
   })
-  return { yMax, bars: bars.join(' '), references }
+  return { yMax, bars: bars.join(' '), paleBars: paleBars.join(' '), references }
 }
 
 /**

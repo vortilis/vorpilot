@@ -7,7 +7,6 @@
  *   - parseLsOutput, parseSize — ls output parsing
  *   - sanitizeFileError — error message sanitization for user display
  *   - calculateNodeOperationTimeout — node action timeouts
- *   - FIELD_MANAGER_KEY — localStorage key
  *   - withExecSession + ExecSessionAdapter / ExecSessionEvent / ExecWatchHandle —
  *     guaranteed-close lifecycle helper for exec-session file-browser ops
  */
@@ -15,12 +14,6 @@
 import type { FileEntry } from './types-core'
 import type { NodeActionRequest } from './types-actions'
 import type { ExecSessionRequest, ExecSessionResponse } from './types-sessions'
-
-/**
- * Shared localStorage key for the SSA field manager override.
- * Used by wails-actions.ts (reads at apply time) and SettingsPage.vue (writes from UI).
- */
-export const FIELD_MANAGER_KEY = 'fieldManager'
 
 /**
  * One `ls -l` line: permissions, links, owner, group, size (bytes, a `-h`

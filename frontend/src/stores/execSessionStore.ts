@@ -6,8 +6,8 @@
  *
  * Key concepts:
  * - ensureSession(): Creates session if needed, reuses existing
- * - attach(): Registers callbacks for events
- * - detach(): Unregisters callbacks, session stays alive
+ * - attach(): Registers callbacks for events. They stay when the panel unmounts
+ *   (moved or collapsed): the output goes on into the tab's terminal
  * - destroySession(): Actually closes the exec session (on tab close)
  * - disconnectSession(): Closes backend session, resets to 'idle' (tab preserved)
  *
@@ -64,6 +64,14 @@ export function fallbackShell(shell: string): string | null {
   if (shell === AUTO_SHELL) return '/bin/bash'
   if (shell === '/bin/bash') return '/bin/sh'
   return null
+}
+
+/** Whether an exec error says the image has no such shell (OCI/K8s errors). */
+export function isShellNotFoundError(error: string): boolean {
+  const lower = error.toLowerCase()
+  return lower.includes('no such file or directory') ||
+         lower.includes('executable file not found') ||
+         lower.includes('not found in $path')
 }
 
 export interface ExecSession {
@@ -141,9 +149,8 @@ export const useExecSessionStore = defineStore('execSession', () => {
         const tabId = sessionIdToTabId.get(event.sessionId)
         if (!tabId || !isCurrentSession(tabId, event.sessionId)) return
 
-        // A detached tab (collapsed panel) has no callbacks, but its session
-        // status must still follow the stream: a stale `connected` would be
-        // reused over a dead session when the panel opens again.
+        // The status follows the stream with callbacks or without: a stale
+        // `connected` would be reused over a dead session.
         const callbacks = attachedCallbacks.value.get(tabId)
         const output = event.output
 
@@ -274,16 +281,6 @@ export const useExecSessionStore = defineStore('execSession', () => {
   }
 
   /**
-   * Check if error message indicates shell not found (OCI/K8s errors).
-   */
-  function isShellNotFoundError(error: string): boolean {
-    const lower = error.toLowerCase()
-    return lower.includes('no such file or directory') ||
-           lower.includes('executable file not found') ||
-           lower.includes('not found in $path')
-  }
-
-  /**
    * Handle shell fallback: close the session, reconnect with the fallback shell.
    * Called reactively when the shell is missing (exit 127, "no such file")
    * shortly after creation.
@@ -407,8 +404,8 @@ export const useExecSessionStore = defineStore('execSession', () => {
     } else {
       const unsubscribe = client.watchExecOutput?.(sessionId, (output) => {
         if (!isCurrentSession(tabId, sessionId)) return
-        // Status follows the stream even for a detached tab (see the Wails
-        // handler above); only delivery needs attached callbacks.
+        // Status follows the stream in any case (see the Wails handler above);
+        // only delivery needs attached callbacks.
         const callbacks = attachedCallbacks.value.get(tabId)
 
         if (output.stdout) callbacks?.onData(output.stdout)
@@ -621,27 +618,17 @@ export const useExecSessionStore = defineStore('execSession', () => {
   }
 
   /**
-   * Detach callbacks without closing session.
-   * Called on component unmount (e.g., dock position change).
-   */
-  function detach(tabId: string) {
-    attachedCallbacks.value.delete(tabId)
-    console.log(`[ExecSessionStore] Detached from tab ${tabId}`)
-    // Don't close session! It survives unmount.
-  }
-
-  /**
    * Destroy session completely.
    * Called only when tab is closed.
    */
   async function destroySession(tabId: string) {
+    // Nothing else lets go of the callbacks, and the panel behind them.
+    attachedCallbacks.value.delete(tabId)
+
     const session = sessions.value.get(tabId)
     if (!session) return
 
     console.log(`[ExecSessionStore] Destroying session for tab ${tabId}: ${session.sessionId}`)
-
-    // Clear callbacks
-    attachedCallbacks.value.delete(tabId)
 
     // FIX #1: Remove reverse lookup entry
     if (session.sessionId) {
@@ -875,7 +862,6 @@ export const useExecSessionStore = defineStore('execSession', () => {
     // Session management
     ensureSession,
     attach,
-    detach,
     destroySession,
     disconnectSession,
     hasActiveSession,

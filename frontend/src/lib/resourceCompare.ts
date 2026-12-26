@@ -124,7 +124,7 @@ export function normalizeForCompare(object: Record<string, unknown>, options: Co
  * string and text copied from the diff means what it meant in the cluster.
  */
 export function compareYaml(object: Record<string, unknown>, options: CompareOptions): string {
-  return stringifyManifest(normalizeForCompare(object, options), { lineWidth: 0 })
+  return stringifyManifest(normalizeForCompare(object, options))
 }
 
 /** "cluster · namespace/name" (or "cluster · name") for a side's header. */

@@ -89,6 +89,42 @@ export interface ApplyManifestRequest {
   force?: boolean
   /** Apply strategy; omit → adapters default to SERVER_SIDE_APPLY. */
   mode?: ApplyMode
+  /**
+   * The manifest was read with exportMode (the editor's Clean view): UPDATE and
+   * removeMissing then keep the annotations and the status that mode hides.
+   */
+  fromExport?: boolean
+  /**
+   * Server-side apply only: remove what we wrote before and the manifest no
+   * longer has. A dry-run answers with a preview per document; a write takes
+   * the ones the user agreed to in `confirmed` and writes no document that
+   * would lose something else (reason 'PreviewOutdated').
+   */
+  removeMissing?: boolean
+  confirmed?: ConfirmedPreview[]
+}
+
+/** The preview of one document the user agreed to. */
+export interface ConfirmedPreview {
+  documentIndex: number
+  digest: string
+}
+
+/** What a removeMissing apply does to an object besides the manifest's values. Paths, never values. */
+export interface DeployPreview {
+  digest: string
+  /** Fields that go, or go back to their default. */
+  removedFields: string[]
+  removedOmitted: number
+  /** Lists written as a whole that get shorter. */
+  changedLists: { path: string; from: number; to: number }[]
+  /** spec.replicas goes back to its default: the manifest does not set it. */
+  replicas?: { from: number; to: number }
+  /** Fields the manifest lacks that stay; manager '' → no recorded owner. */
+  keptFields: { manager: string; count: number; paths: string[] }[]
+  /** Values the cluster changes. */
+  overriddenFields: string[]
+  overriddenOmitted: number
 }
 
 /** A per-field cause of a validation refusal (Invalid / BadRequest). */
@@ -170,6 +206,11 @@ export interface ResourceApplyResult {
   warnings?: string[]
   /** How many further distinct warnings were left out; undefined when none. */
   warningsOmitted?: number
+  /**
+   * Of a removeMissing apply. Undefined when the hub could not work it out, or
+   * predates removeMissing — then it removes nothing.
+   */
+  preview?: DeployPreview
 }
 
 /** Extended status for multi-doc applies */
@@ -191,7 +232,6 @@ export interface PatchResourceRequest {
   /** Minimal patch body — NEVER a full object. */
   patch: string
   dryRun?: boolean
-  fieldManager?: string
 }
 
 /**
@@ -201,6 +241,36 @@ export interface PatchResourceRequest {
 export interface PatchResourceResponse {
   object: Record<string, unknown>
   resourceVersion: string
+}
+
+// ============================================================
+// AddDebugContainer (ephemeral container of a running pod)
+// ============================================================
+
+/**
+ * User and permissions of a debug container. 'automatic' is only asked for:
+ * Scout answers with the one it ended up with. All but 'restricted' run as root.
+ */
+export type DebugProfile = 'automatic' | 'general' | 'baseline' | 'restricted' | 'networkAdmin'
+
+export interface AddDebugContainerRequest {
+  clusterId: string
+  namespace: string
+  podName: string
+  image: string
+  /** Shares this container's processes and ends when it restarts; none when undefined. */
+  targetContainer?: string
+  profile: DebugProfile
+  /** 60 to 28800 (8 hours): the container then ends by itself. */
+  lifetimeSeconds: number
+}
+
+/** The API server accepted the container; the kubelet still has to start it. */
+export interface AddDebugContainerResponse {
+  containerName: string
+  /** A pod seen later under the same name with another UID is a replacement. */
+  podUid: string
+  appliedProfile: DebugProfile
 }
 
 // ============================================================

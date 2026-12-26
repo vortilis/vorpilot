@@ -48,6 +48,7 @@ import {
   getManifest as _getManifest,
   applyManifest as _applyManifest,
   patchResource as _patchResource,
+  addDebugContainer as _addDebugContainer,
   executeBulkAction as _executeBulkAction,
   executeNodeAction as _executeNodeAction,
   executeCronJobAction as _executeCronJobAction,
@@ -78,7 +79,7 @@ import {
   uploadFile as _uploadFile,
   deleteFiles as _deleteFiles,
 } from './grpcWeb-files'
-import { getClusterUsage as _getClusterUsage, getNodeStats as _getNodeStats, getUsageHistory as _getUsageHistory } from './grpcWeb-stats'
+import * as stats from './grpcWeb-stats'
 import * as helm from './grpcWeb-helm'
 import type {
   HelmOperationKind, HelmOperationPlan, HelmOperationProgress, HelmOperationRequest, HelmOperationResult,
@@ -96,7 +97,10 @@ import {
   closePortForwardSession as _closePortForwardSession,
 } from './grpcWeb-portforward'
 import { createAuthFailureInterceptor } from './grpcWeb-interceptors'
-import type { ClusterUsageResponse, NodeStatsResponse, UsageHistoryRequest, UsageHistoryResponse } from './types-stats'
+import type {
+  ClusterUsageResponse, NodeGroupLabelsResponse, NodeGroupUsageRequest, NodeGroupUsageResponse, NodeStatsResponse,
+  UsageHistoryRequest, UsageHistoryResponse,
+} from './types-stats'
 
 // ScoutClientAdapter interface from barrel
 import type { ScoutClientAdapter } from './types'
@@ -137,6 +141,8 @@ import type {
   ApplyManifestResponse,
   PatchResourceRequest,
   PatchResourceResponse,
+  AddDebugContainerRequest,
+  AddDebugContainerResponse,
   BulkActionRequest,
   BulkActionCallback,
   NodeActionRequest,
@@ -513,6 +519,10 @@ export class GrpcWebAdapter implements ScoutClientAdapter {
     return _patchResource(this.getActionClient(), request)
   }
 
+  async addDebugContainer(request: AddDebugContainerRequest): Promise<AddDebugContainerResponse> {
+    return _addDebugContainer(this.getActionClient(), request)
+  }
+
   executeBulkAction(request: BulkActionRequest, callback: BulkActionCallback): () => void {
     return _executeBulkAction(this.getActionClient(), this.activeStreams, request, callback)
   }
@@ -626,8 +636,8 @@ export class GrpcWebAdapter implements ScoutClientAdapter {
     return _closePortForwardSession(this.getSessionClient(), sessionId)
   }
 
-  async getTopology(request: GetTopologyRequest): Promise<GetTopologyResponse> {
-    return _getTopology(this.getDiscoveryClient(), request)
+  async getTopology(request: GetTopologyRequest, signal?: AbortSignal): Promise<GetTopologyResponse> {
+    return _getTopology(this.getDiscoveryClient(), request, signal)
   }
 
   async getApiGroups(clusterId: string): Promise<ApiGroupsResponse> {
@@ -659,15 +669,23 @@ export class GrpcWebAdapter implements ScoutClientAdapter {
   // ============================================================
 
   async getNodeStats(clusterId: string, nodeName: string): Promise<NodeStatsResponse> {
-    return _getNodeStats(this.getStatsClient(), clusterId, nodeName)
+    return stats.getNodeStats(this.getStatsClient(), clusterId, nodeName)
   }
 
   async getClusterUsage(clusterId: string): Promise<ClusterUsageResponse> {
-    return _getClusterUsage(this.getStatsClient(), clusterId)
+    return stats.getClusterUsage(this.getStatsClient(), clusterId)
   }
 
   async getUsageHistory(req: UsageHistoryRequest, signal?: AbortSignal): Promise<UsageHistoryResponse> {
-    return _getUsageHistory(this.getStatsClient(), req, signal)
+    return stats.getUsageHistory(this.getStatsClient(), req, signal)
+  }
+
+  async listNodeGroupLabels(clusterId: string, signal?: AbortSignal): Promise<NodeGroupLabelsResponse> {
+    return stats.listNodeGroupLabels(this.getStatsClient(), clusterId, signal)
+  }
+
+  async getNodeGroupUsage(req: NodeGroupUsageRequest, signal?: AbortSignal): Promise<NodeGroupUsageResponse> {
+    return stats.getNodeGroupUsage(this.getStatsClient(), req, signal)
   }
 
   // Delegated: Helm releases (grpcWeb-helm.ts)

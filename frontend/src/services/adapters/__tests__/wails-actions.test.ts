@@ -167,13 +167,18 @@ describe('wails-actions applyManifest mode threading', () => {
 
   it('threads mode:UPDATE into the ScoutBackend.ApplyManifest binding', async () => {
     await applyManifest({ clusterId: 'c', manifest: 'm', mode: 'UPDATE' })
-    // positional binding signature: (clusterId, manifest, dryRun, force, fieldManager, mode)
-    expect(ApplyManifest).toHaveBeenCalledWith('c', 'm', false, false, '', 'UPDATE')
+    // positional binding signature: (clusterId, manifest, dryRun, force, mode, fromExport, removeMissing, confirmed)
+    expect(ApplyManifest).toHaveBeenCalledWith('c', 'm', false, false, 'UPDATE', false, false, [])
+    await applyManifest({ clusterId: 'c', manifest: 'm', mode: 'UPDATE', fromExport: true })
+    expect(ApplyManifest).toHaveBeenLastCalledWith('c', 'm', false, false, 'UPDATE', true, false, [])
+    const confirmed = [{ documentIndex: 0, digest: 'd' }]
+    await applyManifest({ clusterId: 'c', manifest: 'm', removeMissing: true, confirmed })
+    expect(ApplyManifest).toHaveBeenLastCalledWith('c', 'm', false, false, '', false, true, confirmed)
   })
 
   it('omitted mode → empty string (Go defaults to SERVER_SIDE_APPLY)', async () => {
     await applyManifest({ clusterId: 'c', manifest: 'm' })
-    expect(ApplyManifest.mock.calls[0][5]).toBe('')
+    expect(ApplyManifest.mock.calls[0][4]).toBe('')
   })
 
   it('surfaces aggregate conflicts[] from the response', async () => {
@@ -235,7 +240,6 @@ describe('wails-actions patchResource', () => {
       'MERGE',
       '{"spec":{"replicas":3}}',
       false,
-      ''
     )
   })
 

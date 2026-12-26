@@ -27,8 +27,7 @@ func NewEventsMetrics(namespace string) *EventsMetrics {
 	}
 }
 
-// Register registers all metrics in the Prometheus registry
-// (slice-of-collectors pattern — mirrors SubscriptionResilienceMetrics.Register).
+// Register registers all metrics in the Prometheus registry.
 func (m *EventsMetrics) Register(registry *prometheus.Registry) error {
 	collectors := []prometheus.Collector{
 		m.DroppedTotal,

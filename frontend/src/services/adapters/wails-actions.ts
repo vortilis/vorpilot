@@ -19,6 +19,7 @@ import {
   GetManifest,
   ApplyManifest,
   PatchResource,
+  AddDebugContainer,
   GetResource,
   GetResourceSchema,
   ListResources,
@@ -40,6 +41,8 @@ import type {
   ApplyManifestResponse,
   PatchResourceRequest,
   PatchResourceResponse,
+  AddDebugContainerRequest,
+  AddDebugContainerResponse,
   GetResourceRequest,
   ResourceObject,
   ListResourcesRequest,
@@ -52,7 +55,7 @@ import type {
   BulkActionRequest,
   BulkActionCallback,
 } from './types-actions'
-import { calculateNodeOperationTimeout, FIELD_MANAGER_KEY } from './adapter-utils'
+import { calculateNodeOperationTimeout } from './adapter-utils'
 import { cancelListenersLater } from './wails-listeners'
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -193,10 +196,6 @@ export async function getManifest(request: GetManifestRequest): Promise<GetManif
 }
 
 export async function applyManifest(request: ApplyManifestRequest): Promise<ApplyManifestResponse> {
-  // Read optional field manager override from localStorage (desktop Settings UI).
-  // Empty string = Scout uses its config (env SCOUT_FIELD_MANAGER or default).
-  const fieldManager = localStorage.getItem(FIELD_MANAGER_KEY) ?? ''
-
   // mode threads the apply strategy to the Go binding, which maps it to
   // scoutv1.ApplyMode. Omitted → '' → Go defaults to SERVER_SIDE_APPLY (legacy SSA path).
   // `force` is still honored independently; it is no longer the only strategy lever.
@@ -205,8 +204,10 @@ export async function applyManifest(request: ApplyManifestRequest): Promise<Appl
     request.manifest,
     request.dryRun ?? false,
     request.force ?? false,
-    fieldManager,
     request.mode ?? '',
+    request.fromExport ?? false,
+    request.removeMissing ?? false,
+    request.confirmed ?? [],
   )
   return {
     success: result.success,
@@ -226,7 +227,6 @@ export async function applyManifest(request: ApplyManifestRequest): Promise<Appl
 // Unary partial update via the backend PatchResource binding.
 // A returned response = success; a thrown gRPC error = failure (no success flag).
 export async function patchResource(request: PatchResourceRequest): Promise<PatchResourceResponse> {
-  const fieldManager = request.fieldManager ?? localStorage.getItem(FIELD_MANAGER_KEY) ?? ''
   const result = await PatchResource(
     request.clusterId,
     request.namespace,
@@ -235,11 +235,27 @@ export async function patchResource(request: PatchResourceRequest): Promise<Patc
     request.patchType, // string; Go maps via mapPatchType
     request.patch,
     request.dryRun ?? false,
-    fieldManager,
   )
   return {
     object: (result.object ?? {}) as Record<string, unknown>,
     resourceVersion: result.resourceVersion,
+  }
+}
+
+export async function addDebugContainer(request: AddDebugContainerRequest): Promise<AddDebugContainerResponse> {
+  const result = await AddDebugContainer(
+    request.clusterId,
+    request.namespace,
+    request.podName,
+    request.image,
+    request.targetContainer ?? '',
+    request.profile, // string; Go maps it and refuses an unknown one
+    request.lifetimeSeconds,
+  )
+  return {
+    containerName: result.containerName,
+    podUid: result.podUid,
+    appliedProfile: result.appliedProfile,
   }
 }
 

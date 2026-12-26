@@ -83,7 +83,9 @@ describe('Desktop (free, no licence)', () => {
 
 describe('Server editionLabel', () => {
   test('"CE" → "VorPilot CE · vX"', () => {
-    expect(mountFooter().text()).toContain(`VorPilot CE · ${version}`)
+    const footer = mountFooter()
+    expect(footer.text()).toContain(`VorPilot CE · ${version}`)
+    expect(footer.get('span').attributes('title')).toBe(`VorPilot CE · ${version}`)
   })
 
   test('an extension\'s label is shown as given', () => {

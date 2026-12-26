@@ -14,6 +14,16 @@
       </div>
       <div class="container-header-actions">
         <button
+          v-if="canDebug"
+          type="button"
+          class="exec-btn"
+          title="Debug: add a container with your tools next to this one"
+          data-testid="container-debug"
+          @click="handleDebug"
+        >
+          <Bug class="size-3.5" />
+        </button>
+        <button
           v-if="canExec"
           type="button"
           class="exec-btn"
@@ -322,7 +332,7 @@
  * Zones 3-7 are conditional — hidden when no data.
  */
 import { computed, ref } from 'vue'
-import { Copy, Check, SquareTerminal, ArrowRight } from 'lucide-vue-next'
+import { Bug, Copy, Check, SquareTerminal, ArrowRight } from 'lucide-vue-next'
 import { useResourceActions } from '@/services/resourceActions'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { useSectionCopy } from '@/composables/useSectionCopy'
@@ -387,11 +397,11 @@ function toggleImage(): void {
   imageExpanded.value = !imageExpanded.value
 }
 
-// --- Exec button ---
+// --- Exec and Debug buttons ---
 const resourceActions = useResourceActions()
 
-function handleExec() {
-  resourceActions.executeActionById('action.exec', [{
+function runAction(actionId: 'action.exec' | 'action.debug') {
+  resourceActions.executeActionById(actionId, [{
     clusterId: props.clusterId,
     kind: 'pods',
     name: props.podName,
@@ -399,8 +409,14 @@ function handleExec() {
     container: props.container.name,
   }])
 }
+const handleExec = () => runAction('action.exec')
+const handleDebug = () => runAction('action.debug')
 
 const canExec = computed(() => props.container.state === 'running')
+// A failing container too: that is what is debugged. Not a debug container
+// itself, nor an init container that has done its work.
+const canDebug = computed(() => props.container.kind !== 'ephemeral'
+  && !(props.container.kind === 'init' && props.container.state === 'terminated' && props.container.exitCode === 0))
 
 // --- State badge text: show reason (e.g. CrashLoopBackOff) instead of "waiting" when available ---
 const stateBadgeText = computed(() => {

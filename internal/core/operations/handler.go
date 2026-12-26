@@ -42,7 +42,6 @@ import (
 type OperationHandler struct {
 	clientPool     *kubernetes.ClientPool
 	clusterManager *kubernetes.ClusterManager
-	fieldManager   string
 	logger         *logpkg.Logger
 	// Wait for a CRD applied earlier in the same manifest (apply_crd.go); zero
 	// means the Default* constant there.
@@ -67,13 +66,11 @@ type OperationHandler struct {
 func NewOperationHandler(
 	clientPool *kubernetes.ClientPool,
 	clusterManager *kubernetes.ClusterManager,
-	fieldManager string,
 	logger *logpkg.Logger,
 ) *OperationHandler {
 	return &OperationHandler{
 		clientPool:     clientPool,
 		clusterManager: clusterManager,
-		fieldManager:   fieldManager,
 		logger:         logger,
 	}
 }

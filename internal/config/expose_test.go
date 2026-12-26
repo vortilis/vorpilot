@@ -10,23 +10,31 @@ import (
 )
 
 // TestCollectExposedFields_Basic verifies that the real Config struct with
-// FieldManager tagged expose:"true" returns the correct key/value pair.
+// ProcessRole tagged expose:"true" returns the correct key/value pair.
 func TestCollectExposedFields_Basic(t *testing.T) {
-	cfg := &Config{
-		FieldManager: "my-manager",
-	}
+	result := CollectExposedFields(&Config{ProcessRole: "main"})
 
-	result := CollectExposedFields(cfg)
+	if val := result["SCOUT_PROCESS_ROLE"]; val != "main" {
+		t.Errorf("SCOUT_PROCESS_ROLE = %q, want main (all: %v)", val, result)
+	}
+}
 
-	if len(result) < 1 {
-		t.Fatal("expected at least 1 exposed field, got 0")
-	}
-	val, ok := result["SCOUT_FIELD_MANAGER"]
-	if !ok {
-		t.Fatal("expected key SCOUT_FIELD_MANAGER in result")
-	}
-	if val != "my-manager" {
-		t.Errorf("expected value 'my-manager', got %q", val)
+// TestDebugImage_ReachesTheUI verifies that the administrator's debug image is
+// read from the environment and served to the web UI, and is empty when unset.
+func TestDebugImage_ReachesTheUI(t *testing.T) {
+	for _, want := range []string{"registry.local/tools:1", ""} {
+		cfg, err := LoadFrom(func(key string) (string, bool) {
+			if key != "SCOUT_DEBUG_IMAGE" || want == "" {
+				return "", false
+			}
+			return want, true
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, exposed := CollectExposedFields(cfg)["SCOUT_DEBUG_IMAGE"]; !exposed || got != want {
+			t.Errorf("exposed %q (%v), want %q", got, exposed, want)
+		}
 	}
 }
 

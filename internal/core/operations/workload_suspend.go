@@ -315,7 +315,7 @@ func (t workloadTarget) mergePatch(ctx context.Context, name string, patch map[s
 	if err != nil {
 		return nil, fmt.Errorf("failed to encode patch: %w", err)
 	}
-	return t.dynamic.Patch(ctx, name, types.MergePatchType, data, metav1.PatchOptions{})
+	return t.dynamic.Patch(ctx, name, types.MergePatchType, data, metav1.PatchOptions{FieldManager: ActionFieldManager})
 }
 
 // specReplicas is a workload's spec.replicas; absent means the API default, 1.

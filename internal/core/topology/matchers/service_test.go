@@ -4,6 +4,7 @@ package matchers
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -597,20 +598,14 @@ func TestServiceMatcher_NoFallbackWhenPodsExist(t *testing.T) {
 			}
 			return results, nil
 		},
-		GetResourcesBatchFunc: func(ctx context.Context, requests []topology.ResourceRef, maxConcurrent int) (map[string]*topology.Node, []topology.PartialError) {
-			results := make(map[string]*topology.Node)
-			for _, req := range requests {
-				if req.ResourceType == "replicasets" && req.Name == "my-deploy-abc" {
-					results["ReplicaSet/default/my-deploy-abc"] = mockRS
-				}
-			}
-			return results, nil
-		},
 		GetResourceFunc: func(ctx context.Context, resourceType, namespace, name string) (*topology.Node, error) {
-			if resourceType == "deployments" && name == "my-deploy" {
+			switch resourceType + "/" + name {
+			case "replicasets/my-deploy-abc":
+				return mockRS, nil
+			case "deployments/my-deploy":
 				return mockDeployment, nil
 			}
-			return nil, nil
+			return nil, fmt.Errorf("%s %s not found", resourceType, name)
 		},
 	}
 

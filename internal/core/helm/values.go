@@ -6,7 +6,7 @@
 package helm
 
 import (
-	"sigs.k8s.io/yaml"
+	"vortilis.com/vorpilot/internal/core/yamltext"
 )
 
 // Coalesce returns user over defaults. Neither input is changed.
@@ -83,7 +83,7 @@ func ValuesYAML(values map[string]any) (string, error) {
 	if len(values) == 0 {
 		return "", nil
 	}
-	out, err := yaml.Marshal(values)
+	out, err := yamltext.Marshal(values)
 	if err != nil {
 		return "", err
 	}

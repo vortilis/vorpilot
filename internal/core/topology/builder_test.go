@@ -65,6 +65,14 @@ func (m *mockCrawler) ListResourcesMultiple(ctx context.Context, requests []List
 	return make(map[string][]*Node), nil
 }
 
+func (m *mockCrawler) Serves(context.Context, string) bool { return false }
+
+func (m *mockCrawler) HasAny(context.Context, string) (bool, error) { return false, nil }
+
+func (m *mockCrawler) ResourceTypeOf(_ context.Context, group, kind string) (string, error) {
+	return "", fmt.Errorf("no %s in %s", kind, group)
+}
+
 func (m *mockCrawler) ParseOwnerReferences(obj map[string]any) []OwnerRef {
 	if m.parseOwnerReferencesFunc != nil {
 		return m.parseOwnerReferencesFunc(obj)

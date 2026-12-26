@@ -224,7 +224,6 @@ func (s *ActionService) ApplyManifest(
 		"dry_run":       req.DryRun,
 		"force":         req.Force,
 		"mode":          req.Mode.String(),
-		"field_manager": req.FieldManager,
 	}).Info("ApplyManifest request received")
 
 	dryRunStr := boolLabel(req.DryRun)

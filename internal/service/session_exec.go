@@ -685,6 +685,15 @@ func classifyExit137(
 				return pbv1.ExitReason_EXIT_REASON_OOM, "Container was OOMKilled (out of memory)"
 			}
 		}
+		// A debug container takes its terminals with it when it ends. By the
+		// container's kind, not its state: the kubelet reports the end later
+		// than the stream does.
+		for i := range pod.Spec.EphemeralContainers {
+			if pod.Spec.EphemeralContainers[i].Name == containerName {
+				return pbv1.ExitReason_EXIT_REASON_SIGNAL,
+					"Process killed: the debug container may have ended, because its time is over or its target container restarted"
+			}
+		}
 	}
 	return pbv1.ExitReason_EXIT_REASON_SIGNAL,
 		"Process killed (likely OOMKilled or SIGKILL, exit code 137)"

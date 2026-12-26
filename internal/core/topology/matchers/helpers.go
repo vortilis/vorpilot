@@ -9,6 +9,9 @@ import (
 	"sort"
 	"strings"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+
 	"vortilis.com/vorpilot/internal/core/topology"
 )
 
@@ -28,6 +31,21 @@ func selectorMapToString(selector map[string]string) string {
 	return strings.Join(parts, ",")
 }
 
+// labelSelector is a matchLabels/matchExpressions selector as a list takes it;
+// "" when it is empty or absent.
+func labelSelector(value any) (string, error) {
+	object, _ := value.(map[string]any)
+	parsed := &metav1.LabelSelector{}
+	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(object, parsed); err != nil {
+		return "", err
+	}
+	selector, err := metav1.LabelSelectorAsSelector(parsed)
+	if err != nil {
+		return "", err
+	}
+	return selector.String(), nil
+}
+
 // summarizePods creates summary string from pods list.
 // Example: "2 Running, 1 Pending"
 func summarizePods(pods []*topology.Node) string {
@@ -37,14 +55,12 @@ func summarizePods(pods []*topology.Node) string {
 		counts[status]++
 	}
 
-	summary := ""
+	parts := make([]string, 0, len(counts))
 	for status, count := range counts {
-		if summary != "" {
-			summary += ", "
-		}
-		summary += fmt.Sprintf("%d %s", count, status)
+		parts = append(parts, fmt.Sprintf("%d %s", count, status))
 	}
-	return summary
+	sort.Sort(sort.Reverse(sort.StringSlice(parts)))
+	return strings.Join(parts, ", ")
 }
 
 // getPodPhase extracts pod phase from status.
@@ -58,42 +74,6 @@ func getPodPhase(obj map[string]any) string {
 		return "Unknown"
 	}
 	return phase
-}
-
-// climbOwnerChain climbs up ownerReferences to find top-level controller.
-// Follows the first ownerReference at each level until no more owners are found.
-// Handles cycles via visited set.
-func climbOwnerChain(
-	ctx context.Context,
-	crawler topology.Crawler,
-	node *topology.Node,
-	opts topology.BuildOptions,
-) *topology.Node {
-	current := node
-	visited := make(map[string]bool)
-
-	for !visited[current.ID] {
-		visited[current.ID] = true
-
-		ownerRefs := crawler.ParseOwnerReferences(current.Object)
-		if len(ownerRefs) == 0 {
-			break
-		}
-
-		// Get first owner
-		ref := ownerRefs[0]
-		owner, err := crawler.GetResource(ctx,
-			crawler.KindToResourceType(ref.Kind),
-			current.Namespace,
-			ref.Name,
-		)
-		if err != nil {
-			break
-		}
-		current = owner
-	}
-
-	return current
 }
 
 // matchReverseSpecReference finds root-level resources whose spec field names
@@ -119,11 +99,7 @@ func matchReverseSpecReference(
 
 	resources, err := crawler.ListResources(ctx, resourceType, "", "")
 	if err != nil {
-		result.Errors = append(result.Errors, topology.PartialError{
-			ResourceID: node.ID,
-			Message:    err.Error(),
-			Code:       topology.ErrorAPIError,
-		})
+		result.Errors = append(result.Errors, topology.NotListed(resourceType, "", err))
 		return result
 	}
 

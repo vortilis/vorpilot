@@ -14,11 +14,13 @@ import { mount, flushPromises } from '@vue/test-utils'
 const gate = { degraded: ref(false), degradedSummary: ref<string | undefined>(undefined) }
 vi.mock('@/composables/useClusterSubscriptionGate', () => ({ useClusterSubscriptionGate: () => gate }))
 const exec = vi.hoisted(() => ({ status: 'connected' as string }))
+vi.mock('@/services/resourceActions', () => ({ useResourceActions: () => ({ executeActionById: vi.fn() }) }))
 vi.mock('@/stores/execSessionStore', () => ({
   AUTO_SHELL: 'auto',
+  isShellNotFoundError: () => false,
   useExecSessionStore: () => ({
     getSession: () => ({ status: exec.status }),
-    attach: vi.fn(), detach: vi.fn(), ensureSession: vi.fn(async () => {}),
+    attach: vi.fn(), ensureSession: vi.fn(async () => {}),
     sendData: vi.fn(), sendResize: vi.fn(), destroySession: vi.fn(), disconnectSession: vi.fn(),
   }),
 }))

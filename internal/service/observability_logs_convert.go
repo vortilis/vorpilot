@@ -7,7 +7,8 @@
 //   - logLineToProtobuf: logs.LogLine → pbv1.LogEntry
 //   - convertPodPhase: K8s PodPhase (stringly-typed) → pbv1.PodPhase enum
 //   - convertEventType: logs.EventType → pbv1.LogEntry_EventType (includes
-//     controller-specific events: POD_ADDED, POD_REMOVED, CONTROLLER_DELETED)
+//     controller-specific events: POD_ADDED, POD_REMOVED, CONTROLLER_DELETED,
+//     and GAP: lines are missing at this place)
 //   - convertPodLifecycle: logs.PodLifecycleInfo → pbv1.PodLifecycleInfo
 //   - convertErrorCodeForLogs: logs.ErrorCode → pbv1.ErrorCode, extending
 //     the generic metrics-codes mapping with log-streaming codes (6-12)
@@ -39,6 +40,7 @@ func (s *ObservabilityService) logLineToProtobuf(line *logs.LogLine) *pbv1.LogEn
 		LinesMissed:      line.LinesMissed,                        // NEW
 		PodLifecycle:     convertPodLifecycle(line.PodLifecycle),  // NEW (2025-11-24)
 		FromPrevious:     line.FromPrevious,                       // NEW: previous-instance provenance
+		Resumed:          line.Resumed,
 	}
 }
 
@@ -77,6 +79,8 @@ func convertEventType(eventType logs.EventType) pbv1.LogEntry_EventType {
 		return pbv1.LogEntry_EVENT_TYPE_POD_REMOVED
 	case logs.EventTypeControllerDeleted:
 		return pbv1.LogEntry_EVENT_TYPE_CONTROLLER_DELETED
+	case logs.EventTypeGap:
+		return pbv1.LogEntry_EVENT_TYPE_GAP
 	default:
 		return pbv1.LogEntry_EVENT_TYPE_LOG
 	}

@@ -19,9 +19,11 @@ import (
 const _ = grpc.SupportPackageIsVersion7
 
 const (
-	StatsService_GetNodeStats_FullMethodName    = "/scout.v1.StatsService/GetNodeStats"
-	StatsService_GetClusterUsage_FullMethodName = "/scout.v1.StatsService/GetClusterUsage"
-	StatsService_GetUsageHistory_FullMethodName = "/scout.v1.StatsService/GetUsageHistory"
+	StatsService_GetNodeStats_FullMethodName        = "/scout.v1.StatsService/GetNodeStats"
+	StatsService_GetClusterUsage_FullMethodName     = "/scout.v1.StatsService/GetClusterUsage"
+	StatsService_GetUsageHistory_FullMethodName     = "/scout.v1.StatsService/GetUsageHistory"
+	StatsService_ListNodeGroupLabels_FullMethodName = "/scout.v1.StatsService/ListNodeGroupLabels"
+	StatsService_GetNodeGroupUsage_FullMethodName   = "/scout.v1.StatsService/GetNodeGroupUsage"
 )
 
 // StatsServiceClient is the client API for StatsService service.
@@ -49,6 +51,18 @@ type StatsServiceClient interface {
 	// refused PERMISSION_DENIED or absent NOT_FOUND, the store unreachable or
 	// busy UNAVAILABLE (retry shortly).
 	GetUsageHistory(ctx context.Context, in *GetUsageHistoryRequest, opts ...grpc.CallOption) (*GetUsageHistoryResponse, error)
+	// ListNodeGroupLabels returns the labels the cluster's nodes can be grouped
+	// by over time, each with whether the metrics store has it. The caller must
+	// be allowed to list nodes. Never an error for a missing store: source says
+	// so. Errors: as GetUsageHistory.
+	ListNodeGroupLabels(ctx context.Context, in *ListNodeGroupLabelsRequest, opts ...grpc.CallOption) (*ListNodeGroupLabelsResponse, error)
+	// GetNodeGroupUsage returns the allocatable, requested and used CPU and
+	// memory of the cluster's nodes over a window, summed by the values of node
+	// labels. A node counts in the group its labels gave it at each point. The
+	// caller must be allowed to list nodes. Never an error for a missing store or
+	// a label the store does not have: source and missing_labels say so.
+	// Errors: as GetUsageHistory.
+	GetNodeGroupUsage(ctx context.Context, in *GetNodeGroupUsageRequest, opts ...grpc.CallOption) (*GetNodeGroupUsageResponse, error)
 }
 
 type statsServiceClient struct {
@@ -86,6 +100,24 @@ func (c *statsServiceClient) GetUsageHistory(ctx context.Context, in *GetUsageHi
 	return out, nil
 }
 
+func (c *statsServiceClient) ListNodeGroupLabels(ctx context.Context, in *ListNodeGroupLabelsRequest, opts ...grpc.CallOption) (*ListNodeGroupLabelsResponse, error) {
+	out := new(ListNodeGroupLabelsResponse)
+	err := c.cc.Invoke(ctx, StatsService_ListNodeGroupLabels_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *statsServiceClient) GetNodeGroupUsage(ctx context.Context, in *GetNodeGroupUsageRequest, opts ...grpc.CallOption) (*GetNodeGroupUsageResponse, error) {
+	out := new(GetNodeGroupUsageResponse)
+	err := c.cc.Invoke(ctx, StatsService_GetNodeGroupUsage_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // StatsServiceServer is the server API for StatsService service.
 // All implementations must embed UnimplementedStatsServiceServer
 // for forward compatibility
@@ -111,6 +143,18 @@ type StatsServiceServer interface {
 	// refused PERMISSION_DENIED or absent NOT_FOUND, the store unreachable or
 	// busy UNAVAILABLE (retry shortly).
 	GetUsageHistory(context.Context, *GetUsageHistoryRequest) (*GetUsageHistoryResponse, error)
+	// ListNodeGroupLabels returns the labels the cluster's nodes can be grouped
+	// by over time, each with whether the metrics store has it. The caller must
+	// be allowed to list nodes. Never an error for a missing store: source says
+	// so. Errors: as GetUsageHistory.
+	ListNodeGroupLabels(context.Context, *ListNodeGroupLabelsRequest) (*ListNodeGroupLabelsResponse, error)
+	// GetNodeGroupUsage returns the allocatable, requested and used CPU and
+	// memory of the cluster's nodes over a window, summed by the values of node
+	// labels. A node counts in the group its labels gave it at each point. The
+	// caller must be allowed to list nodes. Never an error for a missing store or
+	// a label the store does not have: source and missing_labels say so.
+	// Errors: as GetUsageHistory.
+	GetNodeGroupUsage(context.Context, *GetNodeGroupUsageRequest) (*GetNodeGroupUsageResponse, error)
 	mustEmbedUnimplementedStatsServiceServer()
 }
 
@@ -126,6 +170,12 @@ func (UnimplementedStatsServiceServer) GetClusterUsage(context.Context, *GetClus
 }
 func (UnimplementedStatsServiceServer) GetUsageHistory(context.Context, *GetUsageHistoryRequest) (*GetUsageHistoryResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetUsageHistory not implemented")
+}
+func (UnimplementedStatsServiceServer) ListNodeGroupLabels(context.Context, *ListNodeGroupLabelsRequest) (*ListNodeGroupLabelsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListNodeGroupLabels not implemented")
+}
+func (UnimplementedStatsServiceServer) GetNodeGroupUsage(context.Context, *GetNodeGroupUsageRequest) (*GetNodeGroupUsageResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetNodeGroupUsage not implemented")
 }
 func (UnimplementedStatsServiceServer) mustEmbedUnimplementedStatsServiceServer() {}
 
@@ -194,6 +244,42 @@ func _StatsService_GetUsageHistory_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _StatsService_ListNodeGroupLabels_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListNodeGroupLabelsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(StatsServiceServer).ListNodeGroupLabels(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: StatsService_ListNodeGroupLabels_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(StatsServiceServer).ListNodeGroupLabels(ctx, req.(*ListNodeGroupLabelsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _StatsService_GetNodeGroupUsage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetNodeGroupUsageRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(StatsServiceServer).GetNodeGroupUsage(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: StatsService_GetNodeGroupUsage_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(StatsServiceServer).GetNodeGroupUsage(ctx, req.(*GetNodeGroupUsageRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // StatsService_ServiceDesc is the grpc.ServiceDesc for StatsService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -212,6 +298,14 @@ var StatsService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetUsageHistory",
 			Handler:    _StatsService_GetUsageHistory_Handler,
+		},
+		{
+			MethodName: "ListNodeGroupLabels",
+			Handler:    _StatsService_ListNodeGroupLabels_Handler,
+		},
+		{
+			MethodName: "GetNodeGroupUsage",
+			Handler:    _StatsService_GetNodeGroupUsage_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

@@ -69,9 +69,6 @@ type MetricsCollector struct {
 	// Metrics for Node operations
 	phase9Metrics *Phase9Metrics
 
-	// Metrics for subscription resilience
-	subscriptionResilienceMetrics *SubscriptionResilienceMetrics
-
 	// Metrics for Events API backpressure observability
 	eventsMetrics *EventsMetrics
 
@@ -266,11 +263,6 @@ func (mc *MetricsCollector) GetPhase10Metrics() interface{} {
 	// TODO: Implement Phase10Metrics
 	// return mc.phase10Metrics
 	return nil
-}
-
-// GetSubscriptionResilienceMetrics returns the metrics for subscription resilience.
-func (mc *MetricsCollector) GetSubscriptionResilienceMetrics() *SubscriptionResilienceMetrics {
-	return mc.subscriptionResilienceMetrics
 }
 
 // GetEventsMetrics returns metrics for Events API.

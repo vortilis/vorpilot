@@ -294,8 +294,7 @@ export function useCreateDoc<Tab extends string>(
       maskPaths(pruned, schemaSecrets())
       spec.previewCopy?.(pruned)
     }
-    // No folding: a long value (a key from a file) stays one line, as typed.
-    return stringifyManifest(pruned, { lineWidth: 0 })
+    return stringifyManifest(pruned)
   }
 
   const namespace = computed(() => String(getAt(doc.object, ['metadata', 'namespace']) ?? ''))

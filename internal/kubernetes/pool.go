@@ -162,8 +162,7 @@ func NewClientPoolWithConfig(config *ClientPoolConfig, logger *logpkg.Logger) *C
 // handler (rest.Config.WarningHandlerWithContext, set by
 // operations.OperationHandler.GetDynamicClient). A pooled client keeps the
 // handler of the config it was first built from, so a caller that passed a
-// config without it would hand ApplyManifest a client whose warnings never
-// reach the response.
+// config without it would hand the next one a client whose warnings go nowhere.
 func (cp *ClientPool) GetDynamicClient(clusterContext string, config *rest.Config) (dynamic.Interface, func(), error) {
 	// An impersonated transport is user-scoped. Reusing it by cluster name would
 	// send the previous caller's Impersonate-* headers and can turn a read-only

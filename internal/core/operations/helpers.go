@@ -257,7 +257,7 @@ func applyJob(
 	// Create Job in cluster
 	created, err := client.Resource(gvr).
 		Namespace(namespace).
-		Create(ctx, obj, metav1.CreateOptions{})
+		Create(ctx, obj, metav1.CreateOptions{FieldManager: ActionFieldManager})
 	if err != nil {
 		return nil, fmt.Errorf("failed to create Job: %w", err)
 	}

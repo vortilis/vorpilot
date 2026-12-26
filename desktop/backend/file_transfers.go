@@ -1,7 +1,8 @@
 // file_transfers.go — the file browser's transfers in flight, so the frontend
 // can cancel one by its ID (CancelDownload, CancelUpload). The bulk,
-// workload, Job and CronJob actions keep their running actions in a table of
-// their own of the same kind (bulk.go, workloads.go, jobs.go, cronjobs.go).
+// workload, Job and CronJob actions and the topology graphs keep their running
+// calls in a table of their own of the same kind (bulk.go, workloads.go,
+// jobs.go, cronjobs.go, topology.go).
 //
 // A transfer is not a subscription: it ends on its own when the file is
 // through, and the frontend does not list it in its heartbeat. In the

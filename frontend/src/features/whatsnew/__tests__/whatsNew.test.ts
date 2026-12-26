@@ -26,6 +26,13 @@ describe('versions', () => {
     expect(parseVersion('1.2')).toBeNull()
   })
 
+  it('takes a build of a release for that release', () => {
+    expect(parseVersion('0.18.0+c327-e4a926bb')).toEqual({ parts: [0, 18, 0], pre: false })
+    expect(compareVersions('0.18.0+c327-e4a926bb', '0.18.0')).toBe(0)
+    expect(compareVersions('0.18.0-rc1+c327', '0.18.0')).toBeLessThan(0)
+    expect(parseVersion('0.18.0+')).toBeNull()
+  })
+
   it('orders numerically, a pre-release before its release', () => {
     expect(compareVersions('0.10.0', '0.9.9')).toBeGreaterThan(0)
     expect(compareVersions('0.15.0-rc1', '0.15.0')).toBeLessThan(0)

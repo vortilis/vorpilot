@@ -30,6 +30,14 @@ export const TOPOLOGY_ALLOWED_KINDS = new Set([
   'IngressClass',
   'NetworkPolicy',
   'EndpointSlice',
+  'GatewayClass',
+  'Gateway',
+  'ListenerSet',
+  'HTTPRoute',
+  'GRPCRoute',
+  'TLSRoute',
+  'TCPRoute',
+  'UDPRoute',
   // Config
   'ConfigMap',
   'Secret',
@@ -65,9 +73,10 @@ export const TOPOLOGY_ALLOWED_RESOURCE_TYPES = new Set(
  * @returns true if topology is available for this resource type
  */
 export function isTopologyAvailable(resourceType: string): boolean {
-  // Extract simple name from full key (e.g., 'apps.deployments' → 'deployments')
+  // Extract simple name from full key (e.g., 'apps.deployments' → 'deployments');
+  // the Gateway API's types are listed by the full key
   const { name } = parseResourceKey(resourceType)
-  return TOPOLOGY_ALLOWED_RESOURCE_TYPES.has(name)
+  return TOPOLOGY_ALLOWED_RESOURCE_TYPES.has(name) || TOPOLOGY_ALLOWED_RESOURCE_TYPES.has(resourceType)
 }
 
 /**

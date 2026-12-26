@@ -136,9 +136,7 @@ func (m *IdentityMatcher) appendServiceAccountSecrets(
 ) {
 	secrets, err := crawler.ListResources(ctx, "secrets", node.Namespace, "")
 	if err != nil {
-		result.Errors = append(result.Errors, topology.PartialError{
-			ResourceID: node.ID, Message: err.Error(), Code: topology.ErrorAPIError,
-		})
+		result.Errors = append(result.Errors, topology.NotListed("secrets", node.Namespace, err))
 		return
 	}
 	for _, secret := range secrets {
@@ -234,11 +232,7 @@ func (m *IdentityMatcher) matchRole(
 	// List RoleBindings in same namespace
 	bindings, err := crawler.ListResources(ctx, "rolebindings", node.Namespace, "")
 	if err != nil {
-		result.Errors = append(result.Errors, topology.PartialError{
-			ResourceID: node.ID,
-			Message:    err.Error(),
-			Code:       topology.ErrorAPIError,
-		})
+		result.Errors = append(result.Errors, topology.NotListed("rolebindings", node.Namespace, err))
 		return result, nil
 	}
 
@@ -280,11 +274,7 @@ func (m *IdentityMatcher) matchClusterRole(
 	// List ClusterRoleBindings
 	bindings, err := crawler.ListResources(ctx, "clusterrolebindings", "", "")
 	if err != nil {
-		result.Errors = append(result.Errors, topology.PartialError{
-			ResourceID: node.ID,
-			Message:    err.Error(),
-			Code:       topology.ErrorAPIError,
-		})
+		result.Errors = append(result.Errors, topology.NotListed("clusterrolebindings", "", err))
 		return result, nil
 	}
 

@@ -9,7 +9,7 @@
  *   // In App.vue onMounted:
  *   await runtimeConfig.init(scoutClient)
  *   // In any component:
- *   const value = runtimeConfig.get('SCOUT_FIELD_MANAGER')
+ *   const value = runtimeConfig.get('SCOUT_PROCESS_ROLE')
  */
 
 import { shallowRef } from 'vue'

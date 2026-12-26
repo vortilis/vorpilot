@@ -167,8 +167,8 @@ onMounted(async () => {
   // work (see lib/startupTrace.ts).
   startupProbe('D4', 'app-onmounted')
 
-  // Web mode: fetch runtime config FIRST so consumers (e.g. SCOUT_FIELD_MANAGER
-  // in apply flows) have values when later code starts data RPCs.
+  // Web mode: fetch runtime config FIRST so its consumers have values when
+  // later code starts data RPCs.
   // GetConfig must answer whatever an extension's interceptors refuse.
   if (!isWailsMode) {
     await runtimeConfig.init(scoutClient)

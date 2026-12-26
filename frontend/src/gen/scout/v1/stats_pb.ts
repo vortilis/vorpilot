@@ -12,7 +12,398 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file scout/v1/stats.proto.
  */
 export const file_scout_v1_stats: GenFile = /*@__PURE__*/
-  fileDesc("ChRzY291dC92MS9zdGF0cy5wcm90bxIIc2NvdXQudjEinQEKFkdldFVzYWdlSGlzdG9yeVJlcXVlc3QSEgoKY2x1c3Rlcl9pZBgBIAEoCRInCgRraW5kGAIgASgOMhkuc2NvdXQudjEuVXNhZ2VUYXJnZXRLaW5kEhEKCW5hbWVzcGFjZRgDIAEoCRIMCgRuYW1lGAQgASgJEiUKBndpbmRvdxgFIAEoDjIVLnNjb3V0LnYxLlVzYWdlV2luZG93IlIKC1VzYWdlU2VyaWVzEiUKBm1ldHJpYxgBIAEoDjIVLnNjb3V0LnYxLlVzYWdlTWV0cmljEg4KBnZhbHVlcxgCIAMoARIMCgRnYXBzGAMgAygNImMKDFVzYWdlUmVzdGFydBImCgJhdBgBIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASCwoDcG9kGAIgASgJEhEKCWNvbnRhaW5lchgDIAEoCRILCgNvb20YBCABKAgiowEKDlVzYWdlUmVzb3VyY2VzEgwKBHBvZHMYASABKA0SFAoMY3B1X3JlcXVlc3RzGAIgASgBEhcKD21lbW9yeV9yZXF1ZXN0cxgDIAEoARIXCgpjcHVfbGltaXRzGAQgASgBSACIAQESGgoNbWVtb3J5X2xpbWl0cxgFIAEoAUgBiAEBQg0KC19jcHVfbGltaXRzQhAKDl9tZW1vcnlfbGltaXRzIpMEChdHZXRVc2FnZUhpc3RvcnlSZXNwb25zZRIlCgZzb3VyY2UYASABKA4yFS5zY291dC52MS5Vc2FnZVNvdXJjZRIOCgZyZWFzb24YAiABKAkSKQoFc3RhcnQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhQKDHN0ZXBfc2Vjb25kcxgEIAEoAxIOCgZwb2ludHMYBSABKA0SJQoGc2VyaWVzGAYgAygLMhUuc2NvdXQudjEuVXNhZ2VTZXJpZXMSGgoScmVzdGFydHNfYXZhaWxhYmxlGAcgASgIEigKCHJlc3RhcnRzGAggAygLMhYuc2NvdXQudjEuVXNhZ2VSZXN0YXJ0EjYKD3JlcXVlc3RzX3NvdXJjZRgJIAEoDjIdLnNjb3V0LnYxLlVzYWdlUmVxdWVzdHNTb3VyY2USKQoHY3VycmVudBgKIAEoCzIYLnNjb3V0LnYxLlVzYWdlUmVzb3VyY2VzEjQKEHBvZHNfa25vd25fc2luY2UYCyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhwKD2Z1bGxfaW5fc2Vjb25kcxgMIAEoA0gAiAEBEg8KB3BhcnRpYWwYDSABKAgSEQoJdG9vX2xhcmdlGA4gASgIEhQKDHBvZHNfdW5rbm93bhgPIAEoCEISChBfZnVsbF9pbl9zZWNvbmRzIiwKFkdldENsdXN0ZXJVc2FnZVJlcXVlc3QSEgoKY2x1c3Rlcl9pZBgBIAEoCSL5AgoXR2V0Q2x1c3RlclVzYWdlUmVzcG9uc2USJQoGc291cmNlGAEgASgOMhUuc2NvdXQudjEuVXNhZ2VTb3VyY2USDgoGcmVhc29uGAIgASgJEigKBXN0b3JlGAMgASgLMhkuc2NvdXQudjEuTWV0cmljc1N0b3JlUmVmEhQKDG5vZGVzX2hpZGRlbhgEIAEoCBIwChFjcHVfbWVtb3J5X2ZhbWlseRgFIAEoDjIVLnNjb3V0LnYxLlVzYWdlRmFtaWx5EikKBW5vZGVzGAYgAygLMhouc2NvdXQudjEuQ2x1c3Rlck5vZGVVc2FnZRIaChJwdmNfZmFtaWx5X3ByZXNlbnQYByABKAgSEwoLcHZjc19oaWRkZW4YCCABKAgSJwoEcHZjcxgJIAMoCzIZLnNjb3V0LnYxLkNsdXN0ZXJQdmNVc2FnZRIwCgxjb2xsZWN0ZWRfYXQYCiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIkMKD01ldHJpY3NTdG9yZVJlZhIMCgRraW5kGAEgASgJEhEKCW5hbWVzcGFjZRgCIAEoCRIPCgdzZXJ2aWNlGAMgASgJIvgBChBDbHVzdGVyTm9kZVVzYWdlEgwKBG5hbWUYASABKAkSIQoUY3B1X3VzYWdlX25hbm9fY29yZXMYAiABKARIAIgBARIfChJtZW1vcnlfdXNhZ2VfYnl0ZXMYAyABKARIAYgBARIaCg1mc191c2VkX2J5dGVzGAQgASgESAKIAQESHgoRZnNfY2FwYWNpdHlfYnl0ZXMYBSABKARIA4gBAUIXChVfY3B1X3VzYWdlX25hbm9fY29yZXNCFQoTX21lbW9yeV91c2FnZV9ieXRlc0IQCg5fZnNfdXNlZF9ieXRlc0IUChJfZnNfY2FwYWNpdHlfYnl0ZXMiXgoPQ2x1c3RlclB2Y1VzYWdlEhEKCW5hbWVzcGFjZRgBIAEoCRIMCgRuYW1lGAIgASgJEhIKCnVzZWRfYnl0ZXMYAyABKAQSFgoOY2FwYWNpdHlfYnl0ZXMYBCABKAQiPAoTR2V0Tm9kZVN0YXRzUmVxdWVzdBISCgpjbHVzdGVyX2lkGAEgASgJEhEKCW5vZGVfbmFtZRgCIAEoCSJbChRHZXROb2RlU3RhdHNSZXNwb25zZRIhCgRub2RlGAEgASgLMhMuc2NvdXQudjEuTm9kZVN0YXRzEiAKBHBvZHMYAiADKAsyEi5zY291dC52MS5Qb2RTdGF0cyKHAwoJTm9kZVN0YXRzEgwKBG5hbWUYASABKAkSLgoKc3RhcnRfdGltZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASHwoDY3B1GAMgASgLMhIuc2NvdXQudjEuQ1BVU3RhdHMSJQoGbWVtb3J5GAQgASgLMhUuc2NvdXQudjEuTWVtb3J5U3RhdHMSHQoCZnMYBSABKAsyES5zY291dC52MS5Gc1N0YXRzEicKB25ldHdvcmsYBiABKAsyFi5zY291dC52MS5OZXR3b3JrU3RhdHMSJwoHcnVudGltZRgHIAEoCzIWLnNjb3V0LnYxLlJ1bnRpbWVTdGF0cxIlCgZybGltaXQYCCABKAsyFS5zY291dC52MS5SbGltaXRTdGF0cxI5ChFzeXN0ZW1fY29udGFpbmVycxgJIAMoCzIeLnNjb3V0LnYxLlN5c3RlbUNvbnRhaW5lclN0YXRzEiEKBHN3YXAYCiABKAsyEy5zY291dC52MS5Td2FwU3RhdHMiqgEKCENQVVN0YXRzEigKBHRpbWUYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEh0KEHVzYWdlX25hbm9fY29yZXMYAiABKARIAIgBARIkChd1c2FnZV9jb3JlX25hbm9fc2Vjb25kcxgDIAEoBEgBiAEBQhMKEV91c2FnZV9uYW5vX2NvcmVzQhoKGF91c2FnZV9jb3JlX25hbm9fc2Vjb25kcyLPAgoLTWVtb3J5U3RhdHMSKAoEdGltZRgBIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASHAoPYXZhaWxhYmxlX2J5dGVzGAIgASgESACIAQESGAoLdXNhZ2VfYnl0ZXMYAyABKARIAYgBARIeChF3b3JraW5nX3NldF9ieXRlcxgEIAEoBEgCiAEBEhYKCXJzc19ieXRlcxgFIAEoBEgDiAEBEhgKC3BhZ2VfZmF1bHRzGAYgASgESASIAQESHgoRbWFqb3JfcGFnZV9mYXVsdHMYByABKARIBYgBAUISChBfYXZhaWxhYmxlX2J5dGVzQg4KDF91c2FnZV9ieXRlc0IUChJfd29ya2luZ19zZXRfYnl0ZXNCDAoKX3Jzc19ieXRlc0IOCgxfcGFnZV9mYXVsdHNCFAoSX21ham9yX3BhZ2VfZmF1bHRzIrECCgdGc1N0YXRzEigKBHRpbWUYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhsKDmNhcGFjaXR5X2J5dGVzGAIgASgESACIAQESFwoKdXNlZF9ieXRlcxgDIAEoBEgBiAEBEhwKD2F2YWlsYWJsZV9ieXRlcxgEIAEoBEgCiAEBEhMKBmlub2RlcxgFIAEoBEgDiAEBEhgKC2lub2Rlc191c2VkGAYgASgESASIAQESGAoLaW5vZGVzX2ZyZWUYByABKARIBYgBAUIRCg9fY2FwYWNpdHlfYnl0ZXNCDQoLX3VzZWRfYnl0ZXNCEgoQX2F2YWlsYWJsZV9ieXRlc0IJCgdfaW5vZGVzQg4KDF9pbm9kZXNfdXNlZEIOCgxfaW5vZGVzX2ZyZWUiiAIKDE5ldHdvcmtTdGF0cxIoCgR0aW1lGAEgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIMCgRuYW1lGAIgASgJEhUKCHJ4X2J5dGVzGAMgASgESACIAQESFgoJcnhfZXJyb3JzGAQgASgESAGIAQESFQoIdHhfYnl0ZXMYBSABKARIAogBARIWCgl0eF9lcnJvcnMYBiABKARIA4gBARIsCgppbnRlcmZhY2VzGAcgAygLMhguc2NvdXQudjEuSW50ZXJmYWNlU3RhdHNCCwoJX3J4X2J5dGVzQgwKCl9yeF9lcnJvcnNCCwoJX3R4X2J5dGVzQgwKCl90eF9lcnJvcnMisgEKDkludGVyZmFjZVN0YXRzEgwKBG5hbWUYASABKAkSFQoIcnhfYnl0ZXMYAiABKARIAIgBARIWCglyeF9lcnJvcnMYAyABKARIAYgBARIVCgh0eF9ieXRlcxgEIAEoBEgCiAEBEhYKCXR4X2Vycm9ycxgFIAEoBEgDiAEBQgsKCV9yeF9ieXRlc0IMCgpfcnhfZXJyb3JzQgsKCV90eF9ieXRlc0IMCgpfdHhfZXJyb3JzIlwKDFJ1bnRpbWVTdGF0cxIjCghpbWFnZV9mcxgBIAEoCzIRLnNjb3V0LnYxLkZzU3RhdHMSJwoMY29udGFpbmVyX2ZzGAIgASgLMhEuc2NvdXQudjEuRnNTdGF0cyJsChRTeXN0ZW1Db250YWluZXJTdGF0cxIMCgRuYW1lGAEgASgJEh8KA2NwdRgCIAEoCzISLnNjb3V0LnYxLkNQVVN0YXRzEiUKBm1lbW9yeRgDIAEoCzIVLnNjb3V0LnYxLk1lbW9yeVN0YXRzIqUBCglTd2FwU3RhdHMSKAoEdGltZRgBIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASIQoUc3dhcF9hdmFpbGFibGVfYnl0ZXMYAiABKARIAIgBARIdChBzd2FwX3VzYWdlX2J5dGVzGAMgASgESAGIAQFCFwoVX3N3YXBfYXZhaWxhYmxlX2J5dGVzQhMKEV9zd2FwX3VzYWdlX2J5dGVzInMKC1JsaW1pdFN0YXRzEhQKB21heF9waWQYASABKARIAIgBARIlChhudW1fb2ZfcnVubmluZ19wcm9jZXNzZXMYAiABKARIAYgBAUIKCghfbWF4X3BpZEIbChlfbnVtX29mX3J1bm5pbmdfcHJvY2Vzc2VzIqkDCghQb2RTdGF0cxInCgdwb2RfcmVmGAEgASgLMhYuc2NvdXQudjEuUG9kUmVmZXJlbmNlEi4KCnN0YXJ0X3RpbWUYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCmNvbnRhaW5lcnMYAyADKAsyGC5zY291dC52MS5Db250YWluZXJTdGF0cxIfCgNjcHUYBCABKAsyEi5zY291dC52MS5DUFVTdGF0cxIlCgZtZW1vcnkYBSABKAsyFS5zY291dC52MS5NZW1vcnlTdGF0cxInCgduZXR3b3JrGAYgASgLMhYuc2NvdXQudjEuTmV0d29ya1N0YXRzEiUKBnZvbHVtZRgHIAMoCzIVLnNjb3V0LnYxLlZvbHVtZVN0YXRzEiwKEWVwaGVtZXJhbF9zdG9yYWdlGAggASgLMhEuc2NvdXQudjEuRnNTdGF0cxItCg1wcm9jZXNzX3N0YXRzGAkgASgLMhYuc2NvdXQudjEuUHJvY2Vzc1N0YXRzEiEKBHN3YXAYCiABKAsyEy5zY291dC52MS5Td2FwU3RhdHMiPAoMUG9kUmVmZXJlbmNlEgwKBG5hbWUYASABKAkSEQoJbmFtZXNwYWNlGAIgASgJEgsKA3VpZBgDIAEoCSL9AQoOQ29udGFpbmVyU3RhdHMSDAoEbmFtZRgBIAEoCRIuCgpzdGFydF90aW1lGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIfCgNjcHUYAyABKAsyEi5zY291dC52MS5DUFVTdGF0cxIlCgZtZW1vcnkYBCABKAsyFS5zY291dC52MS5NZW1vcnlTdGF0cxIhCgZyb290ZnMYBSABKAsyES5zY291dC52MS5Gc1N0YXRzEh8KBGxvZ3MYBiABKAsyES5zY291dC52MS5Gc1N0YXRzEiEKBHN3YXAYByABKAsyEy5zY291dC52MS5Td2FwU3RhdHMiYwoLVm9sdW1lU3RhdHMSDAoEbmFtZRgBIAEoCRInCgdwdmNfcmVmGAIgASgLMhYuc2NvdXQudjEuUFZDUmVmZXJlbmNlEh0KAmZzGAMgASgLMhEuc2NvdXQudjEuRnNTdGF0cyIvCgxQVkNSZWZlcmVuY2USDAoEbmFtZRgBIAEoCRIRCgluYW1lc3BhY2UYAiABKAkiPAoMUHJvY2Vzc1N0YXRzEhoKDXByb2Nlc3NfY291bnQYASABKARIAIgBAUIQCg5fcHJvY2Vzc19jb3VudCqgAwoPVXNhZ2VUYXJnZXRLaW5kEiEKHVVTQUdFX1RBUkdFVF9LSU5EX1VOU1BFQ0lGSUVEEAASGQoVVVNBR0VfVEFSR0VUX0tJTkRfUE9EEAESIAocVVNBR0VfVEFSR0VUX0tJTkRfREVQTE9ZTUVOVBACEiEKHVVTQUdFX1RBUkdFVF9LSU5EX1JFUExJQ0FfU0VUEAMSIgoeVVNBR0VfVEFSR0VUX0tJTkRfU1RBVEVGVUxfU0VUEAQSIAocVVNBR0VfVEFSR0VUX0tJTkRfREFFTU9OX1NFVBAFEhkKFVVTQUdFX1RBUkdFVF9LSU5EX0pPQhAGEh4KGlVTQUdFX1RBUkdFVF9LSU5EX0NST05fSk9CEAcSGgoWVVNBR0VfVEFSR0VUX0tJTkRfTk9ERRAIEi0KKVVTQUdFX1RBUkdFVF9LSU5EX1BFUlNJU1RFTlRfVk9MVU1FX0NMQUlNEAkSHwobVVNBR0VfVEFSR0VUX0tJTkRfTkFNRVNQQUNFEAoSHQoZVVNBR0VfVEFSR0VUX0tJTkRfQ0xVU1RFUhALKosBCgtVc2FnZVdpbmRvdxIcChhVU0FHRV9XSU5ET1dfVU5TUEVDSUZJRUQQABIVChFVU0FHRV9XSU5ET1dfSE9VUhABEhoKFlVTQUdFX1dJTkRPV19TSVhfSE9VUlMQAhIUChBVU0FHRV9XSU5ET1dfREFZEAMSFQoRVVNBR0VfV0lORE9XX1dFRUsQBCrKAgoLVXNhZ2VNZXRyaWMSHAoYVVNBR0VfTUVUUklDX1VOU1BFQ0lGSUVEEAASFAoQVVNBR0VfTUVUUklDX0NQVRABEhcKE1VTQUdFX01FVFJJQ19NRU1PUlkQAhIdChlVU0FHRV9NRVRSSUNfQ1BVX1JFUVVFU1RTEAMSGwoXVVNBR0VfTUVUUklDX0NQVV9MSU1JVFMQBBIgChxVU0FHRV9NRVRSSUNfTUVNT1JZX1JFUVVFU1RTEAUSHgoaVVNBR0VfTUVUUklDX01FTU9SWV9MSU1JVFMQBhIYChRVU0FHRV9NRVRSSUNfRlNfVVNFRBAHEhwKGFVTQUdFX01FVFJJQ19GU19DQVBBQ0lUWRAIEhkKFVVTQUdFX01FVFJJQ19QVkNfVVNFRBAJEh0KGVVTQUdFX01FVFJJQ19QVkNfQ0FQQUNJVFkQCiqCAQoTVXNhZ2VSZXF1ZXN0c1NvdXJjZRIlCiFVU0FHRV9SRVFVRVNUU19TT1VSQ0VfVU5TUEVDSUZJRUQQABIhCh1VU0FHRV9SRVFVRVNUU19TT1VSQ0VfSElTVE9SWRABEiEKHVVTQUdFX1JFUVVFU1RTX1NPVVJDRV9DVVJSRU5UEAIqdgoLVXNhZ2VTb3VyY2USHAoYVVNBR0VfU09VUkNFX1VOU1BFQ0lGSUVEEAASFQoRVVNBR0VfU09VUkNFX05PTkUQARIWChJVU0FHRV9TT1VSQ0VfU1RPUkUQAhIaChZVU0FHRV9TT1VSQ0VfREVURUNUSU5HEAMqZgoLVXNhZ2VGYW1pbHkSHAoYVVNBR0VfRkFNSUxZX1VOU1BFQ0lGSUVEEAASGQoVVVNBR0VfRkFNSUxZX0NBRFZJU09SEAESHgoaVVNBR0VfRkFNSUxZX05PREVfRVhQT1JURVIQAjKNAgoMU3RhdHNTZXJ2aWNlEk0KDEdldE5vZGVTdGF0cxIdLnNjb3V0LnYxLkdldE5vZGVTdGF0c1JlcXVlc3QaHi5zY291dC52MS5HZXROb2RlU3RhdHNSZXNwb25zZRJWCg9HZXRDbHVzdGVyVXNhZ2USIC5zY291dC52MS5HZXRDbHVzdGVyVXNhZ2VSZXF1ZXN0GiEuc2NvdXQudjEuR2V0Q2x1c3RlclVzYWdlUmVzcG9uc2USVgoPR2V0VXNhZ2VIaXN0b3J5EiAuc2NvdXQudjEuR2V0VXNhZ2VIaXN0b3J5UmVxdWVzdBohLnNjb3V0LnYxLkdldFVzYWdlSGlzdG9yeVJlc3BvbnNlQi9aLXZvcnRpbGlzLmNvbS92b3JwaWxvdC9nZW4vZ28vc2NvdXQvdjE7c2NvdXR2MWIGcHJvdG8z", [file_google_protobuf_timestamp]);
+  fileDesc("ChRzY291dC92MS9zdGF0cy5wcm90bxIIc2NvdXQudjEiMAoaTGlzdE5vZGVHcm91cExhYmVsc1JlcXVlc3QSEgoKY2x1c3Rlcl9pZBgBIAEoCSJBCg5Ob2RlR3JvdXBMYWJlbBILCgNrZXkYASABKAkSDgoGZ3JvdXBzGAIgASgNEhIKCmluX21ldHJpY3MYAyABKAgirQEKG0xpc3ROb2RlR3JvdXBMYWJlbHNSZXNwb25zZRIlCgZzb3VyY2UYASABKA4yFS5zY291dC52MS5Vc2FnZVNvdXJjZRIOCgZyZWFzb24YAiABKAkSGgoSbm9kZV9zdGF0ZV9tZXRyaWNzGAMgASgIEigKBmxhYmVscxgEIAMoCzIYLnNjb3V0LnYxLk5vZGVHcm91cExhYmVsEhEKCXRvb19sYXJnZRgFIAEoCCJpChhHZXROb2RlR3JvdXBVc2FnZVJlcXVlc3QSEgoKY2x1c3Rlcl9pZBgBIAEoCRISCgpsYWJlbF9rZXlzGAIgAygJEiUKBndpbmRvdxgDIAEoDjIVLnNjb3V0LnYxLlVzYWdlV2luZG93Iu0BCg5Ob2RlR3JvdXBVc2FnZRIOCgZ2YWx1ZXMYASADKAkSDQoFbm9kZXMYAiABKA0SJQoGc2VyaWVzGAMgAygLMhUuc2NvdXQudjEuVXNhZ2VTZXJpZXMSGwoTbm9kZXNfd2l0aG91dF91c2FnZRgEIAEoDRIgCgRjb3N0GAUgASgLMhIuc2NvdXQudjEuTm9kZUNvc3QSHgoWY29zdF9pbmNvbXBsZXRlX3BvaW50cxgGIAMoDRIUCgxjb3N0X2d1ZXNzZWQYByABKAgSIAoYcGFzdF9ub2Rlc193aXRob3V0X3ByaWNlGAggASgNIm0KCE5vZGVDb3N0EhUKCHBlcl9ob3VyGAEgASgBSACIAQESEgoKc3BvdF9ub2RlcxgCIAEoDRIpCgh1bnByaWNlZBgDIAMoCzIXLnNjb3V0LnYxLlVucHJpY2VkTm9kZXNCCwoJX3Blcl9ob3VyIkYKDVVucHJpY2VkTm9kZXMSJgoGcmVhc29uGAEgASgOMhYuc2NvdXQudjEuTm9kZVByaWNlR2FwEg0KBW5vZGVzGAIgASgNIv0DChlHZXROb2RlR3JvdXBVc2FnZVJlc3BvbnNlEiUKBnNvdXJjZRgBIAEoDjIVLnNjb3V0LnYxLlVzYWdlU291cmNlEg4KBnJlYXNvbhgCIAEoCRIWCg5taXNzaW5nX2xhYmVscxgDIAMoCRIaChJub2RlX3N0YXRlX21ldHJpY3MYBCABKAgSKQoFc3RhcnQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhQKDHN0ZXBfc2Vjb25kcxgGIAEoAxIOCgZwb2ludHMYByABKA0SKAoGZ3JvdXBzGAggAygLMhguc2NvdXQudjEuTm9kZUdyb3VwVXNhZ2USFAoMZ3JvdXBzX3RvdGFsGAkgASgNEjAKDGxhYmVsc19zaW5jZRgKIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASNgoPcmVxdWVzdHNfc291cmNlGAsgASgOMh0uc2NvdXQudjEuVXNhZ2VSZXF1ZXN0c1NvdXJjZRIPCgdwYXJ0aWFsGAwgASgIEhEKCXRvb19sYXJnZRgNIAEoCBIWCg5sYWJlbHNfcGVuZGluZxgOIAEoCBIoCgxjbHVzdGVyX2Nvc3QYDyABKAsyEi5zY291dC52MS5Ob2RlQ29zdBIUCgxwcmljZXNfYXNfb2YYECABKAkinQEKFkdldFVzYWdlSGlzdG9yeVJlcXVlc3QSEgoKY2x1c3Rlcl9pZBgBIAEoCRInCgRraW5kGAIgASgOMhkuc2NvdXQudjEuVXNhZ2VUYXJnZXRLaW5kEhEKCW5hbWVzcGFjZRgDIAEoCRIMCgRuYW1lGAQgASgJEiUKBndpbmRvdxgFIAEoDjIVLnNjb3V0LnYxLlVzYWdlV2luZG93IlIKC1VzYWdlU2VyaWVzEiUKBm1ldHJpYxgBIAEoDjIVLnNjb3V0LnYxLlVzYWdlTWV0cmljEg4KBnZhbHVlcxgCIAMoARIMCgRnYXBzGAMgAygNImMKDFVzYWdlUmVzdGFydBImCgJhdBgBIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASCwoDcG9kGAIgASgJEhEKCWNvbnRhaW5lchgDIAEoCRILCgNvb20YBCABKAgiowEKDlVzYWdlUmVzb3VyY2VzEgwKBHBvZHMYASABKA0SFAoMY3B1X3JlcXVlc3RzGAIgASgBEhcKD21lbW9yeV9yZXF1ZXN0cxgDIAEoARIXCgpjcHVfbGltaXRzGAQgASgBSACIAQESGgoNbWVtb3J5X2xpbWl0cxgFIAEoAUgBiAEBQg0KC19jcHVfbGltaXRzQhAKDl9tZW1vcnlfbGltaXRzIpMEChdHZXRVc2FnZUhpc3RvcnlSZXNwb25zZRIlCgZzb3VyY2UYASABKA4yFS5zY291dC52MS5Vc2FnZVNvdXJjZRIOCgZyZWFzb24YAiABKAkSKQoFc3RhcnQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhQKDHN0ZXBfc2Vjb25kcxgEIAEoAxIOCgZwb2ludHMYBSABKA0SJQoGc2VyaWVzGAYgAygLMhUuc2NvdXQudjEuVXNhZ2VTZXJpZXMSGgoScmVzdGFydHNfYXZhaWxhYmxlGAcgASgIEigKCHJlc3RhcnRzGAggAygLMhYuc2NvdXQudjEuVXNhZ2VSZXN0YXJ0EjYKD3JlcXVlc3RzX3NvdXJjZRgJIAEoDjIdLnNjb3V0LnYxLlVzYWdlUmVxdWVzdHNTb3VyY2USKQoHY3VycmVudBgKIAEoCzIYLnNjb3V0LnYxLlVzYWdlUmVzb3VyY2VzEjQKEHBvZHNfa25vd25fc2luY2UYCyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhwKD2Z1bGxfaW5fc2Vjb25kcxgMIAEoA0gAiAEBEg8KB3BhcnRpYWwYDSABKAgSEQoJdG9vX2xhcmdlGA4gASgIEhQKDHBvZHNfdW5rbm93bhgPIAEoCEISChBfZnVsbF9pbl9zZWNvbmRzIiwKFkdldENsdXN0ZXJVc2FnZVJlcXVlc3QSEgoKY2x1c3Rlcl9pZBgBIAEoCSL5AgoXR2V0Q2x1c3RlclVzYWdlUmVzcG9uc2USJQoGc291cmNlGAEgASgOMhUuc2NvdXQudjEuVXNhZ2VTb3VyY2USDgoGcmVhc29uGAIgASgJEigKBXN0b3JlGAMgASgLMhkuc2NvdXQudjEuTWV0cmljc1N0b3JlUmVmEhQKDG5vZGVzX2hpZGRlbhgEIAEoCBIwChFjcHVfbWVtb3J5X2ZhbWlseRgFIAEoDjIVLnNjb3V0LnYxLlVzYWdlRmFtaWx5EikKBW5vZGVzGAYgAygLMhouc2NvdXQudjEuQ2x1c3Rlck5vZGVVc2FnZRIaChJwdmNfZmFtaWx5X3ByZXNlbnQYByABKAgSEwoLcHZjc19oaWRkZW4YCCABKAgSJwoEcHZjcxgJIAMoCzIZLnNjb3V0LnYxLkNsdXN0ZXJQdmNVc2FnZRIwCgxjb2xsZWN0ZWRfYXQYCiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIkMKD01ldHJpY3NTdG9yZVJlZhIMCgRraW5kGAEgASgJEhEKCW5hbWVzcGFjZRgCIAEoCRIPCgdzZXJ2aWNlGAMgASgJIvgBChBDbHVzdGVyTm9kZVVzYWdlEgwKBG5hbWUYASABKAkSIQoUY3B1X3VzYWdlX25hbm9fY29yZXMYAiABKARIAIgBARIfChJtZW1vcnlfdXNhZ2VfYnl0ZXMYAyABKARIAYgBARIaCg1mc191c2VkX2J5dGVzGAQgASgESAKIAQESHgoRZnNfY2FwYWNpdHlfYnl0ZXMYBSABKARIA4gBAUIXChVfY3B1X3VzYWdlX25hbm9fY29yZXNCFQoTX21lbW9yeV91c2FnZV9ieXRlc0IQCg5fZnNfdXNlZF9ieXRlc0IUChJfZnNfY2FwYWNpdHlfYnl0ZXMiXgoPQ2x1c3RlclB2Y1VzYWdlEhEKCW5hbWVzcGFjZRgBIAEoCRIMCgRuYW1lGAIgASgJEhIKCnVzZWRfYnl0ZXMYAyABKAQSFgoOY2FwYWNpdHlfYnl0ZXMYBCABKAQiPAoTR2V0Tm9kZVN0YXRzUmVxdWVzdBISCgpjbHVzdGVyX2lkGAEgASgJEhEKCW5vZGVfbmFtZRgCIAEoCSJbChRHZXROb2RlU3RhdHNSZXNwb25zZRIhCgRub2RlGAEgASgLMhMuc2NvdXQudjEuTm9kZVN0YXRzEiAKBHBvZHMYAiADKAsyEi5zY291dC52MS5Qb2RTdGF0cyKHAwoJTm9kZVN0YXRzEgwKBG5hbWUYASABKAkSLgoKc3RhcnRfdGltZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASHwoDY3B1GAMgASgLMhIuc2NvdXQudjEuQ1BVU3RhdHMSJQoGbWVtb3J5GAQgASgLMhUuc2NvdXQudjEuTWVtb3J5U3RhdHMSHQoCZnMYBSABKAsyES5zY291dC52MS5Gc1N0YXRzEicKB25ldHdvcmsYBiABKAsyFi5zY291dC52MS5OZXR3b3JrU3RhdHMSJwoHcnVudGltZRgHIAEoCzIWLnNjb3V0LnYxLlJ1bnRpbWVTdGF0cxIlCgZybGltaXQYCCABKAsyFS5zY291dC52MS5SbGltaXRTdGF0cxI5ChFzeXN0ZW1fY29udGFpbmVycxgJIAMoCzIeLnNjb3V0LnYxLlN5c3RlbUNvbnRhaW5lclN0YXRzEiEKBHN3YXAYCiABKAsyEy5zY291dC52MS5Td2FwU3RhdHMiqgEKCENQVVN0YXRzEigKBHRpbWUYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEh0KEHVzYWdlX25hbm9fY29yZXMYAiABKARIAIgBARIkChd1c2FnZV9jb3JlX25hbm9fc2Vjb25kcxgDIAEoBEgBiAEBQhMKEV91c2FnZV9uYW5vX2NvcmVzQhoKGF91c2FnZV9jb3JlX25hbm9fc2Vjb25kcyLPAgoLTWVtb3J5U3RhdHMSKAoEdGltZRgBIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASHAoPYXZhaWxhYmxlX2J5dGVzGAIgASgESACIAQESGAoLdXNhZ2VfYnl0ZXMYAyABKARIAYgBARIeChF3b3JraW5nX3NldF9ieXRlcxgEIAEoBEgCiAEBEhYKCXJzc19ieXRlcxgFIAEoBEgDiAEBEhgKC3BhZ2VfZmF1bHRzGAYgASgESASIAQESHgoRbWFqb3JfcGFnZV9mYXVsdHMYByABKARIBYgBAUISChBfYXZhaWxhYmxlX2J5dGVzQg4KDF91c2FnZV9ieXRlc0IUChJfd29ya2luZ19zZXRfYnl0ZXNCDAoKX3Jzc19ieXRlc0IOCgxfcGFnZV9mYXVsdHNCFAoSX21ham9yX3BhZ2VfZmF1bHRzIrECCgdGc1N0YXRzEigKBHRpbWUYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhsKDmNhcGFjaXR5X2J5dGVzGAIgASgESACIAQESFwoKdXNlZF9ieXRlcxgDIAEoBEgBiAEBEhwKD2F2YWlsYWJsZV9ieXRlcxgEIAEoBEgCiAEBEhMKBmlub2RlcxgFIAEoBEgDiAEBEhgKC2lub2Rlc191c2VkGAYgASgESASIAQESGAoLaW5vZGVzX2ZyZWUYByABKARIBYgBAUIRCg9fY2FwYWNpdHlfYnl0ZXNCDQoLX3VzZWRfYnl0ZXNCEgoQX2F2YWlsYWJsZV9ieXRlc0IJCgdfaW5vZGVzQg4KDF9pbm9kZXNfdXNlZEIOCgxfaW5vZGVzX2ZyZWUiiAIKDE5ldHdvcmtTdGF0cxIoCgR0aW1lGAEgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIMCgRuYW1lGAIgASgJEhUKCHJ4X2J5dGVzGAMgASgESACIAQESFgoJcnhfZXJyb3JzGAQgASgESAGIAQESFQoIdHhfYnl0ZXMYBSABKARIAogBARIWCgl0eF9lcnJvcnMYBiABKARIA4gBARIsCgppbnRlcmZhY2VzGAcgAygLMhguc2NvdXQudjEuSW50ZXJmYWNlU3RhdHNCCwoJX3J4X2J5dGVzQgwKCl9yeF9lcnJvcnNCCwoJX3R4X2J5dGVzQgwKCl90eF9lcnJvcnMisgEKDkludGVyZmFjZVN0YXRzEgwKBG5hbWUYASABKAkSFQoIcnhfYnl0ZXMYAiABKARIAIgBARIWCglyeF9lcnJvcnMYAyABKARIAYgBARIVCgh0eF9ieXRlcxgEIAEoBEgCiAEBEhYKCXR4X2Vycm9ycxgFIAEoBEgDiAEBQgsKCV9yeF9ieXRlc0IMCgpfcnhfZXJyb3JzQgsKCV90eF9ieXRlc0IMCgpfdHhfZXJyb3JzIlwKDFJ1bnRpbWVTdGF0cxIjCghpbWFnZV9mcxgBIAEoCzIRLnNjb3V0LnYxLkZzU3RhdHMSJwoMY29udGFpbmVyX2ZzGAIgASgLMhEuc2NvdXQudjEuRnNTdGF0cyJsChRTeXN0ZW1Db250YWluZXJTdGF0cxIMCgRuYW1lGAEgASgJEh8KA2NwdRgCIAEoCzISLnNjb3V0LnYxLkNQVVN0YXRzEiUKBm1lbW9yeRgDIAEoCzIVLnNjb3V0LnYxLk1lbW9yeVN0YXRzIqUBCglTd2FwU3RhdHMSKAoEdGltZRgBIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASIQoUc3dhcF9hdmFpbGFibGVfYnl0ZXMYAiABKARIAIgBARIdChBzd2FwX3VzYWdlX2J5dGVzGAMgASgESAGIAQFCFwoVX3N3YXBfYXZhaWxhYmxlX2J5dGVzQhMKEV9zd2FwX3VzYWdlX2J5dGVzInMKC1JsaW1pdFN0YXRzEhQKB21heF9waWQYASABKARIAIgBARIlChhudW1fb2ZfcnVubmluZ19wcm9jZXNzZXMYAiABKARIAYgBAUIKCghfbWF4X3BpZEIbChlfbnVtX29mX3J1bm5pbmdfcHJvY2Vzc2VzIqkDCghQb2RTdGF0cxInCgdwb2RfcmVmGAEgASgLMhYuc2NvdXQudjEuUG9kUmVmZXJlbmNlEi4KCnN0YXJ0X3RpbWUYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCmNvbnRhaW5lcnMYAyADKAsyGC5zY291dC52MS5Db250YWluZXJTdGF0cxIfCgNjcHUYBCABKAsyEi5zY291dC52MS5DUFVTdGF0cxIlCgZtZW1vcnkYBSABKAsyFS5zY291dC52MS5NZW1vcnlTdGF0cxInCgduZXR3b3JrGAYgASgLMhYuc2NvdXQudjEuTmV0d29ya1N0YXRzEiUKBnZvbHVtZRgHIAMoCzIVLnNjb3V0LnYxLlZvbHVtZVN0YXRzEiwKEWVwaGVtZXJhbF9zdG9yYWdlGAggASgLMhEuc2NvdXQudjEuRnNTdGF0cxItCg1wcm9jZXNzX3N0YXRzGAkgASgLMhYuc2NvdXQudjEuUHJvY2Vzc1N0YXRzEiEKBHN3YXAYCiABKAsyEy5zY291dC52MS5Td2FwU3RhdHMiPAoMUG9kUmVmZXJlbmNlEgwKBG5hbWUYASABKAkSEQoJbmFtZXNwYWNlGAIgASgJEgsKA3VpZBgDIAEoCSL9AQoOQ29udGFpbmVyU3RhdHMSDAoEbmFtZRgBIAEoCRIuCgpzdGFydF90aW1lGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIfCgNjcHUYAyABKAsyEi5zY291dC52MS5DUFVTdGF0cxIlCgZtZW1vcnkYBCABKAsyFS5zY291dC52MS5NZW1vcnlTdGF0cxIhCgZyb290ZnMYBSABKAsyES5zY291dC52MS5Gc1N0YXRzEh8KBGxvZ3MYBiABKAsyES5zY291dC52MS5Gc1N0YXRzEiEKBHN3YXAYByABKAsyEy5zY291dC52MS5Td2FwU3RhdHMiYwoLVm9sdW1lU3RhdHMSDAoEbmFtZRgBIAEoCRInCgdwdmNfcmVmGAIgASgLMhYuc2NvdXQudjEuUFZDUmVmZXJlbmNlEh0KAmZzGAMgASgLMhEuc2NvdXQudjEuRnNTdGF0cyIvCgxQVkNSZWZlcmVuY2USDAoEbmFtZRgBIAEoCRIRCgluYW1lc3BhY2UYAiABKAkiPAoMUHJvY2Vzc1N0YXRzEhoKDXByb2Nlc3NfY291bnQYASABKARIAIgBAUIQCg5fcHJvY2Vzc19jb3VudCrdAQoMTm9kZVByaWNlR2FwEh4KGk5PREVfUFJJQ0VfR0FQX1VOU1BFQ0lGSUVEEAASHwobTk9ERV9QUklDRV9HQVBfVU5LTk9XTl9UWVBFEAESGgoWTk9ERV9QUklDRV9HQVBfV0lORE9XUxACEiAKHE5PREVfUFJJQ0VfR0FQX0JJTExFRF9CWV9QT0QQAxIdChlOT0RFX1BSSUNFX0dBUF9MT0NBTF9aT05FEAQSFwoTTk9ERV9QUklDRV9HQVBfU1BPVBAFEhYKEk5PREVfUFJJQ0VfR0FQX0dQVRAGKqADCg9Vc2FnZVRhcmdldEtpbmQSIQodVVNBR0VfVEFSR0VUX0tJTkRfVU5TUEVDSUZJRUQQABIZChVVU0FHRV9UQVJHRVRfS0lORF9QT0QQARIgChxVU0FHRV9UQVJHRVRfS0lORF9ERVBMT1lNRU5UEAISIQodVVNBR0VfVEFSR0VUX0tJTkRfUkVQTElDQV9TRVQQAxIiCh5VU0FHRV9UQVJHRVRfS0lORF9TVEFURUZVTF9TRVQQBBIgChxVU0FHRV9UQVJHRVRfS0lORF9EQUVNT05fU0VUEAUSGQoVVVNBR0VfVEFSR0VUX0tJTkRfSk9CEAYSHgoaVVNBR0VfVEFSR0VUX0tJTkRfQ1JPTl9KT0IQBxIaChZVU0FHRV9UQVJHRVRfS0lORF9OT0RFEAgSLQopVVNBR0VfVEFSR0VUX0tJTkRfUEVSU0lTVEVOVF9WT0xVTUVfQ0xBSU0QCRIfChtVU0FHRV9UQVJHRVRfS0lORF9OQU1FU1BBQ0UQChIdChlVU0FHRV9UQVJHRVRfS0lORF9DTFVTVEVSEAsqiwEKC1VzYWdlV2luZG93EhwKGFVTQUdFX1dJTkRPV19VTlNQRUNJRklFRBAAEhUKEVVTQUdFX1dJTkRPV19IT1VSEAESGgoWVVNBR0VfV0lORE9XX1NJWF9IT1VSUxACEhQKEFVTQUdFX1dJTkRPV19EQVkQAxIVChFVU0FHRV9XSU5ET1dfV0VFSxAEKqgDCgtVc2FnZU1ldHJpYxIcChhVU0FHRV9NRVRSSUNfVU5TUEVDSUZJRUQQABIUChBVU0FHRV9NRVRSSUNfQ1BVEAESFwoTVVNBR0VfTUVUUklDX01FTU9SWRACEh0KGVVTQUdFX01FVFJJQ19DUFVfUkVRVUVTVFMQAxIbChdVU0FHRV9NRVRSSUNfQ1BVX0xJTUlUUxAEEiAKHFVTQUdFX01FVFJJQ19NRU1PUllfUkVRVUVTVFMQBRIeChpVU0FHRV9NRVRSSUNfTUVNT1JZX0xJTUlUUxAGEhgKFFVTQUdFX01FVFJJQ19GU19VU0VEEAcSHAoYVVNBR0VfTUVUUklDX0ZTX0NBUEFDSVRZEAgSGQoVVVNBR0VfTUVUUklDX1BWQ19VU0VEEAkSHQoZVVNBR0VfTUVUUklDX1BWQ19DQVBBQ0lUWRAKEiAKHFVTQUdFX01FVFJJQ19DUFVfQUxMT0NBVEFCTEUQCxIjCh9VU0FHRV9NRVRSSUNfTUVNT1JZX0FMTE9DQVRBQkxFEAwSFQoRVVNBR0VfTUVUUklDX0NPU1QQDSqCAQoTVXNhZ2VSZXF1ZXN0c1NvdXJjZRIlCiFVU0FHRV9SRVFVRVNUU19TT1VSQ0VfVU5TUEVDSUZJRUQQABIhCh1VU0FHRV9SRVFVRVNUU19TT1VSQ0VfSElTVE9SWRABEiEKHVVTQUdFX1JFUVVFU1RTX1NPVVJDRV9DVVJSRU5UEAIqdgoLVXNhZ2VTb3VyY2USHAoYVVNBR0VfU09VUkNFX1VOU1BFQ0lGSUVEEAASFQoRVVNBR0VfU09VUkNFX05PTkUQARIWChJVU0FHRV9TT1VSQ0VfU1RPUkUQAhIaChZVU0FHRV9TT1VSQ0VfREVURUNUSU5HEAMqZgoLVXNhZ2VGYW1pbHkSHAoYVVNBR0VfRkFNSUxZX1VOU1BFQ0lGSUVEEAASGQoVVVNBR0VfRkFNSUxZX0NBRFZJU09SEAESHgoaVVNBR0VfRkFNSUxZX05PREVfRVhQT1JURVIQAjLPAwoMU3RhdHNTZXJ2aWNlEk0KDEdldE5vZGVTdGF0cxIdLnNjb3V0LnYxLkdldE5vZGVTdGF0c1JlcXVlc3QaHi5zY291dC52MS5HZXROb2RlU3RhdHNSZXNwb25zZRJWCg9HZXRDbHVzdGVyVXNhZ2USIC5zY291dC52MS5HZXRDbHVzdGVyVXNhZ2VSZXF1ZXN0GiEuc2NvdXQudjEuR2V0Q2x1c3RlclVzYWdlUmVzcG9uc2USVgoPR2V0VXNhZ2VIaXN0b3J5EiAuc2NvdXQudjEuR2V0VXNhZ2VIaXN0b3J5UmVxdWVzdBohLnNjb3V0LnYxLkdldFVzYWdlSGlzdG9yeVJlc3BvbnNlEmIKE0xpc3ROb2RlR3JvdXBMYWJlbHMSJC5zY291dC52MS5MaXN0Tm9kZUdyb3VwTGFiZWxzUmVxdWVzdBolLnNjb3V0LnYxLkxpc3ROb2RlR3JvdXBMYWJlbHNSZXNwb25zZRJcChFHZXROb2RlR3JvdXBVc2FnZRIiLnNjb3V0LnYxLkdldE5vZGVHcm91cFVzYWdlUmVxdWVzdBojLnNjb3V0LnYxLkdldE5vZGVHcm91cFVzYWdlUmVzcG9uc2VCL1otdm9ydGlsaXMuY29tL3ZvcnBpbG90L2dlbi9nby9zY291dC92MTtzY291dHYxYgZwcm90bzM", [file_google_protobuf_timestamp]);
+
+/**
+ * ListNodeGroupLabelsRequest names the cluster.
+ *
+ * @generated from message scout.v1.ListNodeGroupLabelsRequest
+ */
+export type ListNodeGroupLabelsRequest = Message<"scout.v1.ListNodeGroupLabelsRequest"> & {
+  /**
+   * cluster_id is the cluster's id (kubeconfig context or a remote cluster's key).
+   *
+   * @generated from field: string cluster_id = 1;
+   */
+  clusterId: string;
+};
+
+/**
+ * Describes the message scout.v1.ListNodeGroupLabelsRequest.
+ * Use `create(ListNodeGroupLabelsRequestSchema)` to create a new message.
+ */
+export const ListNodeGroupLabelsRequestSchema: GenMessage<ListNodeGroupLabelsRequest> = /*@__PURE__*/
+  messageDesc(file_scout_v1_stats, 0);
+
+/**
+ * NodeGroupLabel is one label of the cluster's nodes.
+ *
+ * @generated from message scout.v1.NodeGroupLabel
+ */
+export type NodeGroupLabel = Message<"scout.v1.NodeGroupLabel"> & {
+  /**
+   * key is the Kubernetes label key.
+   *
+   * @generated from field: string key = 1;
+   */
+  key: string;
+
+  /**
+   * groups counts its values, the nodes without it as one more.
+   *
+   * @generated from field: uint32 groups = 2;
+   */
+  groups: number;
+
+  /**
+   * in_metrics: the store has it (kube-state-metrics exports it), so nodes can
+   * be grouped by it over time.
+   *
+   * @generated from field: bool in_metrics = 3;
+   */
+  inMetrics: boolean;
+};
+
+/**
+ * Describes the message scout.v1.NodeGroupLabel.
+ * Use `create(NodeGroupLabelSchema)` to create a new message.
+ */
+export const NodeGroupLabelSchema: GenMessage<NodeGroupLabel> = /*@__PURE__*/
+  messageDesc(file_scout_v1_stats, 1);
+
+/**
+ * ListNodeGroupLabelsResponse is what the cluster's nodes can be grouped by.
+ *
+ * @generated from message scout.v1.ListNodeGroupLabelsResponse
+ */
+export type ListNodeGroupLabelsResponse = Message<"scout.v1.ListNodeGroupLabelsResponse"> & {
+  /**
+   * source and reason: as in GetUsageHistoryResponse.
+   *
+   * @generated from field: scout.v1.UsageSource source = 1;
+   */
+  source: UsageSource;
+
+  /**
+   * @generated from field: string reason = 2;
+   */
+  reason: string;
+
+  /**
+   * node_state_metrics: the store has kube-state-metrics' node metrics. False:
+   * no label can be there, kube-state-metrics is not installed or not scraped.
+   *
+   * @generated from field: bool node_state_metrics = 3;
+   */
+  nodeStateMetrics: boolean;
+
+  /**
+   * labels, by key. A label empty on every node is left out: metrics cannot
+   * tell it from an absent one.
+   *
+   * @generated from field: repeated scout.v1.NodeGroupLabel labels = 4;
+   */
+  labels: NodeGroupLabel[];
+
+  /**
+   * too_large: the store holds more node labels than Scout reads in one answer;
+   * no labels then, and no groups.
+   *
+   * @generated from field: bool too_large = 5;
+   */
+  tooLarge: boolean;
+};
+
+/**
+ * Describes the message scout.v1.ListNodeGroupLabelsResponse.
+ * Use `create(ListNodeGroupLabelsResponseSchema)` to create a new message.
+ */
+export const ListNodeGroupLabelsResponseSchema: GenMessage<ListNodeGroupLabelsResponse> = /*@__PURE__*/
+  messageDesc(file_scout_v1_stats, 2);
+
+/**
+ * GetNodeGroupUsageRequest names the labels and the window.
+ *
+ * @generated from message scout.v1.GetNodeGroupUsageRequest
+ */
+export type GetNodeGroupUsageRequest = Message<"scout.v1.GetNodeGroupUsageRequest"> & {
+  /**
+   * cluster_id is the cluster's id (kubeconfig context or a remote cluster's key).
+   *
+   * @generated from field: string cluster_id = 1;
+   */
+  clusterId: string;
+
+  /**
+   * label_keys: 1 to 3 distinct Kubernetes label keys; several make one group
+   * per combination of their values.
+   *
+   * @generated from field: repeated string label_keys = 2;
+   */
+  labelKeys: string[];
+
+  /**
+   * @generated from field: scout.v1.UsageWindow window = 3;
+   */
+  window: UsageWindow;
+};
+
+/**
+ * Describes the message scout.v1.GetNodeGroupUsageRequest.
+ * Use `create(GetNodeGroupUsageRequestSchema)` to create a new message.
+ */
+export const GetNodeGroupUsageRequestSchema: GenMessage<GetNodeGroupUsageRequest> = /*@__PURE__*/
+  messageDesc(file_scout_v1_stats, 3);
+
+/**
+ * NodeGroupUsage is the nodes that share the values of the labels.
+ *
+ * @generated from message scout.v1.NodeGroupUsage
+ */
+export type NodeGroupUsage = Message<"scout.v1.NodeGroupUsage"> & {
+  /**
+   * values, in the order of label_keys; empty for nodes without the label.
+   *
+   * @generated from field: repeated string values = 1;
+   */
+  values: string[];
+
+  /**
+   * nodes counts its nodes now; 0 for a group that is gone.
+   *
+   * @generated from field: uint32 nodes = 2;
+   */
+  nodes: number;
+
+  /**
+   * series: CPU, MEMORY and their _REQUESTS and _ALLOCATABLE, those the store has.
+   *
+   * @generated from field: repeated scout.v1.UsageSeries series = 3;
+   */
+  series: UsageSeries[];
+
+  /**
+   * nodes_without_usage counts the ones of nodes the store has no usage of (a
+   * Windows or a virtual node): they are in _ALLOCATABLE only.
+   *
+   * @generated from field: uint32 nodes_without_usage = 4;
+   */
+  nodesWithoutUsage: number;
+
+  /**
+   * The estimated cost. series has COST when a node of the group had a price;
+   * cost is what its nodes cost now, unset when none of them is a cloud's.
+   *
+   * @generated from field: scout.v1.NodeCost cost = 5;
+   */
+  cost?: NodeCost;
+
+  /**
+   * cost_incomplete_points are the points whose COST lacks a node without a
+   * price: it is higher.
+   *
+   * @generated from field: repeated uint32 cost_incomplete_points = 6;
+   */
+  costIncompletePoints: number[];
+
+  /**
+   * cost_guessed: nodes that are gone, of a pool that cannot be told, are priced
+   * like the group's nodes of their size.
+   *
+   * @generated from field: bool cost_guessed = 7;
+   */
+  costGuessed: boolean;
+
+  /**
+   * past_nodes_without_price counts the nodes gone since that have no price: no
+   * node of their size with a price is known in their pool now.
+   *
+   * @generated from field: uint32 past_nodes_without_price = 8;
+   */
+  pastNodesWithoutPrice: number;
+};
+
+/**
+ * Describes the message scout.v1.NodeGroupUsage.
+ * Use `create(NodeGroupUsageSchema)` to create a new message.
+ */
+export const NodeGroupUsageSchema: GenMessage<NodeGroupUsage> = /*@__PURE__*/
+  messageDesc(file_scout_v1_stats, 4);
+
+/**
+ * NodeCost is what nodes cost now, estimated from public prices: the machines
+ * alone, without discounts, disks, network and fees.
+ *
+ * @generated from message scout.v1.NodeCost
+ */
+export type NodeCost = Message<"scout.v1.NodeCost"> & {
+  /**
+   * per_hour in USD, of the nodes with a price; unset when none has one.
+   *
+   * @generated from field: optional double per_hour = 1;
+   */
+  perHour?: number;
+
+  /**
+   * spot_nodes: their prices change all the time.
+   *
+   * @generated from field: uint32 spot_nodes = 2;
+   */
+  spotNodes: number;
+
+  /**
+   * unpriced: the nodes without a price, by the reason.
+   *
+   * @generated from field: repeated scout.v1.UnpricedNodes unpriced = 3;
+   */
+  unpriced: UnpricedNodes[];
+};
+
+/**
+ * Describes the message scout.v1.NodeCost.
+ * Use `create(NodeCostSchema)` to create a new message.
+ */
+export const NodeCostSchema: GenMessage<NodeCost> = /*@__PURE__*/
+  messageDesc(file_scout_v1_stats, 5);
+
+/**
+ * UnpricedNodes counts nodes without a price for one reason.
+ *
+ * @generated from message scout.v1.UnpricedNodes
+ */
+export type UnpricedNodes = Message<"scout.v1.UnpricedNodes"> & {
+  /**
+   * @generated from field: scout.v1.NodePriceGap reason = 1;
+   */
+  reason: NodePriceGap;
+
+  /**
+   * @generated from field: uint32 nodes = 2;
+   */
+  nodes: number;
+};
+
+/**
+ * Describes the message scout.v1.UnpricedNodes.
+ * Use `create(UnpricedNodesSchema)` to create a new message.
+ */
+export const UnpricedNodesSchema: GenMessage<UnpricedNodes> = /*@__PURE__*/
+  messageDesc(file_scout_v1_stats, 6);
+
+/**
+ * GetNodeGroupUsageResponse is the usage of the cluster's nodes by group.
+ *
+ * @generated from message scout.v1.GetNodeGroupUsageResponse
+ */
+export type GetNodeGroupUsageResponse = Message<"scout.v1.GetNodeGroupUsageResponse"> & {
+  /**
+   * source and reason: as in GetUsageHistoryResponse.
+   *
+   * @generated from field: scout.v1.UsageSource source = 1;
+   */
+  source: UsageSource;
+
+  /**
+   * @generated from field: string reason = 2;
+   */
+  reason: string;
+
+  /**
+   * missing_labels: the asked labels the store does not have; no groups then.
+   *
+   * @generated from field: repeated string missing_labels = 3;
+   */
+  missingLabels: string[];
+
+  /**
+   * node_state_metrics: as in ListNodeGroupLabelsResponse.
+   *
+   * @generated from field: bool node_state_metrics = 4;
+   */
+  nodeStateMetrics: boolean;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp start = 5;
+   */
+  start?: Timestamp;
+
+  /**
+   * @generated from field: int64 step_seconds = 6;
+   */
+  stepSeconds: bigint;
+
+  /**
+   * @generated from field: uint32 points = 7;
+   */
+  points: number;
+
+  /**
+   * groups, the ones with the most nodes first; at most 50 of groups_total.
+   *
+   * @generated from field: repeated scout.v1.NodeGroupUsage groups = 8;
+   */
+  groups: NodeGroupUsage[];
+
+  /**
+   * @generated from field: uint32 groups_total = 9;
+   */
+  groupsTotal: number;
+
+  /**
+   * labels_since: before it the store does not have the labels, so there is no
+   * data; unset when it has them over the whole window.
+   *
+   * @generated from field: google.protobuf.Timestamp labels_since = 10;
+   */
+  labelsSince?: Timestamp;
+
+  /**
+   * @generated from field: scout.v1.UsageRequestsSource requests_source = 11;
+   */
+  requestsSource: UsageRequestsSource;
+
+  /**
+   * partial, too_large: as in GetUsageHistoryResponse.
+   *
+   * @generated from field: bool partial = 12;
+   */
+  partial: boolean;
+
+  /**
+   * @generated from field: bool too_large = 13;
+   */
+  tooLarge: boolean;
+
+  /**
+   * labels_pending: the store has just got the labels, after the last point of
+   * the window; no groups yet, the first point comes one step after it.
+   *
+   * @generated from field: bool labels_pending = 14;
+   */
+  labelsPending: boolean;
+
+  /**
+   * cluster_cost is what all the cluster's nodes cost now, whatever the labels
+   * and the window; unset when none of them is a cloud's.
+   *
+   * @generated from field: scout.v1.NodeCost cluster_cost = 15;
+   */
+  clusterCost?: NodeCost;
+
+  /**
+   * prices_as_of is the day of the prices, "2026-12-17"; the oldest of several.
+   *
+   * @generated from field: string prices_as_of = 16;
+   */
+  pricesAsOf: string;
+};
+
+/**
+ * Describes the message scout.v1.GetNodeGroupUsageResponse.
+ * Use `create(GetNodeGroupUsageResponseSchema)` to create a new message.
+ */
+export const GetNodeGroupUsageResponseSchema: GenMessage<GetNodeGroupUsageResponse> = /*@__PURE__*/
+  messageDesc(file_scout_v1_stats, 7);
 
 /**
  * GetUsageHistoryRequest names the object and the window.
@@ -57,7 +448,7 @@ export type GetUsageHistoryRequest = Message<"scout.v1.GetUsageHistoryRequest"> 
  * Use `create(GetUsageHistoryRequestSchema)` to create a new message.
  */
 export const GetUsageHistoryRequestSchema: GenMessage<GetUsageHistoryRequest> = /*@__PURE__*/
-  messageDesc(file_scout_v1_stats, 0);
+  messageDesc(file_scout_v1_stats, 8);
 
 /**
  * UsageSeries is one metric over the history's points. values[i] is the
@@ -88,7 +479,7 @@ export type UsageSeries = Message<"scout.v1.UsageSeries"> & {
  * Use `create(UsageSeriesSchema)` to create a new message.
  */
 export const UsageSeriesSchema: GenMessage<UsageSeries> = /*@__PURE__*/
-  messageDesc(file_scout_v1_stats, 1);
+  messageDesc(file_scout_v1_stats, 9);
 
 /**
  * UsageRestart is one container restart.
@@ -124,7 +515,7 @@ export type UsageRestart = Message<"scout.v1.UsageRestart"> & {
  * Use `create(UsageRestartSchema)` to create a new message.
  */
 export const UsageRestartSchema: GenMessage<UsageRestart> = /*@__PURE__*/
-  messageDesc(file_scout_v1_stats, 2);
+  messageDesc(file_scout_v1_stats, 10);
 
 /**
  * UsageResources are the summed requests and limits of the object's current
@@ -168,7 +559,7 @@ export type UsageResources = Message<"scout.v1.UsageResources"> & {
  * Use `create(UsageResourcesSchema)` to create a new message.
  */
 export const UsageResourcesSchema: GenMessage<UsageResources> = /*@__PURE__*/
-  messageDesc(file_scout_v1_stats, 3);
+  messageDesc(file_scout_v1_stats, 11);
 
 /**
  * GetUsageHistoryResponse is the object's history.
@@ -254,7 +645,8 @@ export type GetUsageHistoryResponse = Message<"scout.v1.GetUsageHistoryResponse"
 
   /**
    * partial: a secondary query failed (kube-state-metrics, the forecast, a
-   * node's disk); the series present are right.
+   * node's disk); the series present are right, but the cluster's may lack the
+   * nodes that are gone.
    *
    * @generated from field: bool partial = 13;
    */
@@ -282,7 +674,7 @@ export type GetUsageHistoryResponse = Message<"scout.v1.GetUsageHistoryResponse"
  * Use `create(GetUsageHistoryResponseSchema)` to create a new message.
  */
 export const GetUsageHistoryResponseSchema: GenMessage<GetUsageHistoryResponse> = /*@__PURE__*/
-  messageDesc(file_scout_v1_stats, 4);
+  messageDesc(file_scout_v1_stats, 12);
 
 /**
  * GetClusterUsageRequest names the cluster.
@@ -303,7 +695,7 @@ export type GetClusterUsageRequest = Message<"scout.v1.GetClusterUsageRequest"> 
  * Use `create(GetClusterUsageRequestSchema)` to create a new message.
  */
 export const GetClusterUsageRequestSchema: GenMessage<GetClusterUsageRequest> = /*@__PURE__*/
-  messageDesc(file_scout_v1_stats, 5);
+  messageDesc(file_scout_v1_stats, 13);
 
 /**
  * GetClusterUsageResponse is the cluster's usage as the caller may see it.
@@ -387,7 +779,7 @@ export type GetClusterUsageResponse = Message<"scout.v1.GetClusterUsageResponse"
  * Use `create(GetClusterUsageResponseSchema)` to create a new message.
  */
 export const GetClusterUsageResponseSchema: GenMessage<GetClusterUsageResponse> = /*@__PURE__*/
-  messageDesc(file_scout_v1_stats, 6);
+  messageDesc(file_scout_v1_stats, 14);
 
 /**
  * MetricsStoreRef names the store a response came from.
@@ -418,7 +810,7 @@ export type MetricsStoreRef = Message<"scout.v1.MetricsStoreRef"> & {
  * Use `create(MetricsStoreRefSchema)` to create a new message.
  */
 export const MetricsStoreRefSchema: GenMessage<MetricsStoreRef> = /*@__PURE__*/
-  messageDesc(file_scout_v1_stats, 7);
+  messageDesc(file_scout_v1_stats, 15);
 
 /**
  * ClusterNodeUsage is one node's usage. Each pair is set together or not at
@@ -458,7 +850,7 @@ export type ClusterNodeUsage = Message<"scout.v1.ClusterNodeUsage"> & {
  * Use `create(ClusterNodeUsageSchema)` to create a new message.
  */
 export const ClusterNodeUsageSchema: GenMessage<ClusterNodeUsage> = /*@__PURE__*/
-  messageDesc(file_scout_v1_stats, 8);
+  messageDesc(file_scout_v1_stats, 16);
 
 /**
  * ClusterPvcUsage is one PersistentVolumeClaim's fill.
@@ -492,7 +884,7 @@ export type ClusterPvcUsage = Message<"scout.v1.ClusterPvcUsage"> & {
  * Use `create(ClusterPvcUsageSchema)` to create a new message.
  */
 export const ClusterPvcUsageSchema: GenMessage<ClusterPvcUsage> = /*@__PURE__*/
-  messageDesc(file_scout_v1_stats, 9);
+  messageDesc(file_scout_v1_stats, 17);
 
 /**
  * GetNodeStatsRequest specifies which node to query.
@@ -520,7 +912,7 @@ export type GetNodeStatsRequest = Message<"scout.v1.GetNodeStatsRequest"> & {
  * Use `create(GetNodeStatsRequestSchema)` to create a new message.
  */
 export const GetNodeStatsRequestSchema: GenMessage<GetNodeStatsRequest> = /*@__PURE__*/
-  messageDesc(file_scout_v1_stats, 10);
+  messageDesc(file_scout_v1_stats, 18);
 
 /**
  * GetNodeStatsResponse contains node-level stats and per-pod breakdown.
@@ -548,7 +940,7 @@ export type GetNodeStatsResponse = Message<"scout.v1.GetNodeStatsResponse"> & {
  * Use `create(GetNodeStatsResponseSchema)` to create a new message.
  */
 export const GetNodeStatsResponseSchema: GenMessage<GetNodeStatsResponse> = /*@__PURE__*/
-  messageDesc(file_scout_v1_stats, 11);
+  messageDesc(file_scout_v1_stats, 19);
 
 /**
  * NodeStats contains resource statistics for a Kubernetes node.
@@ -632,7 +1024,7 @@ export type NodeStats = Message<"scout.v1.NodeStats"> & {
  * Use `create(NodeStatsSchema)` to create a new message.
  */
 export const NodeStatsSchema: GenMessage<NodeStats> = /*@__PURE__*/
-  messageDesc(file_scout_v1_stats, 12);
+  messageDesc(file_scout_v1_stats, 20);
 
 /**
  * CPUStats contains CPU usage statistics.
@@ -667,7 +1059,7 @@ export type CPUStats = Message<"scout.v1.CPUStats"> & {
  * Use `create(CPUStatsSchema)` to create a new message.
  */
 export const CPUStatsSchema: GenMessage<CPUStats> = /*@__PURE__*/
-  messageDesc(file_scout_v1_stats, 13);
+  messageDesc(file_scout_v1_stats, 21);
 
 /**
  * MemoryStats contains memory usage statistics.
@@ -730,7 +1122,7 @@ export type MemoryStats = Message<"scout.v1.MemoryStats"> & {
  * Use `create(MemoryStatsSchema)` to create a new message.
  */
 export const MemoryStatsSchema: GenMessage<MemoryStats> = /*@__PURE__*/
-  messageDesc(file_scout_v1_stats, 14);
+  messageDesc(file_scout_v1_stats, 22);
 
 /**
  * FsStats contains filesystem usage statistics.
@@ -793,7 +1185,7 @@ export type FsStats = Message<"scout.v1.FsStats"> & {
  * Use `create(FsStatsSchema)` to create a new message.
  */
 export const FsStatsSchema: GenMessage<FsStats> = /*@__PURE__*/
-  messageDesc(file_scout_v1_stats, 15);
+  messageDesc(file_scout_v1_stats, 23);
 
 /**
  * NetworkStats contains network I/O statistics.
@@ -856,7 +1248,7 @@ export type NetworkStats = Message<"scout.v1.NetworkStats"> & {
  * Use `create(NetworkStatsSchema)` to create a new message.
  */
 export const NetworkStatsSchema: GenMessage<NetworkStats> = /*@__PURE__*/
-  messageDesc(file_scout_v1_stats, 16);
+  messageDesc(file_scout_v1_stats, 24);
 
 /**
  * InterfaceStats contains statistics for a single network interface.
@@ -905,7 +1297,7 @@ export type InterfaceStats = Message<"scout.v1.InterfaceStats"> & {
  * Use `create(InterfaceStatsSchema)` to create a new message.
  */
 export const InterfaceStatsSchema: GenMessage<InterfaceStats> = /*@__PURE__*/
-  messageDesc(file_scout_v1_stats, 17);
+  messageDesc(file_scout_v1_stats, 25);
 
 /**
  * RuntimeStats contains container runtime statistics.
@@ -933,7 +1325,7 @@ export type RuntimeStats = Message<"scout.v1.RuntimeStats"> & {
  * Use `create(RuntimeStatsSchema)` to create a new message.
  */
 export const RuntimeStatsSchema: GenMessage<RuntimeStats> = /*@__PURE__*/
-  messageDesc(file_scout_v1_stats, 18);
+  messageDesc(file_scout_v1_stats, 26);
 
 /**
  * SystemContainerStats contains simplified stats for system containers
@@ -970,7 +1362,7 @@ export type SystemContainerStats = Message<"scout.v1.SystemContainerStats"> & {
  * Use `create(SystemContainerStatsSchema)` to create a new message.
  */
 export const SystemContainerStatsSchema: GenMessage<SystemContainerStats> = /*@__PURE__*/
-  messageDesc(file_scout_v1_stats, 19);
+  messageDesc(file_scout_v1_stats, 27);
 
 /**
  * SwapStats contains swap memory statistics.
@@ -1005,7 +1397,7 @@ export type SwapStats = Message<"scout.v1.SwapStats"> & {
  * Use `create(SwapStatsSchema)` to create a new message.
  */
 export const SwapStatsSchema: GenMessage<SwapStats> = /*@__PURE__*/
-  messageDesc(file_scout_v1_stats, 20);
+  messageDesc(file_scout_v1_stats, 28);
 
 /**
  * RlimitStats contains resource limit statistics for the node.
@@ -1033,7 +1425,7 @@ export type RlimitStats = Message<"scout.v1.RlimitStats"> & {
  * Use `create(RlimitStatsSchema)` to create a new message.
  */
 export const RlimitStatsSchema: GenMessage<RlimitStats> = /*@__PURE__*/
-  messageDesc(file_scout_v1_stats, 21);
+  messageDesc(file_scout_v1_stats, 29);
 
 /**
  * PodStats contains resource statistics for a single pod.
@@ -1117,7 +1509,7 @@ export type PodStats = Message<"scout.v1.PodStats"> & {
  * Use `create(PodStatsSchema)` to create a new message.
  */
 export const PodStatsSchema: GenMessage<PodStats> = /*@__PURE__*/
-  messageDesc(file_scout_v1_stats, 22);
+  messageDesc(file_scout_v1_stats, 30);
 
 /**
  * PodReference identifies a Kubernetes pod.
@@ -1152,7 +1544,7 @@ export type PodReference = Message<"scout.v1.PodReference"> & {
  * Use `create(PodReferenceSchema)` to create a new message.
  */
 export const PodReferenceSchema: GenMessage<PodReference> = /*@__PURE__*/
-  messageDesc(file_scout_v1_stats, 23);
+  messageDesc(file_scout_v1_stats, 31);
 
 /**
  * ContainerStats contains resource statistics for a single container.
@@ -1215,7 +1607,7 @@ export type ContainerStats = Message<"scout.v1.ContainerStats"> & {
  * Use `create(ContainerStatsSchema)` to create a new message.
  */
 export const ContainerStatsSchema: GenMessage<ContainerStats> = /*@__PURE__*/
-  messageDesc(file_scout_v1_stats, 24);
+  messageDesc(file_scout_v1_stats, 32);
 
 /**
  * VolumeStats contains filesystem statistics for a mounted volume.
@@ -1250,7 +1642,7 @@ export type VolumeStats = Message<"scout.v1.VolumeStats"> & {
  * Use `create(VolumeStatsSchema)` to create a new message.
  */
 export const VolumeStatsSchema: GenMessage<VolumeStats> = /*@__PURE__*/
-  messageDesc(file_scout_v1_stats, 25);
+  messageDesc(file_scout_v1_stats, 33);
 
 /**
  * PVCReference identifies a PersistentVolumeClaim.
@@ -1278,7 +1670,7 @@ export type PVCReference = Message<"scout.v1.PVCReference"> & {
  * Use `create(PVCReferenceSchema)` to create a new message.
  */
 export const PVCReferenceSchema: GenMessage<PVCReference> = /*@__PURE__*/
-  messageDesc(file_scout_v1_stats, 26);
+  messageDesc(file_scout_v1_stats, 34);
 
 /**
  * ProcessStats contains process statistics for a pod.
@@ -1299,7 +1691,68 @@ export type ProcessStats = Message<"scout.v1.ProcessStats"> & {
  * Use `create(ProcessStatsSchema)` to create a new message.
  */
 export const ProcessStatsSchema: GenMessage<ProcessStats> = /*@__PURE__*/
-  messageDesc(file_scout_v1_stats, 27);
+  messageDesc(file_scout_v1_stats, 35);
+
+/**
+ * NodePriceGap is why a node has no price.
+ *
+ * @generated from enum scout.v1.NodePriceGap
+ */
+export enum NodePriceGap {
+  /**
+   * @generated from enum value: NODE_PRICE_GAP_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * The machine type or region is not in the price table.
+   *
+   * @generated from enum value: NODE_PRICE_GAP_UNKNOWN_TYPE = 1;
+   */
+  UNKNOWN_TYPE = 1,
+
+  /**
+   * The table has the prices with Linux.
+   *
+   * @generated from enum value: NODE_PRICE_GAP_WINDOWS = 2;
+   */
+  WINDOWS = 2,
+
+  /**
+   * The cloud bills the pods, not the node (GKE Autopilot, EKS Fargate, virtual
+   * nodes).
+   *
+   * @generated from enum value: NODE_PRICE_GAP_BILLED_BY_POD = 3;
+   */
+  BILLED_BY_POD = 3,
+
+  /**
+   * An AWS Local or Wavelength Zone, dearer than its region.
+   *
+   * @generated from enum value: NODE_PRICE_GAP_LOCAL_ZONE = 4;
+   */
+  LOCAL_ZONE = 4,
+
+  /**
+   * A spot node of a type with no spot price in the table.
+   *
+   * @generated from enum value: NODE_PRICE_GAP_SPOT = 5;
+   */
+  SPOT = 5,
+
+  /**
+   * A GPU whose model, number or price is not known.
+   *
+   * @generated from enum value: NODE_PRICE_GAP_GPU = 6;
+   */
+  GPU = 6,
+}
+
+/**
+ * Describes the enum scout.v1.NodePriceGap.
+ */
+export const NodePriceGapSchema: GenEnum<NodePriceGap> = /*@__PURE__*/
+  enumDesc(file_scout_v1_stats, 0);
 
 /**
  * UsageTargetKind is the kind of object a history is for.
@@ -1378,7 +1831,7 @@ export enum UsageTargetKind {
  * Describes the enum scout.v1.UsageTargetKind.
  */
 export const UsageTargetKindSchema: GenEnum<UsageTargetKind> = /*@__PURE__*/
-  enumDesc(file_scout_v1_stats, 0);
+  enumDesc(file_scout_v1_stats, 1);
 
 /**
  * UsageWindow is the span of a history, ending now.
@@ -1418,7 +1871,7 @@ export enum UsageWindow {
  * Describes the enum scout.v1.UsageWindow.
  */
 export const UsageWindowSchema: GenEnum<UsageWindow> = /*@__PURE__*/
-  enumDesc(file_scout_v1_stats, 1);
+  enumDesc(file_scout_v1_stats, 2);
 
 /**
  * UsageMetric names a series of a history.
@@ -1492,13 +1945,34 @@ export enum UsageMetric {
    * @generated from enum value: USAGE_METRIC_PVC_CAPACITY = 10;
    */
   PVC_CAPACITY = 10,
+
+  /**
+   * cores, kube-state-metrics (node groups)
+   *
+   * @generated from enum value: USAGE_METRIC_CPU_ALLOCATABLE = 11;
+   */
+  CPU_ALLOCATABLE = 11,
+
+  /**
+   * bytes, kube-state-metrics (node groups)
+   *
+   * @generated from enum value: USAGE_METRIC_MEMORY_ALLOCATABLE = 12;
+   */
+  MEMORY_ALLOCATABLE = 12,
+
+  /**
+   * USD per hour, estimated (node groups)
+   *
+   * @generated from enum value: USAGE_METRIC_COST = 13;
+   */
+  COST = 13,
 }
 
 /**
  * Describes the enum scout.v1.UsageMetric.
  */
 export const UsageMetricSchema: GenEnum<UsageMetric> = /*@__PURE__*/
-  enumDesc(file_scout_v1_stats, 2);
+  enumDesc(file_scout_v1_stats, 3);
 
 /**
  * UsageRequestsSource says where requests and limits come from.
@@ -1532,7 +2006,7 @@ export enum UsageRequestsSource {
  * Describes the enum scout.v1.UsageRequestsSource.
  */
 export const UsageRequestsSourceSchema: GenEnum<UsageRequestsSource> = /*@__PURE__*/
-  enumDesc(file_scout_v1_stats, 3);
+  enumDesc(file_scout_v1_stats, 4);
 
 /**
  * UsageSource says where the response's data came from.
@@ -1572,7 +2046,7 @@ export enum UsageSource {
  * Describes the enum scout.v1.UsageSource.
  */
 export const UsageSourceSchema: GenEnum<UsageSource> = /*@__PURE__*/
-  enumDesc(file_scout_v1_stats, 4);
+  enumDesc(file_scout_v1_stats, 5);
 
 /**
  * UsageFamily is the metric family node CPU and memory came from.
@@ -1604,7 +2078,7 @@ export enum UsageFamily {
  * Describes the enum scout.v1.UsageFamily.
  */
 export const UsageFamilySchema: GenEnum<UsageFamily> = /*@__PURE__*/
-  enumDesc(file_scout_v1_stats, 5);
+  enumDesc(file_scout_v1_stats, 6);
 
 /**
  * @generated from service scout.v1.StatsService
@@ -1654,6 +2128,34 @@ export const StatsService: GenService<{
     methodKind: "unary";
     input: typeof GetUsageHistoryRequestSchema;
     output: typeof GetUsageHistoryResponseSchema;
+  },
+  /**
+   * ListNodeGroupLabels returns the labels the cluster's nodes can be grouped
+   * by over time, each with whether the metrics store has it. The caller must
+   * be allowed to list nodes. Never an error for a missing store: source says
+   * so. Errors: as GetUsageHistory.
+   *
+   * @generated from rpc scout.v1.StatsService.ListNodeGroupLabels
+   */
+  listNodeGroupLabels: {
+    methodKind: "unary";
+    input: typeof ListNodeGroupLabelsRequestSchema;
+    output: typeof ListNodeGroupLabelsResponseSchema;
+  },
+  /**
+   * GetNodeGroupUsage returns the allocatable, requested and used CPU and
+   * memory of the cluster's nodes over a window, summed by the values of node
+   * labels. A node counts in the group its labels gave it at each point. The
+   * caller must be allowed to list nodes. Never an error for a missing store or
+   * a label the store does not have: source and missing_labels say so.
+   * Errors: as GetUsageHistory.
+   *
+   * @generated from rpc scout.v1.StatsService.GetNodeGroupUsage
+   */
+  getNodeGroupUsage: {
+    methodKind: "unary";
+    input: typeof GetNodeGroupUsageRequestSchema;
+    output: typeof GetNodeGroupUsageResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_scout_v1_stats, 0);

@@ -74,6 +74,19 @@ type Cluster struct {
 	// serialized; NOT preserved across RefreshConfig (re-derived next tick);
 	// MUST be copied in Clone().
 	unreachableOverlay bool `json:"-"`
+
+	// checks: how the background passes check the cluster, for /debug/clusters.
+	// Guarded by clustersMutex; NOT serialized.
+	checks clusterChecks
+}
+
+// clusterChecks tells a cluster that is checked from one whose status is only
+// left standing: the overlay passes (unverified_reach, healthy_reach) never
+// move LastCheck, and reach moves it only when the status changes.
+type clusterChecks struct {
+	bucket string    // the arm of the last pass that took it (recordWorkItem)
+	at     time.Time // when that pass was done with it
+	dialed time.Time // the last pass that went by a dial of its API server alone
 }
 
 // Interfaces for dependencies (to avoid import cycles)

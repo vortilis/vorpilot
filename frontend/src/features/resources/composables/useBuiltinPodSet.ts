@@ -49,6 +49,7 @@ import type { BuiltinMode } from '@/stores/yamlTemplatesStore'
 import { validateYamlSyntax } from '@/features/resources/utils/yamlValidation'
 import { checkResourcesExist } from '@/features/resources/utils/yamlDelete'
 import {
+  applyFailureText,
   partitionDryRunFailures,
   buildConfirmNotes,
   collectManifestServiceAccounts,
@@ -62,6 +63,7 @@ import {
 import type { ResourceRef } from '@/composables/keyboard/types'
 import type { ApplyManifestResponse, BulkActionUpdate, ResourceApplyResult } from '@/services/adapters/types'
 import { applyWarnings, confirmWarningLines, type ApplyWarnings } from '@/lib/applyWarnings'
+import { confirmedPreviews, deployPreviewView, olderHubNote, removesFields, withChangedValues } from '@/lib/deployPreview'
 
 // ============================================================
 // Constants and pure helpers
@@ -377,7 +379,7 @@ export function useBuiltinPodSet() {
     await dialogStore.confirm({
       title: failures.length === results.length ? 'Deploy failed' : 'Deploy partially failed',
       message: hint ? `${message}\n\n${hint}` : message,
-      resourceNames: failures.map((r) => `${r.kind}/${r.name}: ${r.errorMessage ?? ''}`),
+      resourceNames: failures.map((r) => `${r.kind}/${r.name}: ${applyFailureText(r)}`),
       confirmLabel: 'Close',
       danger: true,
       wide: true,
@@ -407,7 +409,7 @@ export function useBuiltinPodSet() {
     // [2] Dry-run and the failures that still count. The set creates its own
     //     ServiceAccount: the Pod's "service account not found" is expected.
     const providedServiceAccounts = collectManifestServiceAccounts(validateYamlSyntax(manifest).documents)
-    const dryRun = () => client.applyManifest!({ clusterId, manifest, dryRun: true, force: false })
+    const dryRun = () => client.applyManifest!({ clusterId, manifest, dryRun: true, force: false, removeMissing: true })
     const classify = async (result: ApplyManifestResponse) => {
       const partition = partitionDryRunFailures(result, providedNamespaces, providedServiceAccounts)
       const allFailedCount = (result.results ?? []).filter((r) => r.status === 'FAILED').length
@@ -451,16 +453,20 @@ export function useBuiltinPodSet() {
     if (updated > 0) parts.push(`${updated} to update`)
     if (unchanged > 0) parts.push(`${unchanged} unchanged`)
     if (plan.pods.size > 0) parts.push(`${plan.pods.size} to recreate`)
-    const shownWarnings = applyWarnings(results)
+    const warnings = applyWarnings(results)
+    // A recreated Pod is written anew: what an update would take from it says nothing
+    const updates = results.map((r) => (recreateNote(plan, r) ? { ...r, preview: undefined } : r))
+    const deployPreview = deployPreviewView(updates)
 
     const { result: confirmResult, checkboxValue: forceChecked } = await dialogStore.confirmWithCheckbox({
       title: input.confirm.title,
       message: parts.join(', ') || input.confirm.emptyMessage(results.length),
       resourceNames: results.map((r) => `${r.kind}/${r.name} ${recreateNote(plan, r) ?? `(${(r.action ?? 'unknown').toLowerCase()})`}`),
-      notes: infoLines,
-      clusterWarnings: confirmWarningLines(shownWarnings),
+      notes: [...infoLines, ...olderHubNote(results)],
+      deployPreview,
+      clusterWarnings: confirmWarningLines(warnings),
       confirmLabel: 'Deploy',
-      danger: updated > 0 || plan.pods.size > 0,
+      danger: updated > 0 || plan.pods.size > 0 || removesFields(deployPreview),
       checkbox: {
         label: 'Force apply (override conflicting field owners)',
         defaultChecked: false, // no silent ownership theft by default
@@ -471,8 +477,14 @@ export function useBuiltinPodSet() {
 
     // [5] Recreate, then apply
     await recreatePods([...plan.pods.values()], clusterId)
-    const result = await client.applyManifest({ clusterId, manifest, dryRun: false, force: forceChecked })
-    return { status: 'applied', result, hintShown, planned: results.length, shownWarnings }
+    const result = await client.applyManifest({
+      clusterId, manifest, dryRun: false, force: forceChecked,
+      removeMissing: true, confirmed: confirmedPreviews(updates),
+    })
+    return {
+      status: 'applied', result, hintShown, planned: results.length,
+      shownWarnings: withChangedValues(warnings, updates),
+    }
   }
 
   return {

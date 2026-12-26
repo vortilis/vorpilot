@@ -8,7 +8,6 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"sync"
 
 	"vortilis.com/vorpilot/internal/core/topology"
 )
@@ -28,9 +27,8 @@ func (m *ServiceMatcher) Kinds() []string {
 
 // Match finds related resources for a Service node.
 // Relations:
-// - Down: selector → Pods (collapsed summary)
-// - Down (transitive): Pods → Controller (via ownerRef)
-// - Up (reverse): Ingress matching backend.service.name
+// - Down: selector → what runs the Pods, or a Pod nothing runs
+// - Up (reverse): Ingresses and Gateway API routes with this backend
 // - Side: ExternalName target (if type=ExternalName)
 func (m *ServiceMatcher) Match(
 	ctx context.Context,
@@ -67,6 +65,9 @@ func (m *ServiceMatcher) Match(
 		m.appendSelectorWorkloads(ctx, node, crawler, selector, result, opts)
 	}
 	m.appendServiceReverseRoutes(node, listResults, result)
+	if showsRoutes(opts) {
+		appendGatewayRoutes(ctx, node, crawler, opts, result)
+	}
 	endpointSlices := listResults["endpointslices"]
 	for _, endpointSlice := range endpointSlices {
 		appendRelatedNode(result, endpointSlice, node.ID, endpointSlice.ID, topology.RelationSelects)
@@ -92,6 +93,14 @@ func (m *ServiceMatcher) Match(
 	return result, nil
 }
 
+// showsRoutes says whether to look for what sends traffic to the Service: when
+// it is the root, or the workload it serves is. Of a Service reached another
+// way, from one of its routes, the others would only crowd the graph.
+func showsRoutes(opts topology.BuildOptions) bool {
+	return opts.IncludeNetwork &&
+		(opts.CurrentDepth == 0 || opts.CurrentDepth == 1 && opts.RootGroup == topology.GroupWorkload)
+}
+
 func (m *ServiceMatcher) serviceListRequests(
 	node *topology.Node,
 	selector map[string]string,
@@ -104,9 +113,12 @@ func (m *ServiceMatcher) serviceListRequests(
 			LabelSelector: selectorMapToString(selector),
 		})
 	}
+	if showsRoutes(opts) {
+		requests = append(requests,
+			topology.ListRequest{Key: "ingresses", ResourceType: "ingresses", Namespace: node.Namespace})
+	}
 	if opts.IncludeNetwork && opts.CurrentDepth == 0 {
 		requests = append(requests,
-			topology.ListRequest{Key: "ingresses", ResourceType: "ingresses", Namespace: node.Namespace},
 			topology.ListRequest{Key: "validatingwebhooks", ResourceType: "validatingwebhookconfigurations"},
 			topology.ListRequest{Key: "mutatingwebhooks", ResourceType: "mutatingwebhookconfigurations"},
 		)
@@ -132,7 +144,8 @@ func (m *ServiceMatcher) appendPodControllers(
 		return false
 	}
 	node.Summary["pods"] = summarizePods(pods)
-	controllers := m.findControllers(ctx, crawler, pods, opts)
+	controllers, errors := topology.TopOwners(ctx, crawler, pods, opts.MaxConcurrent)
+	result.Errors = append(result.Errors, errors...)
 	for _, controller := range controllers {
 		appendRelatedNode(result, controller, node.ID, controller.ID, topology.RelationSelects)
 	}
@@ -201,63 +214,6 @@ func (m *ServiceMatcher) parseSelector(spec map[string]any) map[string]string {
 		}
 	}
 	return result
-}
-
-// findControllers finds unique controllers from pods' ownerReferences.
-func (m *ServiceMatcher) findControllers(
-	ctx context.Context,
-	crawler topology.Crawler,
-	pods []*topology.Node,
-	opts topology.BuildOptions,
-) []*topology.Node {
-	// Collect unique owner references
-	ownerSet := make(map[string]topology.ResourceRef)
-
-	for _, pod := range pods {
-		ownerRefs := crawler.ParseOwnerReferences(pod.Object)
-		for _, ref := range ownerRefs {
-			key := fmt.Sprintf("%s/%s/%s", ref.Kind, pod.Namespace, ref.Name)
-			if _, exists := ownerSet[key]; !exists {
-				ownerSet[key] = topology.ResourceRef{
-					ResourceType: crawler.KindToResourceType(ref.Kind),
-					Namespace:    pod.Namespace,
-					Name:         ref.Name,
-				}
-			}
-		}
-	}
-
-	if len(ownerSet) == 0 {
-		return nil
-	}
-
-	// Fetch all owners
-	requests := make([]topology.ResourceRef, 0, len(ownerSet))
-	for _, ref := range ownerSet {
-		requests = append(requests, ref)
-	}
-
-	results, _ := crawler.GetResourcesBatch(ctx, requests, opts.MaxConcurrent)
-
-	// Climb up to find top-level controllers (e.g., RS → Deployment)
-	var finalControllers []*topology.Node
-	var mu sync.Mutex
-	var wg sync.WaitGroup
-
-	for _, owner := range results {
-		owner := owner
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			topController := climbOwnerChain(ctx, crawler, owner, opts)
-			mu.Lock()
-			finalControllers = append(finalControllers, topController)
-			mu.Unlock()
-		}()
-	}
-	wg.Wait()
-
-	return finalControllers
 }
 
 // findWorkloadsBySelector finds workloads whose selector matches Service selector.

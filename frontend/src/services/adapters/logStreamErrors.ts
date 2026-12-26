@@ -20,6 +20,15 @@ export const DESKTOP_CREDENTIALS_REJECTED_MESSAGE = 'The cluster rejected its cr
 export const SERVER_CREDENTIALS_REJECTED_MESSAGE =
   'The cluster rejected the server\'s credentials. Ask an administrator to renew them, then retry.'
 
+/**
+ * The panel's text for a request Scout refuses as invalid, such as one from an
+ * address without a namespace. `reason` is Scout's own words, which Desktop
+ * gets inside the text of the gRPC error.
+ */
+export function invalidLogRequestMessage(reason: string): string {
+  return `The logs cannot be requested: ${reason.replace(/^.*\bdesc = /s, '')}.`
+}
+
 /** Whether a FailedPrecondition's text is Scout's rejected-credential answer. */
 export function rejectsClusterCredentials(text: string): boolean {
   return text.includes(CLUSTER_CREDENTIALS_REJECTED)

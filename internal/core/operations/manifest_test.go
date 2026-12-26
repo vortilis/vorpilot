@@ -262,7 +262,6 @@ func createTestHandler() *OperationHandler {
 	handler := &OperationHandler{
 		clientPool:     nil, // Not used in unit tests
 		clusterManager: clusterManager,
-		fieldManager:   "",
 		logger:         logger,
 	}
 

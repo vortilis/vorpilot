@@ -6,8 +6,9 @@
  * - YAML syntax validation
  * - Namespace warnings and injection
  * - Dry-run validation
- * - User confirmation with force apply checkbox, and the API server's
- *   warnings of the dry-run in it
+ * - User confirmation with force apply checkbox, what the file no longer has
+ *   and the cluster therefore loses (lib/deployPreview.ts), and the API
+ *   server's warnings of the dry-run
  * - Apply with partial success support
  * - A notice with the warnings the write drew beyond those
  *   (useApplyWarningsNotice)
@@ -35,6 +36,7 @@ import { injectNamespaceToManifest } from '@/features/resources/utils/yamlNamesp
 import { sortDocsByApplyPriority } from '@/features/resources/utils/yamlApplyOrder'
 import { expandManifestLists } from '@/features/resources/utils/yamlListExpand'
 import {
+  applyFailureText,
   collectManifestNamespaces,
   collectManifestServiceAccounts,
   collectManifestKinds,
@@ -47,6 +49,7 @@ import {
 } from '@/features/resources/composables/useBuiltinPodSet'
 import type { ApplyManifestResponse } from '@/services/adapters/types'
 import { APPLY_WARNED_TITLE, applyWarnings, confirmWarningLines, type ApplyWarnings } from '@/lib/applyWarnings'
+import { confirmedPreviews, deployPreviewView, olderHubNote, removesFields, withChangedValues } from '@/lib/deployPreview'
 import { useApplyWarningsNotice } from '@/composables/useApplyWarningsNotice'
 import type { YamlEditorProps, YamlEditorStateReturn } from './types'
 import type { YamlTemplate } from '@/stores/yamlTemplatesStore'
@@ -174,6 +177,7 @@ export function useYamlDeploy(options: YamlDeployOptions) {
           manifest: manifestSorted,
           dryRun: true,
           force: false, // surface conflicts honestly; do not pre-resolve ownership
+          removeMissing: true,
         })
 
         // Partition dry-run failures: drop false positives for namespaces and
@@ -206,7 +210,9 @@ export function useYamlDeploy(options: YamlDeployOptions) {
         if (updated > 0) parts.push(`${updated} to update`)
         if (unchanged > 0) parts.push(`${unchanged} unchanged`)
         const detailMessage = parts.join(', ')
-        shownWarnings = applyWarnings(results)
+        const dryRunWarnings = applyWarnings(results)
+        shownWarnings = withChangedValues(dryRunWarnings, results)
+        const deployPreview = deployPreviewView(results)
 
         // [6] User confirmation with force apply checkbox
         const { result: confirmResult, checkboxValue: forceChecked } = await dialogStore.confirmWithCheckbox({
@@ -215,10 +221,11 @@ export function useYamlDeploy(options: YamlDeployOptions) {
           resourceNames: results.map(
             (r) => `${r.kind}/${r.name} (${(r.action ?? 'unknown').toLowerCase()})`
           ),
-          notes,
-          clusterWarnings: confirmWarningLines(shownWarnings),
+          notes: [...notes, ...olderHubNote(results)],
+          deployPreview,
+          clusterWarnings: confirmWarningLines(dryRunWarnings),
           confirmLabel: 'Deploy',
-          danger: updated > 0,
+          danger: updated > 0 || removesFields(deployPreview),
           checkbox: {
             label: 'Force apply (override conflicting field owners)',
             defaultChecked: false, // no silent ownership theft by default
@@ -233,6 +240,8 @@ export function useYamlDeploy(options: YamlDeployOptions) {
           manifest: manifestSorted,
           dryRun: false,
           force: forceChecked,
+          removeMissing: true,
+          confirmed: confirmedPreviews(results),
         })
       }
 
@@ -249,7 +258,7 @@ export function useYamlDeploy(options: YamlDeployOptions) {
         await podSet.showApplyFailures(result, hint)
       } else if (failedCount > 0 || failedResources.length > 0) {
         for (const r of failedResources) {
-          showError(`${r.kind}/${r.name}`, r.errorMessage || 'Failed to apply')
+          showError(`${r.kind}/${r.name}`, applyFailureText(r))
         }
       }
 
@@ -259,7 +268,7 @@ export function useYamlDeploy(options: YamlDeployOptions) {
         clusterId: targetClusterId,
         title: APPLY_WARNED_TITLE,
         before: shownWarnings,
-        after: applyWarnings(result.results),
+        after: withChangedValues(applyWarnings(result.results), result.results),
       })
 
       // Show success notification (keep manifest in editor for re-deploy)

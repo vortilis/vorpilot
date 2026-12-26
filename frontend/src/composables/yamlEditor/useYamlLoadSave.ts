@@ -7,7 +7,7 @@
  *   confirmation shows the API server's warnings of the dry-run, and the
  *   warnings the write drew beyond them follow as a notice
  *   (useApplyWarningsNotice)
- * - Conflict resolution (reload/force apply — its notice has every warning of
+ * - Conflict resolution (reload/overwrite — its notice has every warning of
  *   the write, there was no dry-run); notices are held while the conflict
  *   dialog is open
  * - View mode toggle (full/clean)
@@ -15,7 +15,7 @@
  * Extracted from useYamlOperations.ts as part of large file refactoring.
  */
 import { getCurrentScope, onScopeDispose, toValue, watch } from 'vue'
-import { parseManifest, stringifyManifest } from '@/lib/manifestYaml'
+import { parseManifest, sameManifest, stringifyManifest } from '@/lib/manifestYaml'
 import { useScoutClient } from '@/services/scoutClient'
 import { useNotifications } from '@/composables/useNotifications'
 import { useActionDialogsStore, type ConfirmResult } from '@/stores/actionDialogsStore'
@@ -26,8 +26,11 @@ import {
   type ClassificationResult,
 } from '@/features/resources/utils/yamlValidation'
 import { partitionDryRunFailures, buildConflictLines } from '@/features/resources/utils/dryRunNamespace'
-import type { ApplyManifestResponse, ApplyMode } from '@/services/adapters/types-actions'
+import type { ApplyManifestResponse, ApplyMode, ConfirmedPreview, ResourceApplyResult } from '@/services/adapters/types-actions'
 import { APPLY_WARNED_TITLE, applyWarnings, confirmWarningLines } from '@/lib/applyWarnings'
+import {
+  confirmedPreviews, deployPreviewView, olderHubNote, ownerName, removesFields, withChangedValues,
+} from '@/lib/deployPreview'
 import { useApplyWarningsNotice } from '@/composables/useApplyWarningsNotice'
 import type { YamlEditorProps, YamlEditorStateReturn, YamlValidationReturn, MonacoEditorReturn, ConflictGroup } from './types'
 import { useDeployValidation } from './useDeployValidation'
@@ -42,6 +45,28 @@ interface YamlLoadSaveOptions {
   editor: MonacoEditorReturn
   onSaved: () => void
 }
+
+/** The object as the cluster has it: the text of a view, its version, and the clean text for conflict checks. */
+interface ReadObject {
+  text: string
+  resourceVersion: string
+  clean: string
+}
+
+/**
+ * What a text to be written was made over: the clean text of the object, its
+ * version and the view. Taken with the text and never read anew: the editor may
+ * show something else by the time of the write.
+ */
+interface SeenObject {
+  manifest: string
+  resourceVersion: string
+  /** The text is of the Clean view: it lacks what that view hides. */
+  fromExport: boolean
+}
+
+/** How many times one write is tried over versions that differ only in hidden fields. */
+const REPLACE_ATTEMPTS = 3
 
 /**
  * Load, save, and conflict resolution composable.
@@ -95,6 +120,28 @@ export function useYamlLoadSave(options: YamlLoadSaveOptions) {
   // Load Operations
   // ═══════════════════════════════════════════════════════════════════════════
 
+  async function readObject(viewMode: 'full' | 'clean'): Promise<ReadObject> {
+    if (!client.getManifest) {
+      throw new Error('getManifest not supported by this adapter')
+    }
+    if (viewMode === 'clean') {
+      const { manifest, resourceVersion } = await client.getManifest(buildManifestRequest(true))
+      return { text: manifest, resourceVersion, clean: manifest }
+    }
+    const [display, clean] = await Promise.all([
+      client.getManifest(buildManifestRequest(false)),
+      client.getManifest(buildManifestRequest(true)),
+    ])
+    return { text: display.manifest, resourceVersion: display.resourceVersion, clean: clean.manifest }
+  }
+
+  function takeObject(read: ReadObject): void {
+    state.originalManifest.value = read.text
+    state.editedManifest.value = read.text
+    state.resourceVersion.value = read.resourceVersion
+    state.cleanSnapshot.value = read.clean
+  }
+
   /**
    * Load manifest from server.
    */
@@ -103,30 +150,7 @@ export function useYamlLoadSave(options: YamlLoadSaveOptions) {
     state.loadError.value = null
 
     try {
-      if (!client.getManifest) {
-        throw new Error('getManifest not supported by this adapter')
-      }
-
-      const isClean = state.viewMode.value === 'clean'
-
-      if (isClean) {
-        // Clean mode: single request — display and snapshot are identical
-        const result = await client.getManifest(buildManifestRequest(true))
-        state.originalManifest.value = result.manifest
-        state.editedManifest.value = result.manifest
-        state.resourceVersion.value = result.resourceVersion
-        state.cleanSnapshot.value = result.manifest
-      } else {
-        // Full mode: parallel requests for display (full) and snapshot (clean)
-        const [displayResult, cleanResult] = await Promise.all([
-          client.getManifest(buildManifestRequest(false)),
-          client.getManifest(buildManifestRequest(true)),
-        ])
-        state.originalManifest.value = displayResult.manifest
-        state.editedManifest.value = displayResult.manifest
-        state.resourceVersion.value = displayResult.resourceVersion
-        state.cleanSnapshot.value = cleanResult.manifest
-      }
+      takeObject(await readObject(state.viewMode.value))
 
       // Update editor content
       editor.setValue(state.editedManifest.value)
@@ -154,26 +178,169 @@ export function useYamlLoadSave(options: YamlLoadSaveOptions) {
   /**
    * Content-based conflict detection.
    * Compares current clean manifest from server against saved cleanSnapshot.
+   * Throws when it cannot be read: a deleted object or a cluster out of reach
+   * is no edit by someone else (objectFailure).
    */
   async function checkForConflict(): Promise<boolean> {
-    try {
-      if (!client.getManifest) return false
-      const current = await client.getManifest(buildManifestRequest(true))
-      return current.manifest !== state.cleanSnapshot.value
-    } catch {
-      return true // Resource deleted or unreachable = treat as conflict
+    if (!client.getManifest) return false
+    const current = await client.getManifest(buildManifestRequest(true))
+    if (current.manifest !== state.cleanSnapshot.value) return true
+    // A newer version differs only in what the Clean view hides (the status, as
+    // a rule), and a write from that view keeps it: the text is of that version
+    // too. The Full view shows those fields, and would write the old ones.
+    if (state.viewMode.value === 'clean') state.resourceVersion.value = current.resourceVersion
+    return false
+  }
+
+  /**
+   * Replaces the edited object as a whole with text (UPDATE) over the version in
+   * seen. From the Clean view a conflict is one only when what that view shows
+   * has changed: a new status alone gives a new version, and the write is
+   * repeated over it. Any other conflict is thrown, nothing written.
+   */
+  async function replaceObject(text: string, seen: SeenObject, dryRun: boolean): Promise<ApplyManifestResponse> {
+    if (!client.applyManifest || !client.getManifest) {
+      throw new Error('applyManifest not supported by this adapter')
+    }
+    const { fromExport } = seen
+    let version = seen.resourceVersion
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await client.applyManifest({
+          clusterId: toValue(props).resource!.clusterId,
+          manifest: injectResourceVersion(text, version),
+          dryRun,
+          mode: 'UPDATE',
+          force: false,
+          fromExport,
+        })
+      } catch (err: unknown) {
+        if (!fromExport || attempt === REPLACE_ATTEMPTS || !classifyGrpcError(err).isConflict) throw err
+        const current = await client.getManifest(buildManifestRequest(true))
+        if (current.manifest !== seen.manifest) throw err
+        version = current.resourceVersion
+      }
     }
   }
 
   /**
-   * Refresh clean snapshot after successful save/forceApply.
+   * Several documents (or a renamed object): each by a server-side apply that
+   * removes what we wrote before and the text no longer has.
    */
-  async function refreshCleanSnapshot(): Promise<void> {
+  async function applyDocuments(
+    text: string,
+    fromExport: boolean,
+    how: { dryRun: boolean; force: boolean; confirmed?: ConfirmedPreview[] },
+  ): Promise<ApplyManifestResponse> {
+    if (!client.applyManifest) {
+      throw new Error('applyManifest not supported by this adapter')
+    }
+    return client.applyManifest({
+      clusterId: toValue(props).resource!.clusterId,
+      manifest: text,
+      mode: 'SERVER_SIDE_APPLY',
+      fromExport,
+      removeMissing: true,
+      ...how,
+    })
+  }
+
+  /**
+   * Overwrites with several documents: what they no longer have is shown and
+   * agreed to first, as for a deploy. undefined: the person said no.
+   */
+  async function overwriteDocuments(text: string, fromExport: boolean): Promise<ApplyManifestResponse | undefined> {
+    const preview = await applyDocuments(text, fromExport, { dryRun: true, force: true })
+    const results = preview.results ?? []
+    const deployPreview = deployPreviewView(results)
+    const notes = olderHubNote(results)
+    if (removesFields(deployPreview) || notes.length > 0) {
+      const agreed = await dialogStore.confirm({
+        title: 'Overwrite with my changes?',
+        message: notes.length > 0 ? '' : 'Fields your text no longer has leave the cluster.',
+        resourceNames: results.map((r) => `${r.kind}/${r.name}`),
+        notes,
+        deployPreview,
+        confirmLabel: 'Overwrite',
+        danger: true,
+      })
+      if (agreed !== 'confirm') return undefined
+    }
+    return applyDocuments(text, fromExport, { dryRun: false, force: true, confirmed: confirmedPreviews(results) })
+  }
+
+  /**
+   * Why the object could not be read or replaced, in plain words. "Not found"
+   * may also be of the cluster or the kind: the API server names the object.
+   */
+  function objectFailure(err: unknown): string {
+    const { code, friendlyMessage } = classifyGrpcError(err)
+    const name = toValue(props).resource?.name
+    return code === 'not_found' && friendlyMessage.includes(`"${name}" not found`)
+      ? 'This object no longer exists in the cluster. Your text is still in the editor.'
+      : friendlyMessage
+  }
+
+  /**
+   * Some documents of an apply were not written: names them and why. The
+   * editor keeps its text as unsaved. A document whose object changed in the
+   * cluster, or whose fields others own, opens the conflict dialog instead.
+   * When the edited object itself was written, the next save is over what it is
+   * now: our own write is no conflict.
+   */
+  async function reportNotWritten(title: string, result: ApplyManifestResponse, sent: string): Promise<void> {
+    const failed = (result.results ?? []).filter((r) => r.status === 'FAILED')
+    const conflictGroups = groupConflictsByDocument(result)
+    if (conflictGroups.length > 0) {
+      state.conflictDetails.value = conflictGroups
+      state.showConflictDialog.value = true
+      warning(
+        'Field ownership conflict',
+        `${conflictGroups.length} resource(s) have fields owned by another manager`
+      )
+    } else if (failed.some((r) => r.reason === 'Conflict')) {
+      state.showConflictDialog.value = true
+      warning('Resource changed on server', failed.map((r) => `${r.kind}/${r.name}`).join(', '))
+    } else {
+      const total = result.total ?? 1
+      const causes = failed.map((r) => `${r.kind}/${r.name}: ${r.errorMessage || 'not applied'}`)
+      showError(title, total > 1 && causes.length > 0
+        ? `${causes.length} of ${total} resources not applied. ${causes.join('; ')}`
+        : result.message)
+    }
+    const edited = validation.originalIdentity.value
+    const editedWritten = (result.results ?? []).some((r) =>
+      r.status !== 'FAILED' && r.kind === edited?.kind && r.name === edited?.name && r.namespace === (edited?.namespace ?? ''))
+    if (editedWritten) await showWritten(sent, false)
+  }
+
+  /** One document, the edited object itself: written as a whole (UPDATE); all else by server-side apply. */
+  function isSingleExistingEdit(classification: ClassificationResult): boolean {
+    return classification.documents.length === 1 &&
+      classification.editCount === 1 &&
+      classification.createCount === 0 &&
+      !classification.hasIdentityChanges
+  }
+
+  /**
+   * After a write: the editor shows the object as the cluster has it now.
+   * Others may have changed it since (a finalizer, a default, a webhook), and
+   * the next save of the old text would delete that without a word. sent is the
+   * text that was written; alone: it was the edited object alone, not several
+   * documents, which stay in the editor.
+   */
+  async function showWritten(sent: string, alone: boolean): Promise<void> {
     try {
-      if (!client.getManifest) return
-      const result = await client.getManifest(buildManifestRequest(true))
-      state.cleanSnapshot.value = result.manifest
-      state.resourceVersion.value = result.resourceVersion
+      const now = await readObject(state.viewMode.value)
+      if (alone && state.editedManifest.value === sent) {
+        takeObject(now)
+        if (now.text !== sent) editor.replaceValue(now.text)
+      } else if (!alone || sameManifest(sent, now.clean)) {
+        state.cleanSnapshot.value = now.clean
+        state.resourceVersion.value = now.resourceVersion
+      }
+      // Else the person typed on, and the object is not what was sent: the old
+      // snapshot stays, and the next save asks.
     } catch {
       // Non-critical: next save will detect conflict if needed
     }
@@ -184,10 +351,29 @@ export function useYamlLoadSave(options: YamlLoadSaveOptions) {
   // ═══════════════════════════════════════════════════════════════════════════
 
   /**
+   * One write at a time, from its first check to the reading of what it made: a
+   * second one would meet the first as someone else's change.
+   */
+  async function whileSaving(write: () => Promise<void>): Promise<void> {
+    if (state.saving.value) return
+    state.saving.value = true
+    try {
+      await write()
+    } finally {
+      state.saving.value = false
+    }
+  }
+
+  /**
    * Save manifest (for edit mode, not createMode).
    */
-  async function saveManifest(): Promise<void> {
+  function saveManifest(): Promise<void> {
+    return whileSaving(saveEdited)
+  }
+
+  async function saveEdited(): Promise<void> {
     const propsValue = toValue(props)
+    const sent = state.editedManifest.value
 
     // Guard: saveManifest is for edit mode only
     if (!propsValue.resource) {
@@ -196,7 +382,7 @@ export function useYamlLoadSave(options: YamlLoadSaveOptions) {
     }
 
     // [1] Validate YAML syntax
-    const validationResult = validateYamlSyntax(state.editedManifest.value)
+    const validationResult = validateYamlSyntax(sent)
     if (!validationResult.valid) {
       showError('Cannot save', 'Fix YAML syntax errors first')
       return
@@ -218,7 +404,13 @@ export function useYamlLoadSave(options: YamlLoadSaveOptions) {
 
     // [4] Conflict check (only for EDIT documents)
     if (classification.editCount > 0) {
-      const hasConflict = await checkForConflict()
+      let hasConflict: boolean
+      try {
+        hasConflict = await checkForConflict()
+      } catch (err: unknown) {
+        showError('Cannot save', objectFailure(err))
+        return
+      }
       if (hasConflict) {
         state.showConflictDialog.value = true
         warning('Conflict detected', 'Resource was modified while you were editing')
@@ -227,34 +419,23 @@ export function useYamlLoadSave(options: YamlLoadSaveOptions) {
     }
 
     // Single existing resource → UPDATE (optimistic-lock PUT); else SSA.
-    const isSingleExistingEdit =
-      classification.documents.length === 1 &&
-      classification.editCount === 1 &&
-      classification.createCount === 0 &&
-      !classification.hasIdentityChanges
-    const applyMode: ApplyMode = isSingleExistingEdit ? 'UPDATE' : 'SERVER_SIDE_APPLY'
+    const applyMode: ApplyMode = isSingleExistingEdit(classification) ? 'UPDATE' : 'SERVER_SIDE_APPLY'
+    const clusterId = propsValue.resource.clusterId
+    const seen: SeenObject = {
+      manifest: state.cleanSnapshot.value,
+      resourceVersion: state.resourceVersion.value,
+      fromExport: state.viewMode.value === 'clean',
+    }
 
-    // Inject the captured resourceVersion for optimistic locking on the UPDATE
-    // path. resourceVersion already lives in state (captured at load) — no new fetch.
-    const manifestForApply =
-      applyMode === 'UPDATE'
-        ? injectResourceVersion(state.editedManifest.value, state.resourceVersion.value)
-        : state.editedManifest.value
+    // One path for the dry-run and the write: the dry-run validates the ACTUAL one.
+    async function write(dryRun: boolean, force: boolean, confirmed?: ConfirmedPreview[]): Promise<ApplyManifestResponse> {
+      if (applyMode === 'UPDATE') return replaceObject(sent, seen, dryRun)
+      return applyDocuments(sent, seen.fromExport, { dryRun, force, confirmed })
+    }
 
     // [5] Dry-run validation
-    state.saving.value = true
     try {
-      if (!client.applyManifest) {
-        throw new Error('applyManifest not supported by this adapter')
-      }
-
-      const dryRunResult = await client.applyManifest({
-        clusterId: propsValue.resource.clusterId,
-        manifest: manifestForApply,
-        dryRun: true,
-        mode: applyMode, // dry-run validates the ACTUAL path
-        force: false, // surface conflicts honestly
-      })
+      const dryRunResult = await write(true, false) // no force: surface conflicts honestly
 
       // Field-ownership conflicts (SSA only) are not errors: the confirm dialog
       // lists them under its Force apply checkbox. Apply Anyway skips the rest
@@ -267,7 +448,11 @@ export function useYamlLoadSave(options: YamlLoadSaveOptions) {
         if (!applyAnyway) return
       }
 
-      const shownWarnings = applyWarnings(dryRunResult.results)
+      const dryRunResults = dryRunResult.results ?? []
+      const dryRunWarnings = applyWarnings(dryRunResults)
+      // Of several documents; one object is replaced by exactly the text shown
+      const byApply = applyMode === 'SERVER_SIDE_APPLY'
+      const deployPreview = byApply ? deployPreviewView(dryRunResults) : undefined
 
       // [6] User confirmation. The "Force apply" checkbox only makes sense for the SSA
       // path (force-conflicts). UPDATE (PUT) has no force semantics — Scout ignores the
@@ -276,19 +461,20 @@ export function useYamlLoadSave(options: YamlLoadSaveOptions) {
       // the checkbox, defaulted OFF (force is an explicit opt-in).
       const confirmOptions = {
         title: 'Apply changes?',
-        message: buildApplyMessage(classification),
+        message: buildApplyMessage(classification, dryRunResults),
         resourceNames: classification.documents.map((d) =>
           d.identity ? `${d.identity.kind}/${d.identity.name}` : `Document ${d.index + 1}`
         ),
-        notes: buildConflictLines(conflicts),
-        clusterWarnings: confirmWarningLines(shownWarnings),
+        notes: [...buildConflictLines(conflicts), ...(byApply ? olderHubNote(dryRunResults) : [])],
+        deployPreview,
+        clusterWarnings: confirmWarningLines(dryRunWarnings),
         confirmLabel: 'Apply',
-        danger: false,
+        danger: removesFields(deployPreview),
       }
 
       let confirmResult: ConfirmResult
       let forceChecked = false
-      if (applyMode === 'SERVER_SIDE_APPLY') {
+      if (byApply) {
         const res = await dialogStore.confirmWithCheckbox({
           ...confirmOptions,
           checkbox: {
@@ -306,23 +492,17 @@ export function useYamlLoadSave(options: YamlLoadSaveOptions) {
       if (confirmResult !== 'confirm') return
 
       // [7] Apply — force only when the person checked it, which only the SSA
-      // branch offers; UPDATE (PUT) ignores it server-side anyway.
-      const result = await client.applyManifest({
-        clusterId: propsValue.resource.clusterId,
-        manifest: manifestForApply,
-        dryRun: false,
-        mode: applyMode, // identical mode to the dry-run
-        force: applyMode === 'UPDATE' ? false : forceChecked,
-      })
+      // branch offers.
+      const result = await write(false, forceChecked, confirmedPreviews(dryRunResults))
 
-      await handleApplyResult(result)
+      await handleApplyResult(result, sent, applyMode === 'UPDATE')
       // What the write drew beyond the confirmation's warnings. A conflict
       // opened by handleApplyResult holds the notice until it is resolved.
       warningsNotice.noticeUnseen({
-        clusterId: propsValue.resource.clusterId,
+        clusterId,
         title: APPLY_WARNED_TITLE,
-        before: shownWarnings,
-        after: applyWarnings(result.results),
+        before: withChangedValues(dryRunWarnings, dryRunResults),
+        after: withChangedValues(applyWarnings(result.results), result.results),
       })
     } catch (err: unknown) {
       // Route a thrown gRPC error by structured code (dual-transport).
@@ -330,12 +510,10 @@ export function useYamlLoadSave(options: YamlLoadSaveOptions) {
       if (cls.isConflict) {
         // Aborted = stale resourceVersion → reuse the existing conflict dialog machinery.
         state.showConflictDialog.value = true
-        warning('Resource changed on server', cls.friendlyMessage)
+        warning('Conflict detected', 'The object changed in the cluster while you were editing. Nothing was written.')
       } else {
-        showError('Apply failed', cls.friendlyMessage)
+        showError('Apply failed', objectFailure(err))
       }
-    } finally {
-      state.saving.value = false
     }
   }
 
@@ -348,7 +526,7 @@ export function useYamlLoadSave(options: YamlLoadSaveOptions) {
   function injectResourceVersion(manifest: string, resourceVersion: string): string {
     if (!resourceVersion) return manifest
     try {
-      const doc = parseManifest(manifest) as Record<string, unknown> | null
+      const doc = parseManifest(manifest, { exactIntegers: true }) as Record<string, unknown> | null
       if (!doc || typeof doc !== 'object') return manifest
       const metadata = (doc.metadata as Record<string, unknown> | undefined) ?? {}
       metadata.resourceVersion = resourceVersion
@@ -370,56 +548,78 @@ export function useYamlLoadSave(options: YamlLoadSaveOptions) {
     state.showConflictDialog.value = false
     state.conflictDetails.value = [] // clear surfaced conflicts on resolve
     await loadManifest()
+    // The reload made a new editor, and the focus left with the old one.
+    editor.focus()
+  }
+
+  /** Whether text is the edited object alone (isSingleExistingEdit). */
+  function isTheObjectAlone(text: string): boolean {
+    const identity = validation.originalIdentity.value
+    const { valid, documents } = validateYamlSyntax(text)
+    return valid && !!identity && isSingleExistingEdit(classifyDocuments(documents, identity))
   }
 
   /**
-   * Force apply (overwrite server version).
+   * "Overwrite with my changes": the object becomes the editor's text. One
+   * object is replaced as a whole, over the version the cluster has now: a
+   * server-side apply, forced or not, leaves the removed lines other managers
+   * own. Several documents go by a forced server-side apply (overwriteDocuments).
    */
-  async function forceApply(): Promise<void> {
-    const propsValue = toValue(props)
+  function forceApply(): Promise<void> {
+    return whileSaving(overwrite)
+  }
+
+  async function overwrite(): Promise<void> {
+    const clusterId = toValue(props).resource!.clusterId
+    const sent = state.editedManifest.value
+    const alone = isTheObjectAlone(sent)
+    const fromExport = state.viewMode.value === 'clean'
     state.showConflictDialog.value = false
     state.conflictDetails.value = [] // clear surfaced conflicts on resolve
-    state.saving.value = true
 
     try {
-      if (!client.applyManifest) {
+      if (!client.applyManifest || !client.getManifest) {
         throw new Error('applyManifest not supported by this adapter')
       }
 
-      const result = await client.applyManifest({
-        clusterId: propsValue.resource!.clusterId,
-        manifest: state.editedManifest.value,
-        force: true,
-      })
-      // No dry-run before a force apply: every warning of the write is new.
+      const result = alone
+        ? await replaceObject(sent, { ...await client.getManifest(buildManifestRequest(true)), fromExport }, false)
+        : await overwriteDocuments(sent, fromExport)
+      if (!result) return
+      // No warnings were shown before the write: every one of them is new.
       warningsNotice.noticeUnseen({
-        clusterId: propsValue.resource!.clusterId,
+        clusterId,
         title: APPLY_WARNED_TITLE,
-        after: applyWarnings(result.results),
+        after: withChangedValues(applyWarnings(result.results), result.results),
       })
 
-      if (result.success) {
+      if (allWritten(result)) {
         state.resourceVersion.value = result.resourceVersion ?? state.resourceVersion.value
-        state.originalManifest.value = state.editedManifest.value
+        state.originalManifest.value = sent
         // UNCHANGED is not a change — report an honest neutral state,
         // not a fake "Resource updated" success (no-fake-results constraint).
         // The notifier in scope exposes success/warning/showError (no info), so the
         // neutral channel is warning() with neutral copy.
         if (result.status === 'UNCHANGED') {
           warning('No changes', 'Resource already matches the applied manifest')
+        } else if (alone) {
+          success('Resource overwritten')
         } else {
-          success('Resource updated (forced)')
+          // Not "overwritten": an apply leaves the removed fields others own.
+          success('Applied', `${result.total ?? 1} resources applied with force`)
         }
-        onSaved()
-        await refreshCleanSnapshot()
+        await finishSaved(sent, alone)
       } else {
-        showError('Force apply failed', result.message)
+        await reportNotWritten('Overwrite failed', result, sent)
       }
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Unknown error'
-      showError('Force apply failed', message)
-    } finally {
-      state.saving.value = false
+      if (classifyGrpcError(err).isConflict) {
+        // Changed again between the read and the write: ask again.
+        state.showConflictDialog.value = true
+        warning('Conflict detected', 'The object changed again. Nothing was written.')
+      } else {
+        showError('Overwrite failed', objectFailure(err))
+      }
     }
   }
 
@@ -432,7 +632,8 @@ export function useYamlLoadSave(options: YamlLoadSaveOptions) {
    */
   async function toggleViewMode(newMode: 'full' | 'clean'): Promise<void> {
     const propsValue = toValue(props)
-    if (newMode === state.viewMode.value) return
+    // Not during a write: what it reads afterwards is for the view it began in.
+    if (newMode === state.viewMode.value || state.saving.value) return
 
     if (state.hasUnsavedChanges.value) {
       const confirmResult = await dialogStore.confirm({
@@ -446,27 +647,16 @@ export function useYamlLoadSave(options: YamlLoadSaveOptions) {
     }
 
     try {
-      if (!client.getManifest) throw new Error('getManifest not supported')
-
-      state.viewMode.value = newMode
-      const isClean = newMode === 'clean'
-
-      if (isClean) {
-        const result = await client.getManifest(buildManifestRequest(true))
-        state.originalManifest.value = result.manifest
-        state.editedManifest.value = result.manifest
-        state.resourceVersion.value = result.resourceVersion
-        state.cleanSnapshot.value = result.manifest
-      } else {
-        const [displayResult, cleanResult] = await Promise.all([
-          client.getManifest(buildManifestRequest(false)),
-          client.getManifest(buildManifestRequest(true)),
-        ])
-        state.originalManifest.value = displayResult.manifest
-        state.editedManifest.value = displayResult.manifest
-        state.resourceVersion.value = displayResult.resourceVersion
-        state.cleanSnapshot.value = cleanResult.manifest
+      // The mode changes with the text, never before it: a save tells the hub
+      // by the mode what the text lacks.
+      const text = state.editedManifest.value
+      const read = await readObject(newMode)
+      if (state.editedManifest.value !== text || state.saving.value) {
+        warning('View not switched', 'The text was edited or saved meanwhile. Try again.')
+        return
       }
+      state.viewMode.value = newMode
+      takeObject(read)
 
       // Update editor directly (without destroying container)
       if (editor.showDiff.value) {
@@ -502,7 +692,7 @@ export function useYamlLoadSave(options: YamlLoadSaveOptions) {
 
     if (classification.createCount > 0) {
       const creates = classification.documents.filter((d) => d.action === 'CREATE')
-      warnings.push(`Will create ${creates.length} new resource(s)`)
+      warnings.push(`${creates.length} more resource(s) will be applied besides the one you opened`)
     }
 
     const resourceNames = classification.documents
@@ -520,24 +710,29 @@ export function useYamlLoadSave(options: YamlLoadSaveOptions) {
   }
 
 
-  function buildApplyMessage(classification: ClassificationResult): string {
+  /** What the write does, as the dry-run found it: a document besides the edited one may be there already. */
+  function buildApplyMessage(classification: ClassificationResult, results: ResourceApplyResult[]): string {
+    const count = (action: ResourceApplyResult['action']) => results.filter((r) => r.action === action).length
+    const known = results.length === classification.documents.length && results.every((r) => r.action)
+    const creates = known ? count('CREATED') : classification.createCount
+    const updates = known ? count('UPDATED') : classification.editCount
+    const unchanged = known ? count('UNCHANGED') : 0
     const parts: string[] = []
-    if (classification.editCount > 0) {
-      parts.push(`Update ${classification.editCount} resource(s)`)
-    }
-    if (classification.createCount > 0) {
-      parts.push(`Create ${classification.createCount} new resource(s)`)
-    }
+    if (updates > 0) parts.push(`Update ${updates} resource(s)`)
+    if (creates > 0) parts.push(`Create ${creates} new resource(s)`)
+    if (unchanged > 0) parts.push(`${unchanged} unchanged`)
     return parts.join(', ') + '.'
   }
 
-  async function handleApplyResult(result: ApplyManifestResponse): Promise<void> {
-    if (result.success) {
+  /** sent and alone: as showWritten takes them. */
+  async function handleApplyResult(result: ApplyManifestResponse, sent: string, alone: boolean): Promise<void> {
+    if (allWritten(result)) {
       state.resourceVersion.value = result.resourceVersion ?? state.resourceVersion.value
-      state.originalManifest.value = state.editedManifest.value
+      state.originalManifest.value = sent
 
       if (result.total && result.total > 1) {
-        success('Applied', `${result.successful}/${result.total} resources applied`)
+        const unchanged = result.unchanged ? `, ${result.unchanged} unchanged` : ''
+        success('Applied', `${result.successful ?? 0} resources applied${unchanged}`)
       } else if (result.status === 'UNCHANGED') {
         // no diff applied — honest neutral state, not a fake success.
         warning('No changes', 'Resource already matches the edited manifest')
@@ -545,22 +740,21 @@ export function useYamlLoadSave(options: YamlLoadSaveOptions) {
         success('Resource updated')
       }
 
-      onSaved()
-      await refreshCleanSnapshot()
+      await finishSaved(sent, alone)
     } else {
-      // route on STRUCTURED conflicts[], not a string match.
-      const conflictGroups = groupConflictsByDocument(result)
-      if (conflictGroups.length > 0) {
-        state.conflictDetails.value = conflictGroups
-        state.showConflictDialog.value = true
-        warning(
-          'Field ownership conflict',
-          `${conflictGroups.length} resource(s) have fields owned by another manager`
-        )
-      } else {
-        showError('Apply failed', result.message)
-      }
+      await reportNotWritten('Apply failed', result, sent)
     }
+  }
+
+  /** The panel closes its tab on onSaved: not while it holds text typed since the write began. */
+  async function finishSaved(sent: string, alone: boolean): Promise<void> {
+    if (state.editedManifest.value === sent) onSaved()
+    await showWritten(sent, alone)
+  }
+
+  /** success also covers a partial one, where some documents failed. */
+  function allWritten(result: ApplyManifestResponse): boolean {
+    return result.success && !result.failed
   }
 
   /**
@@ -577,7 +771,7 @@ export function useYamlLoadSave(options: YamlLoadSaveOptions) {
           resource: `${r.kind}/${r.name}`,
           fields: r.conflicts.map((c) => ({
             fieldPath: c.fieldPath,
-            manager: c.manager || 'another controller',
+            manager: ownerName(c.manager),
           })),
         })
       }
@@ -588,7 +782,7 @@ export function useYamlLoadSave(options: YamlLoadSaveOptions) {
         resource: 'this resource',
         fields: result.conflicts!.map((c) => ({
           fieldPath: c.fieldPath,
-          manager: c.manager || 'another controller',
+          manager: ownerName(c.manager),
         })),
       })
     }
@@ -611,7 +805,6 @@ export function useYamlLoadSave(options: YamlLoadSaveOptions) {
     loadManifest,
     saveManifest,
     checkForConflict,
-    refreshCleanSnapshot,
     reloadAndDiscard,
     forceApply,
     toggleViewMode,

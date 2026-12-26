@@ -390,7 +390,7 @@ func historyResponse(history *metricsstore.History) *pbv1.GetUsageHistoryRespons
 // usageSeries renders values with NaN as gaps (JSON, on the Wails transport,
 // has no NaN).
 func usageSeries(series metricsstore.Series) *pbv1.UsageSeries {
-	out := &pbv1.UsageSeries{Metric: usageMetric(series.Metric), Values: make([]float64, len(series.Values))}
+	out := &pbv1.UsageSeries{Metric: usageMetrics[series.Metric], Values: make([]float64, len(series.Values))}
 	for i, value := range series.Values {
 		if math.IsNaN(value) {
 			out.Gaps = append(out.Gaps, uint32(i))
@@ -401,28 +401,18 @@ func usageSeries(series metricsstore.Series) *pbv1.UsageSeries {
 	return out
 }
 
-func usageMetric(metric metricsstore.Metric) pbv1.UsageMetric {
-	switch metric {
-	case metricsstore.MetricCPU:
-		return pbv1.UsageMetric_USAGE_METRIC_CPU
-	case metricsstore.MetricMemory:
-		return pbv1.UsageMetric_USAGE_METRIC_MEMORY
-	case metricsstore.MetricCPURequests:
-		return pbv1.UsageMetric_USAGE_METRIC_CPU_REQUESTS
-	case metricsstore.MetricCPULimits:
-		return pbv1.UsageMetric_USAGE_METRIC_CPU_LIMITS
-	case metricsstore.MetricMemoryRequests:
-		return pbv1.UsageMetric_USAGE_METRIC_MEMORY_REQUESTS
-	case metricsstore.MetricMemoryLimits:
-		return pbv1.UsageMetric_USAGE_METRIC_MEMORY_LIMITS
-	case metricsstore.MetricFSUsed:
-		return pbv1.UsageMetric_USAGE_METRIC_FS_USED
-	case metricsstore.MetricFSCapacity:
-		return pbv1.UsageMetric_USAGE_METRIC_FS_CAPACITY
-	case metricsstore.MetricPVCUsed:
-		return pbv1.UsageMetric_USAGE_METRIC_PVC_USED
-	case metricsstore.MetricPVCCapacity:
-		return pbv1.UsageMetric_USAGE_METRIC_PVC_CAPACITY
-	}
-	return pbv1.UsageMetric_USAGE_METRIC_UNSPECIFIED
+var usageMetrics = map[metricsstore.Metric]pbv1.UsageMetric{
+	metricsstore.MetricCPU:               pbv1.UsageMetric_USAGE_METRIC_CPU,
+	metricsstore.MetricMemory:            pbv1.UsageMetric_USAGE_METRIC_MEMORY,
+	metricsstore.MetricCPURequests:       pbv1.UsageMetric_USAGE_METRIC_CPU_REQUESTS,
+	metricsstore.MetricCPULimits:         pbv1.UsageMetric_USAGE_METRIC_CPU_LIMITS,
+	metricsstore.MetricMemoryRequests:    pbv1.UsageMetric_USAGE_METRIC_MEMORY_REQUESTS,
+	metricsstore.MetricMemoryLimits:      pbv1.UsageMetric_USAGE_METRIC_MEMORY_LIMITS,
+	metricsstore.MetricFSUsed:            pbv1.UsageMetric_USAGE_METRIC_FS_USED,
+	metricsstore.MetricFSCapacity:        pbv1.UsageMetric_USAGE_METRIC_FS_CAPACITY,
+	metricsstore.MetricPVCUsed:           pbv1.UsageMetric_USAGE_METRIC_PVC_USED,
+	metricsstore.MetricPVCCapacity:       pbv1.UsageMetric_USAGE_METRIC_PVC_CAPACITY,
+	metricsstore.MetricCPUAllocatable:    pbv1.UsageMetric_USAGE_METRIC_CPU_ALLOCATABLE,
+	metricsstore.MetricMemoryAllocatable: pbv1.UsageMetric_USAGE_METRIC_MEMORY_ALLOCATABLE,
+	metricsstore.MetricCost:              pbv1.UsageMetric_USAGE_METRIC_COST,
 }

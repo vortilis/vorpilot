@@ -19,11 +19,11 @@ import (
 	chart "helm.sh/helm/v4/pkg/chart/v2"
 	chartutil "helm.sh/helm/v4/pkg/chart/v2/util"
 	"k8s.io/client-go/rest"
-	"sigs.k8s.io/yaml"
 
 	pbv1 "vortilis.com/vorpilot/gen/go/scout/v1"
 	"vortilis.com/vorpilot/internal/core/helm"
 	"vortilis.com/vorpilot/internal/core/helm/ops"
+	"vortilis.com/vorpilot/internal/core/yamltext"
 	"vortilis.com/vorpilot/internal/k8sstatus"
 	"vortilis.com/vorpilot/internal/kubernetes"
 )
@@ -202,7 +202,7 @@ func chartDetails(c *chart.Chart, digest string) (*pbv1.GetHelmChartResponse, er
 		}
 	}
 	if resp.ValuesYaml == "" && len(c.Values) > 0 {
-		out, err := yaml.Marshal(c.Values)
+		out, err := yamltext.Marshal(c.Values)
 		if err != nil {
 			return nil, status.Errorf(codes.Internal, "chart defaults: %v", err)
 		}

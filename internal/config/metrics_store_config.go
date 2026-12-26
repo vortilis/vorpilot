@@ -130,6 +130,12 @@ type MetricsHistoryConfig struct {
 	PodSetTTL     time.Duration `json:"podset_ttl"`
 	PodSetEntries int           `json:"podset_entries"`
 
+	// NodeLabelsTTL: how long the labels of a cluster's nodes, and which of them
+	// the store has, are reused. A read lists every node, so it is kept longer
+	// than a history lives; a label just exported shows this much later at most.
+	// Default: 2m. ENV: SCOUT_METRICS_STORE_HISTORY_NODE_LABELS_TTL
+	NodeLabelsTTL time.Duration `json:"node_labels_ttl"`
+
 	// MaxRevisions caps the ReplicaSets of a Deployment whose pods are named in
 	// one query, newest first. Default: 20. ENV: SCOUT_METRICS_STORE_HISTORY_MAX_REVISIONS
 	MaxRevisions int `json:"max_revisions"`
@@ -184,6 +190,7 @@ func defaultMetricsStoreConfig() MetricsStoreConfig {
 			ReadTimeout:      10 * time.Second,
 			PodSetTTL:        30 * time.Second,
 			PodSetEntries:    256,
+			NodeLabelsTTL:    2 * time.Minute,
 			MaxRevisions:     20,
 			MaxPatternBytes:  1100,
 			MaxRestartSeries: 500,
@@ -221,6 +228,7 @@ func (env envSource) loadMetricsStoreConfig(config *MetricsStoreConfig) {
 	env.loadPositiveDurationEnv("SCOUT_METRICS_STORE_HISTORY_READ_TIMEOUT", &history.ReadTimeout)
 	env.loadPositiveDurationEnv("SCOUT_METRICS_STORE_HISTORY_PODSET_TTL", &history.PodSetTTL)
 	env.loadPositiveIntEnv("SCOUT_METRICS_STORE_HISTORY_PODSET_ENTRIES", &history.PodSetEntries)
+	env.loadPositiveDurationEnv("SCOUT_METRICS_STORE_HISTORY_NODE_LABELS_TTL", &history.NodeLabelsTTL)
 	env.loadPositiveIntEnv("SCOUT_METRICS_STORE_HISTORY_MAX_REVISIONS", &history.MaxRevisions)
 	env.loadPositiveIntEnv("SCOUT_METRICS_STORE_HISTORY_MAX_PATTERN_BYTES", &history.MaxPatternBytes)
 	env.loadPositiveIntEnv("SCOUT_METRICS_STORE_HISTORY_MAX_RESTART_SERIES", &history.MaxRestartSeries)

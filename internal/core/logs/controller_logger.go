@@ -9,26 +9,18 @@ import (
 	logpkg "vortilis.com/vorpilot/pkg/logger"
 )
 
-// ControllerLogger provides an advanced API for streaming logs from all pods of a controller,
-// with server-side multiplexing and timestamp ordering.
+// ControllerLogger provides an advanced API for streaming logs from all pods of a controller.
+// The lines of one container keep their order; the client orders the containers among themselves.
 // The client is passed through ControllerStreamConfig to support multi-cluster.
 type ControllerLogger struct {
-	podLogger   *PodLogger
-	multiplexer *LogMultiplexer
-	logsConfig  config.LogsConfig
-	logger      *logpkg.Logger
+	podLogger *PodLogger
 }
 
 // NewControllerLogger creates a new ControllerLogger.
 // The client is passed through ControllerStreamConfig, not at creation.
 // logger may be nil (optional dependency).
 func NewControllerLogger(logsConfig config.LogsConfig, logger *logpkg.Logger) *ControllerLogger {
-	return &ControllerLogger{
-		podLogger:   NewPodLogger(logsConfig, logger),
-		multiplexer: NewLogMultiplexer(),
-		logsConfig:  logsConfig,
-		logger:      logger,
-	}
+	return &ControllerLogger{podLogger: NewPodLogger(logsConfig, logger)}
 }
 
 // StreamLogs starts streaming logs from all pods of a controller.
@@ -45,8 +37,7 @@ func (cl *ControllerLogger) StreamLogs(ctx context.Context, config ControllerStr
 		ID:     generateStreamID(),
 		Config: config,
 		Output: make(chan *LogLine, 200), // Larger buffer for N pods
-		Done:   make(chan struct{}),
-		Error:  make(chan error, 10),
+		Error:  make(chan error, 1),
 		cancel: cancel,
 	}
 
@@ -59,7 +50,6 @@ func (cl *ControllerLogger) StreamLogs(ctx context.Context, config ControllerStr
 		config,
 		cl.podLogger,
 		multiStream.Output,
-		multiStream.Done,
 		multiStream.Error,
 		resyncPeriod,
 	)
@@ -123,48 +113,8 @@ func validateControllerConfig(config ControllerStreamConfig) error {
 	return nil
 }
 
-// Close closes the MultiLogStream.
+// Close stops the stream and closes its Output. It may be called repeatedly.
 func (mls *MultiLogStream) Close() {
-	mls.mu.Lock()
-	defer mls.mu.Unlock()
-
-	if mls.closed {
-		return
-	}
-
-	// Stop the dynamic multiplexer
-	if mls.dynamicMux != nil {
-		mls.dynamicMux.Stop()
-	}
-
 	mls.cancel()
-	mls.closed = true
-}
-
-// Stats returns the statistics of the MultiLogStream.
-func (mls *MultiLogStream) Stats() StreamStats {
-	mls.mu.RLock()
-	defer mls.mu.RUnlock()
-
-	// For the dynamic multiplexer, statistics are collected from the active pod streams
-	if mls.dynamicMux != nil {
-		mls.dynamicMux.podStreamsMutex.RLock()
-		activePods := len(mls.dynamicMux.podStreams)
-
-		var totalLines, totalBytes int64
-		for _, entry := range mls.dynamicMux.podStreams {
-			stats := entry.stream.Stats()
-			totalLines += stats.LinesStreamed
-			totalBytes += stats.BytesStreamed
-		}
-		mls.dynamicMux.podStreamsMutex.RUnlock()
-
-		return StreamStats{
-			LinesStreamed: totalLines,
-			BytesStreamed: totalBytes,
-			ActivePods:    activePods,
-		}
-	}
-
-	return StreamStats{}
+	mls.dynamicMux.Stop()
 }

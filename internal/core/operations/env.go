@@ -246,7 +246,7 @@ func (wh *WorkloadHandler) setContainerEnv(
 	_, err = client.Resource(gvr).
 		Namespace(namespace).
 		Patch(ctx, workloadName, types.StrategicMergePatchType,
-			patchBytes, metav1.PatchOptions{})
+			patchBytes, metav1.PatchOptions{FieldManager: ActionFieldManager})
 	if err != nil {
 		return fmt.Errorf("failed to patch workload: %w", err)
 	}

@@ -13,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -25,17 +24,11 @@ import (
 	"vortilis.com/vorpilot/internal/kubernetes"
 )
 
-type capturingPodLogsServer struct {
-	grpc.ServerStream
+type capturingLogsServer struct {
 	entries []*pbv1.LogEntry
 }
 
-type capturingControllerLogsServer struct {
-	grpc.ServerStream
-	entries []*pbv1.LogEntry
-}
-
-func (s *capturingControllerLogsServer) Send(entry *pbv1.LogEntry) error {
+func (s *capturingLogsServer) Send(entry *pbv1.LogEntry) error {
 	s.entries = append(s.entries, entry)
 	return nil
 }
@@ -48,12 +41,10 @@ func TestForwardControllerLogsEndsAggregateOnChildTimeout(t *testing.T) {
 		output <- &logs.LogLine{EventType: logs.EventTypeError, ErrorCode: logs.ErrorCodeTimeout, PodName: "pod", Timestamp: time.Now()}
 		output <- &logs.LogLine{EventType: logs.EventTypeClosed, ErrorCode: logs.ErrorCodeTimeout, PodName: "pod", Timestamp: time.Now()}
 		close(output)
-		done := make(chan struct{})
-		close(done)
-		server := &capturingControllerLogsServer{}
-		stream := &logs.MultiLogStream{Output: output, Done: done, Error: make(chan error)}
+		server := &capturingLogsServer{}
+		stream := &logs.MultiLogStream{Output: output, Error: make(chan error)}
 
-		err := service.forwardControllerLogs(context.Background(), req, server, stream)
+		err := service.forwardControllerLogs(context.Background(), req, &logSender{stream: server}, stream)
 		if status.Code(err) != codes.Unavailable {
 			t.Fatalf("iteration %d: got error %v, want Unavailable", i, err)
 		}
@@ -71,12 +62,10 @@ func TestForwardControllerLogsKeepsAggregateOnNormalChildCompletion(t *testing.T
 	output <- &logs.LogLine{EventType: logs.EventTypeClosed, ErrorCode: logs.ErrorCodeContainerTerminated, PodName: "old", Timestamp: time.Now()}
 	output <- &logs.LogLine{EventType: logs.EventTypeLog, PodName: "new", Message: "still running", Timestamp: time.Now()}
 	close(output)
-	done := make(chan struct{})
-	close(done)
-	server := &capturingControllerLogsServer{}
-	stream := &logs.MultiLogStream{Output: output, Done: done, Error: make(chan error)}
+	server := &capturingLogsServer{}
+	stream := &logs.MultiLogStream{Output: output, Error: make(chan error)}
 
-	if err := service.forwardControllerLogs(context.Background(), req, server, stream); err != nil {
+	if err := service.forwardControllerLogs(context.Background(), req, &logSender{stream: server}, stream); err != nil {
 		t.Fatalf("normal child completion ended aggregate with error: %v", err)
 	}
 	if len(server.entries) != 2 || server.entries[1].Message != "still running" {
@@ -134,28 +123,53 @@ func TestLogStreamFailureNamesARejectedCredential(t *testing.T) {
 	}
 }
 
-func (s *capturingPodLogsServer) Send(entry *pbv1.LogEntry) error {
-	s.entries = append(s.entries, entry)
-	return nil
+// The other containers may write for days, and the client reopens a stream only
+// after its end.
+func TestForwardPodLogsEndsWhenOneContainerIsGivenUp(t *testing.T) {
+	service := &ObservabilityService{}
+	output := make(chan *logs.LogLine, 2)
+	output <- &logs.LogLine{EventType: logs.EventTypeClosed, ErrorCode: logs.ErrorCodeContainerTerminated, Timestamp: time.Now()}
+	output <- &logs.LogLine{EventType: logs.EventTypeClosed, ErrorCode: logs.ErrorCodeTimeout, Timestamp: time.Now()}
+	server := &capturingLogsServer{}
+	err := service.forwardPodLogs(context.Background(), &pbv1.PodLogsRequest{}, &logSender{stream: server}, &logs.LogStream{Output: output})
+	if status.Code(err) != codes.Unavailable || len(server.entries) != 2 {
+		t.Errorf("got %v after %d entries, want Unavailable after both", err, len(server.entries))
+	}
+}
+
+// A stream that Scout cancels must not look like logs that have ended.
+func TestACancelledLogStreamDoesNotEndWithOK(t *testing.T) {
+	service := &ObservabilityService{logger: newTestLogger(t)}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	output := make(chan *logs.LogLine)
+	close(output)
+	for range 100 {
+		sender := &logSender{stream: &capturingLogsServer{}}
+		if err := service.forwardPodLogs(ctx, &pbv1.PodLogsRequest{}, sender, &logs.LogStream{Output: output}); err == nil {
+			t.Fatal("a cancelled pod stream ended with OK")
+		}
+		if err := service.forwardControllerLogs(ctx, &pbv1.ControllerLogsRequest{}, sender, &logs.MultiLogStream{Output: output}); err == nil {
+			t.Fatal("a cancelled controller stream ended with OK")
+		}
+	}
 }
 
 func TestForwardPodLogsDrainsTerminalEventsWhenDoneReady(t *testing.T) {
 	service := &ObservabilityService{}
 	req := &pbv1.PodLogsRequest{ClusterId: "remote", Namespace: "ns", PodName: "pod"}
 
-	// Both Done and buffered Output are ready before forwarding begins. A
-	// select on Done must not discard ERROR/CLOSED from the finished producer.
+	// Output is closed already when forwarding begins: ERROR/CLOSED of the
+	// finished producer are still in it.
 	for i := 0; i < 100; i++ {
 		output := make(chan *logs.LogLine, 2)
 		output <- &logs.LogLine{EventType: logs.EventTypeError, ErrorCode: logs.ErrorCodeTimeout, Message: "retry exhausted", Timestamp: time.Now()}
-		output <- &logs.LogLine{EventType: logs.EventTypeClosed, ErrorCode: logs.ErrorCodeTimeout, Message: "stream closed", StreamClosed: true, Timestamp: time.Now()}
+		output <- &logs.LogLine{EventType: logs.EventTypeClosed, ErrorCode: logs.ErrorCodePodNotFound, Message: "stream closed", StreamClosed: true, Timestamp: time.Now()}
 		close(output)
-		done := make(chan struct{})
-		close(done)
-		server := &capturingPodLogsServer{}
-		stream := &logs.LogStream{Output: output, Done: done, Error: make(chan error)}
+		server := &capturingLogsServer{}
+		stream := &logs.LogStream{Output: output}
 
-		if err := service.forwardPodLogs(context.Background(), req, server, stream); err != nil {
+		if err := service.forwardPodLogs(context.Background(), req, &logSender{stream: server}, stream); err != nil {
 			t.Fatalf("iteration %d: forwardPodLogs: %v", i, err)
 		}
 		if len(server.entries) != 2 {

@@ -7,12 +7,12 @@
  * Lifecycle:
  * - Tab open: no session yet
  * - ShellPanel mount: ensureSession() + attach()
- * - Position change: detach() → session survives → attach()
+ * - Position change, panel collapsed: session and callbacks stay → attach()
  * - Tab close: destroySession()
  *
  * TUI apps (vim, htop) survive position changes because:
- * 1. PTY stays alive during detach
- * 2. On reattach, resize triggers SIGWINCH
+ * 1. PTY stays alive, and its output goes on into the terminal, shown or not
+ * 2. A new terminal size triggers SIGWINCH
  * 3. TUI app redraws to new terminal size
  */
 import { defineStore } from 'pinia'
@@ -200,15 +200,6 @@ export const useShellSessionStore = defineStore('shellSession', () => {
   }
 
   /**
-   * Detach callbacks (session stays alive)
-   * Call this when ShellPanel unmounts
-   */
-  function detach(tabId: string): void {
-    attachedCallbacks.value.delete(tabId)
-    console.log(`[ShellSessionStore] Detached from tab ${tabId}`)
-  }
-
-  /**
    * Check if session exists and is running
    */
   function hasActiveSession(tabId: string): boolean {
@@ -228,14 +219,16 @@ export const useShellSessionStore = defineStore('shellSession', () => {
    * Call this when tab is closed
    */
   async function destroySession(tabId: string): Promise<void> {
+    // Nothing else lets go of the callbacks, and the panel behind them.
+    attachedCallbacks.value.delete(tabId)
+
     const session = sessions.value.get(tabId)
     if (!session) return
 
     console.log(`[ShellSessionStore] Destroying session for tab ${tabId}: ${session.sessionId}`)
 
-    // Remove from maps first
+    // Remove from the map first
     sessions.value.delete(tabId)
-    attachedCallbacks.value.delete(tabId)
 
     // Close PTY in Go
     if (session.sessionId && session.status === 'running') {
@@ -307,7 +300,6 @@ export const useShellSessionStore = defineStore('shellSession', () => {
     // Session management
     ensureSession,
     attach,
-    detach,
     hasActiveSession,
     getSession,
     destroySession,

@@ -16,7 +16,7 @@
  * layout.
  */
 import {
-  emptyValue, hasValue, rowErrors, rowsHaveContent, splitRows, textProblem, type DataRow, type DataValue,
+  emptyValue, hasValue, rowErrors, rowsHaveContent, splitRows, type DataRow, type DataValue,
 } from './dataRows'
 import { utf8ToBase64 } from './fileValue'
 
@@ -172,11 +172,6 @@ export function secretChecks(state: SecretState): Record<string, string> {
     if (!hasValue(value('username')) && !hasValue(value('password'))) errors['data[username]'] = 'Enter a username, a password or both'
   } else if (layout === 'dockerconfigjson') {
     for (const [field, error] of Object.entries(loginErrors(state.login))) errors[loginErrorKey(field as keyof RegistryLogin)] = error
-  }
-  for (const key of OWN_KEYS[layout]) {
-    const own = value(key)
-    const problem = own.binary ? null : textProblem(own.text)
-    if (problem) errors[`data[${key}]`] ??= problem
   }
   if (rowErrors(state.rows, OWN_KEYS[layout]).size > 0) errors.data ??= 'Some rows below need fixing'
   return errors

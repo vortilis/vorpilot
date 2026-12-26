@@ -92,6 +92,32 @@ func (cm *ClusterManager) ParseGVRContext(ctx context.Context, clusterID, resour
 	return resolveType(ctx, cm, clusterID, resourceType, gvrLookups)
 }
 
+// ServesType says whether clusterID serves resourceType, for a type few
+// clusters have and a caller that does without it (Gateway API, a CNI's own
+// policies). It answers from the discovery at hand: ParseGVRContext would fetch
+// the whole discovery on every miss where the validator runs. Only a cluster
+// without any is asked, once. False also when the caller may not see the
+// cluster or its discovery cannot be read.
+func (cm *ClusterManager) ServesType(ctx context.Context, clusterID, resourceType string) bool {
+	if cm.CheckAccess(ctx, clusterID) != nil {
+		return false
+	}
+	owner := cm.discoveryOwnerOf(clusterID)
+	cache := owner.trusted
+	if cache == nil && owner.walkPerMiss && !owner.absent {
+		cache, _ = cm.EnsureDiscoveryCache(ctx, clusterID)
+	}
+	if cache != nil {
+		_, err := cache.ParseGVR(resourceType)
+		return err == nil
+	}
+	if owner.absent || owner.walkPerMiss {
+		return false
+	}
+	_, err := cm.ParseGVRContext(ctx, clusterID, resourceType)
+	return err == nil
+}
+
 // ResolveKindContext resolves the plural resource name of kind in group for
 // clusterID through the tiers of ParseGVRContext. Apply names a type
 // by its manifest's apiVersion + kind; matching the Kind together with its

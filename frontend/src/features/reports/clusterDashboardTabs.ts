@@ -9,7 +9,7 @@
  */
 import type { RouteComponent, RouteLocationNormalizedLoaded } from 'vue-router'
 
-export type ClusterDashboardTabId = 'overview' | 'upgrade'
+export type ClusterDashboardTabId = 'overview' | 'upgrade' | 'node-groups'
 
 export interface ClusterDashboardTab {
   id: ClusterDashboardTabId
@@ -28,6 +28,10 @@ export const CLUSTER_DASHBOARD_TABS: readonly ClusterDashboardTab[] = [
   {
     id: 'upgrade', title: 'Upgrade', path: 'upgrade', routeName: 'cluster-dashboard-upgrade',
     component: () => import('./upgrade/UpgradeReadinessTab.vue'),
+  },
+  {
+    id: 'node-groups', title: 'Node groups', path: 'node-groups', routeName: 'cluster-dashboard-node-groups',
+    component: () => import('./nodeGroups/NodeGroupsTab.vue'),
   },
 ]
 

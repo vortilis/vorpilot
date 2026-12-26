@@ -165,9 +165,11 @@ export const useContextStore = defineStore('context', () => {
   }
 
   /**
-   * Handle namespace stream end - trigger reconnection
+   * Handle namespace stream end - trigger reconnection. Only for the current
+   * generation: a late end of a replaced stream would drop the live one's handle.
    */
-  function handleNamespaceStreamEnd(clusterId: string, reason: 'error' | 'closed'): void {
+  function handleNamespaceStreamEnd(gen: number, clusterId: string, reason: 'error' | 'closed'): void {
+    if (gen !== namespaceSubscriptionGeneration.value) return
     console.log(`[ContextStore] Namespace stream ended: ${reason}`)
     namespaceUnsubscribe = null // Stream is already gone
 
@@ -201,6 +203,10 @@ export const useContextStore = defineStore('context', () => {
       holdNamespaceSlotWhilePaused(clusterId)
       return
     }
+
+    // The network-restored path comes here with its stream possibly alive:
+    // overwriting the handle would leave that stream open until the page closes.
+    unsubscribeFromNamespaces()
 
     const client = createScoutClient()
     const gen = ++namespaceSubscriptionGeneration.value
@@ -238,7 +244,7 @@ export const useContextStore = defineStore('context', () => {
         handleGenericCellsEvent(clusterId, NAMESPACES_SLOT_KEY, event)
       },
       // Auto-reconnect when stream ends
-      (reason) => handleNamespaceStreamEnd(clusterId, reason)
+      (reason) => handleNamespaceStreamEnd(gen, clusterId, reason)
     )
 
     // Arm the freshness marker at subscribe time, mirroring what
@@ -316,16 +322,14 @@ export const useContextStore = defineStore('context', () => {
   }
 
   /**
-   * Set up listener for connection-recovery events — OS wake (reason 'wake',
-   * desktop only), window restored after a long background spell
-   * (reason 'visible', both transports) and changed user groups
+   * Set up listener for connection-recovery events — OS wake (reason 'wake'),
+   * window restored after a long background spell
+   * (reason 'visible') and changed user groups
    * (reason 'identity', from an extension only; never guarded — a live
    * stream was opened under the old groups). Immediately resubscribes to
    * namespaces for the current cluster.
    *
-   * No isWailsMode gate: the producer emits 'wake' only under
-   * Wails, and gating here would have swallowed 'visible' in gRPC-Web, where
-   * this store previously had no restore path at all.
+   * No isWailsMode gate: both transports recover.
    */
   function setupRecoverListener(): void {
     window.addEventListener('vorp:connection-recover', (e) => {

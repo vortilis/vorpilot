@@ -123,8 +123,15 @@ describe('ConfirmDialog — consumer contract', () => {
     expect(el.className).toContain('wrap-anywhere')
     // Backstop moved out of scoped CSS: Teleport strips the data-v attribute, so a
     // scoped rule could never match this element.
-    expect(el.className).toContain('overflow-hidden')
+    expect(el.className).toContain('overflow-x-hidden')
     expect(el.className).toContain('max-w-lg')
+  })
+
+  it('scrolls down within the window: a long preview keeps the buttons in reach', async () => {
+    const el = await mountConfirm()
+
+    expect(el.className).toContain('max-h-[94vh]')
+    expect(el.className).toContain('overflow-y-auto')
   })
 
   it('renders the full name — this dialog must never hide what is being applied', async () => {

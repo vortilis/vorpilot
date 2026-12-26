@@ -358,6 +358,45 @@ describe('contextStore — wake event listener', () => {
     })
   })
 
+  // The network comes back while the stream may still be alive.
+  describe('network restored', () => {
+    function fireNetworkRestored() {
+      Array.from(eventListeners.get('vorp:network-restored')!)[0](new CustomEvent('vorp:network-restored'))
+    }
+
+    test('closes the live stream before opening its replacement', () => {
+      const oldUnsubscribe = vi.fn()
+      mockClient.watchResources.mockReturnValueOnce(oldUnsubscribe).mockReturnValueOnce(vi.fn())
+      const store = useContextStore()
+      store.setCluster('cluster-1')
+
+      fireNetworkRestored()
+      expect(oldUnsubscribe).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(1_000)
+
+      expect(oldUnsubscribe).toHaveBeenCalledTimes(1)
+      expect(mockClient.watchResources).toHaveBeenCalledTimes(2)
+    })
+
+    test('a late end of the replaced stream leaves the new one alone', () => {
+      const newUnsubscribe = vi.fn()
+      mockClient.watchResources.mockReturnValueOnce(vi.fn()).mockReturnValueOnce(newUnsubscribe)
+      const store = useContextStore()
+      store.setCluster('cluster-1')
+      const oldEnd = (mockClient.watchResources.mock.calls[0] as unknown as unknown[])[2] as (reason: string) => void
+      fireNetworkRestored()
+      vi.advanceTimersByTime(1_000)
+
+      oldEnd('error')
+      vi.advanceTimersByTime(5_000)
+
+      // No third stream, and the store still holds the second one's handle.
+      expect(mockClient.watchResources).toHaveBeenCalledTimes(2)
+      store.setCluster(null)
+      expect(newUnsubscribe).toHaveBeenCalledTimes(1)
+    })
+  })
+
   describe('integration: listeners', () => {
     test('registers both network-restored and vorp:connection-recover listeners', () => {
       const store = useContextStore()

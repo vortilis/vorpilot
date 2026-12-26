@@ -38,8 +38,13 @@ const (
 	cadvisorMem = `sum by (node, instance) (container_memory_working_set_bytes{id="/"})`
 	cadvisorTS  = `max by (node, instance) (timestamp(container_memory_working_set_bytes{id="/"}))`
 
+	// The idle time is over the part of the window the host was there
+	// (node_time_seconds, its clock, says which part), else a host that has
+	// just joined looks busy. Without the clock, over the whole window.
 	nodeExporterCPU = `count by (node, instance) (node_cpu_seconds_total{mode="idle"})` +
-		` - sum by (node, instance) (rate(node_cpu_seconds_total{mode="idle"}[%s]))`
+		` - sum by (node, instance) (rate(node_cpu_seconds_total{mode="idle"}[%[1]s]))` +
+		` / (clamp_max(max by (node, instance) (rate(node_time_seconds[%[1]s])), 1)` +
+		` or clamp_max(count by (node, instance) (node_cpu_seconds_total{mode="idle"}), 1))`
 	nodeExporterMem = `sum by (node, instance) (node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes)`
 	nodeExporterTS  = `max by (node, instance) (timestamp(node_memory_MemAvailable_bytes))`
 

@@ -71,6 +71,16 @@ func (s refusingUsageStore) History(context.Context, string, metricsstore.Histor
 	return &metricsstore.History{Status: metricsstore.StatusNone}, nil
 }
 
+func (s refusingUsageStore) NodeLabels(context.Context, string, metricsstore.NodeLabelReader) (*metricsstore.NodeLabels, error) {
+	s.t.Error("the nodes' labels were read for a refused cluster")
+	return &metricsstore.NodeLabels{}, nil
+}
+
+func (s refusingUsageStore) NodeGroups(context.Context, string, metricsstore.NodeGroupsRequest) (*metricsstore.NodeGroups, error) {
+	s.t.Error("node groups were read for a refused cluster")
+	return &metricsstore.NodeGroups{History: &metricsstore.History{}}, nil
+}
+
 func unary[R proto.Message](response R, err error) refusalOutcome {
 	var messages []proto.Message
 	if any(response) != nil && !isNilMessage(response) {
@@ -97,7 +107,7 @@ func newRefusalActionService(t *testing.T, cm *kubernetes.ClusterManager) *Actio
 	clientPool := kubernetes.NewClientPool(log)
 	t.Cleanup(clientPool.Stop)
 	lifecycle := config.DefaultLifecycleConfig()
-	op := operations.NewOperationHandler(clientPool, cm, "scout-test", log)
+	op := operations.NewOperationHandler(clientPool, cm, log)
 	return NewActionService(op,
 		operations.NewWorkloadHandler(op, log, nil),
 		operations.NewNodeHandler(op, log, nil),
@@ -119,6 +129,11 @@ func actionRefusalRPCs() map[string]refusalRPC {
 		"PatchResource": func(t *testing.T, ctx context.Context, cm *kubernetes.ClusterManager) refusalOutcome {
 			return unary(newRefusalActionService(t, cm).PatchResource(ctx, &pbv1.PatchResourceRequest{
 				Resource: prodPod, Patch: []byte(`{"metadata":{"labels":{"a":"b"}}}`),
+			}))
+		},
+		"AddDebugContainer": func(t *testing.T, ctx context.Context, cm *kubernetes.ClusterManager) refusalOutcome {
+			return unary(newRefusalActionService(t, cm).AddDebugContainer(ctx, &pbv1.AddDebugContainerRequest{
+				ClusterId: "prod", Namespace: "default", PodName: "x", Image: "busybox", LifetimeSeconds: 3600,
 			}))
 		},
 		"ApplyManifest": func(t *testing.T, ctx context.Context, cm *kubernetes.ClusterManager) refusalOutcome {
@@ -283,6 +298,16 @@ func refusalRPCs(t *testing.T) map[string]refusalRPC {
 				ClusterId: "prod", Kind: pbv1.UsageTargetKind_USAGE_TARGET_KIND_CLUSTER,
 			}))
 		},
+		"ListNodeGroupLabels": func(t *testing.T, ctx context.Context, cm *kubernetes.ClusterManager) refusalOutcome {
+			svc := NewStatsService(cm, kubernetes.NewKubeletStatsClient(log, &lifecycle.KubeletStats), log, &lifecycle.KubeletStats)
+			svc.SetMetricsStore(refusingUsageStore{t}, nil)
+			return unary(svc.ListNodeGroupLabels(ctx, &pbv1.ListNodeGroupLabelsRequest{ClusterId: "prod"}))
+		},
+		"GetNodeGroupUsage": func(t *testing.T, ctx context.Context, cm *kubernetes.ClusterManager) refusalOutcome {
+			svc := NewStatsService(cm, kubernetes.NewKubeletStatsClient(log, &lifecycle.KubeletStats), log, &lifecycle.KubeletStats)
+			svc.SetMetricsStore(refusingUsageStore{t}, nil)
+			return unary(svc.GetNodeGroupUsage(ctx, &pbv1.GetNodeGroupUsageRequest{ClusterId: "prod", LabelKeys: []string{"pool"}}))
+		},
 		// Helm releases: Secrets read with the caller's credentials.
 		"ListHelmReleases": func(_ *testing.T, ctx context.Context, cm *kubernetes.ClusterManager) refusalOutcome {
 			return unary(NewHelmService(cm, nil, log).ListHelmReleases(ctx, &pbv1.ListHelmReleasesRequest{ClusterId: "prod"}))
@@ -387,10 +412,10 @@ func TestVisibilityRefusal_HiddenDirectKeyAnswersExactlyAsAbsent(t *testing.T) {
 		"WatchResourceEvents", "WatchControllerEvents", "WatchNamespaceEvents",
 		"CreateExecSession",
 		"CanPortForward", "ListExposedPorts", "ResolveServiceEndpoints",
-		"GetManifest", "PatchResource", "ApplyManifest", "ExecuteWorkloadAction", "ExecuteNodeAction",
+		"GetManifest", "PatchResource", "AddDebugContainer", "ApplyManifest", "ExecuteWorkloadAction", "ExecuteNodeAction",
 		"ExecuteCronJobAction", "ExecuteJobAction", "ExecuteBulkAction", "DownloadFile",
 		"GetTopology", "GetPrinterColumns", "GetNodeStats", "GetClusterUsage", "GetUsageHistory",
-		"GetUsageHistory/Namespace", "GetUsageHistory/Cluster",
+		"GetUsageHistory/Namespace", "GetUsageHistory/Cluster", "ListNodeGroupLabels", "GetNodeGroupUsage",
 		"GetPermissionsSummary", "GetAllPermissions",
 		"ListHelmReleases", "GetHelmReleaseSummaries", "GetHelmReleaseHistory", "GetHelmRelease", "GetHelmReleaseFailure",
 		"PlanHelmOperation", "RunHelmOperation", "PreviewHelmValues", "PreviewHelmChartUpgrade",

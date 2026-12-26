@@ -181,7 +181,9 @@
       :show-pod-name="isController"
       :show-container-name="containers.length > 1"
       :wrap-lines="wrapLines"
+      :max-lines="bufferLimit"
       class="flex-1"
+      @view="terminalView = $event"
     />
 
     <!-- Empty state — only reachable when status is 'idle' (or transient
@@ -197,8 +199,9 @@
 
     <!-- Footer Stats -->
     <div class="logs-footer px-2 py-1 border-t border-border bg-muted/30 text-xs text-muted-foreground shrink-0">
-      {{ logs.length }} lines
+      {{ countText }}
       <span class="ml-2">{{ status }}</span>
+      <span v-if="viewNote" class="ml-2">· {{ viewNote }}</span>
     </div>
   </div>
 </template>
@@ -282,6 +285,7 @@ import { copyToClipboard } from '@/utils/clipboard'
 import { useNotifications } from '@/composables/useNotifications'
 import { parseResourceKey } from '@/stores/discoveryStore'
 import LogsTerminal from './LogsTerminal.vue'
+import { logsCount, logsViewNote, type LogsTerminalView } from '../utils/logsFooter'
 import { logsStreamButton } from '../utils/logsStreamButton'
 import { takesCharacters } from '@/lib/logsKeyboard'
 
@@ -341,6 +345,7 @@ const CONTROLLER_TYPE_MAP: Record<string, string> = {
 // Composable for log streaming
 const {
   logs,
+  olderMayExist,
   replayKey,
   status,
   error,
@@ -388,6 +393,9 @@ const bufferLimit = ref<number>(1000)
 // up, in which case the viewport stays put. That's exactly what a manual
 // "auto-scroll off" mode used to provide, so the toggle was redundant.
 const wrapLines = ref(true)
+const terminalView = ref<LogsTerminalView | null>(null)
+const countText = computed(() => logsCount(logs.value.length, olderMayExist.value,filter.value !== '' && filterValid.value))
+const viewNote = computed(() => (logs.value.length > 0 && terminalView.value ? logsViewNote(terminalView.value) : ''))
 const isPaused = computed(() => status.value === 'paused')
 const streamButton = computed(() => logsStreamButton(isPaused.value, failed.value))
 
@@ -493,12 +501,12 @@ const bufferLimitOptions = [
   { label: '5000', value: 5000, hotkey: 'shift+8' },
 ]
 
-// Build base request (no tailLines - use sinceSeconds instead)
+// Build base request (useResourceLogs adds tailLines: the current buffer limit)
 const baseRequest = computed(() => ({
   clusterId: props.resource.clusterId,
   namespace: props.resource.namespace,
   follow: true,
-  timestamps: true,  // Required to get actual log timestamps from Kubernetes
+  timestamps: true,
 }))
 
 // Start subscription
@@ -782,7 +790,10 @@ onMounted(() => {
       if (saved.containerFilter !== undefined) containerFilter.value = saved.containerFilter
       if (saved.podFilter !== undefined) podFilter.value = saved.podFilter
       if (saved.timeRange !== undefined) timeRange.value = saved.timeRange
-      if (saved.bufferLimit !== undefined) bufferLimit.value = saved.bufferLimit
+      if (saved.bufferLimit !== undefined) {
+        bufferLimit.value = saved.bufferLimit
+        setMaxLines(saved.bufferLimit) // the first request asks for that many lines
+      }
       if (saved.wrapLines !== undefined) wrapLines.value = saved.wrapLines
       if (saved.logFilterRegex !== undefined) useFilterRegexInput.value = saved.logFilterRegex
       if (saved.logFilter !== undefined) {

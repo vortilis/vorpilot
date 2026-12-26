@@ -11,9 +11,11 @@
 #   make chart-check     lint and render the Server CE chart (deploy/chart; needs helm)
 #   make ci-lint         lint the CI workflows (.github/) and shellcheck the scripts (Docker)
 #   make test            Go tests;  make test-frontend   type-check, lint, vitest
-#   make test-scripts    tests of the scripts/ tools (release-notes, upgrade-data)
+#   make test-scripts    tests of the scripts/ tools (release-notes, upgrade-data, price-data)
 #   make upgrade-data    refresh the support dates the upgrade check embeds (fetches endoflife.date)
 #   make upgrade-data-eks  refresh the EKS add-on versions it embeds (needs AWS credentials)
+#   make price-data      refresh the prices of cloud nodes it embeds (fetches github.com)
+#   make webview2-setup  refresh the WebView2 bootstrapper of the Windows installer (fetches microsoft.com)
 #   make bindings        the Wails bindings the frontend imports (frontend/wailsjs)
 #   make vulncheck       known vulnerabilities in the Go code;  make audit-frontend   in the npm ones
 #   make lint | lint-platform | boundary | proto | fmt | fmt-check | notices | clean | version
@@ -32,7 +34,7 @@
 # the Desktop app. Go and the Wails CLI are pinned (scripts/go-toolchain).
 
 .PHONY: scout run desktop desktop-debug desktop-dev _desktop-bundle images chart-check ci-lint bindings \
-        test test-scripts upgrade-data upgrade-data-eks test-coverage test-frontend boundary lint lint-platform vulncheck audit-frontend fmt fmt-check proto notices clean version
+        test test-scripts upgrade-data upgrade-data-eks price-data webview2-setup test-coverage test-frontend boundary lint lint-platform vulncheck audit-frontend fmt fmt-check proto notices clean version
 
 # Machine-specific settings, never committed (local.mk is gitignored): e.g.
 #   export TMPDIR := /Volumes/data/tmp
@@ -160,7 +162,7 @@ chart-check:
 ci-lint:
 	docker run --rm -v "$(CURDIR):/repo" -w /repo rhysd/actionlint:1.7.12 -color
 	docker run --rm -v "$(CURDIR):/repo" -w /repo --entrypoint shellcheck rhysd/actionlint:1.7.12 \
-	  .github/scripts/*.sh deploy/*.sh deploy/chart/ci/*.sh build/desktop/*/build.sh
+	  .github/scripts/*.sh deploy/*.sh deploy/chart/ci/*.sh build/desktop/*/build.sh scripts/webview2-setup
 	@echo "✓ the CI workflows and scripts lint"
 
 # --- Checks ------------------------------------------------------------------
@@ -168,7 +170,7 @@ test:
 	$(DIST_PLACEHOLDER) $(TOOLCHAIN) go test ./...
 
 # The release-notes tool CI uses for every release (scripts/release-notes) and
-# the upgrade check's data generator (scripts/upgrade-data).
+# the generators of embedded data (scripts/upgrade-data, scripts/price-data).
 test-scripts:
 	python3 -m unittest discover -s scripts -p 'test_*.py'
 
@@ -185,6 +187,19 @@ upgrade-data:
 # diff. The app never fetches them.
 upgrade-data-eks:
 	scripts/upgrade-data addons
+
+# The public prices of cloud machines the Node groups tab embeds
+# (internal/core/nodeprice/data), from open tables of OpenCost and Cyclenerd. By
+# hand, before a release; it stops at prices that look wrong. The app never
+# fetches them.
+price-data:
+	scripts/price-data
+
+# Microsoft's WebView2 bootstrapper the Windows installer packs
+# (desktop/build/windows/installer/webview2). By hand, before a release; it takes
+# only a file Microsoft signed. A release build fetches nothing.
+webview2-setup:
+	scripts/webview2-setup
 
 test-coverage:
 	$(DIST_PLACEHOLDER) $(TOOLCHAIN) go test -coverprofile=coverage.out ./...
@@ -246,7 +261,7 @@ lint-platform:
 # import but never call into is only listed (-show verbose). govulncheck is
 # pinned and installed into .tools on first use through the module proxy, which
 # checks it against the checksum database. GOOS picks the platform as for lint;
-# CI runs linux, darwin and windows (job test-go). An extension checks its own
+# CI runs linux, darwin and windows (job vulnerabilities). An extension checks its own
 # packages (VULNCHECK_PKGS — ./... never follows the overlay link) and build
 # tags (VULNCHECK_FLAGS).
 GOVULNCHECK_VERSION := v1.10.0
@@ -260,7 +275,7 @@ vulncheck:
 
 # npm advisories for the frontend's production dependencies — what the app
 # ships: high or critical fails. Reads package-lock.json only; CI runs it (job
-# test-frontend).
+# vulnerabilities).
 audit-frontend:
 	cd frontend && npm audit --omit=dev --audit-level=high
 

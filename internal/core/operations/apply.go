@@ -13,6 +13,8 @@
 //   - Strict field validation: an unknown or misplaced field fails, never dropped
 //   - Dry-run mode for validation without actual changes
 //   - Force apply for conflict resolution
+//   - remove_missing: what the manifest no longer has goes, previewed first
+//     (deploy.go)
 //   - Customizable field manager name
 //   - YAML or JSON, several documents, Lists and JSON arrays expanded into
 //     their items — read as kubectl reads a file (apply_parse.go)
@@ -36,13 +38,12 @@ import (
 	"k8s.io/client-go/dynamic"
 
 	scoutv1 "vortilis.com/vorpilot/gen/go/scout/v1"
+	"vortilis.com/vorpilot/internal/core/yamltext"
+	"vortilis.com/vorpilot/internal/kubernetes"
 	logpkg "vortilis.com/vorpilot/pkg/logger"
 )
 
 const (
-	// DefaultFieldManager is the default field manager name for SSA operations
-	DefaultFieldManager = "kubectl-client-side-apply"
-
 	// MaxManifestSize is the maximum allowed manifest size (1MB)
 	// This prevents memory exhaustion from extremely large manifests
 	MaxManifestSize = 1024 * 1024 // 1MB
@@ -66,6 +67,8 @@ type applyResult struct {
 	// apierrors.IsConflict + read Details.Causes before the error is collapsed to
 	// a string in ResourceApplyResult.ErrorMessage.
 	Err error
+	// Preview is what a remove_missing document takes away and leaves (deploy.go).
+	Preview *scoutv1.DeployPreview
 }
 
 // ApplyManifest applies a Kubernetes manifest using Server-Side Apply (SSA).
@@ -108,7 +111,6 @@ type applyResult struct {
 //	    Manifest: yamlContent,
 //	    DryRun: false,
 //	    Force: false,
-//	    FieldManager: "scout",
 //	})
 func (h *OperationHandler) ApplyManifest(
 	ctx context.Context,
@@ -117,7 +119,7 @@ func (h *OperationHandler) ApplyManifest(
 	if err := validateApplyManifestRequest(req); err != nil {
 		return nil, err
 	}
-	fieldManager := h.resolveFieldManager(req.FieldManager)
+	fieldManager := resolveFieldManager(req.FieldManager)
 
 	h.logger.TypedWithFields(logpkg.LogTypeKubernetes, map[string]any{
 		"cluster_id":    req.ClusterId,
@@ -128,8 +130,7 @@ func (h *OperationHandler) ApplyManifest(
 		"field_manager": fieldManager,
 	}).Info("ApplyManifest request")
 
-	// Get dynamic client
-	client, cleanup, err := h.GetDynamicClient(ctx, req.ClusterId)
+	client, cleanup, err := h.applyClient(ctx, req.ClusterId)
 	if err != nil {
 		return nil, err
 	}
@@ -204,6 +205,22 @@ func (h *OperationHandler) ApplyManifest(
 	return response, nil
 }
 
+// applyClient is the dynamic client of one ApplyManifest request, at the rate
+// of a bulk operation: a deploy sends several requests per document, and at
+// client-go's own 5 a second a manifest of thirty objects took half a minute.
+func (h *OperationHandler) applyClient(ctx context.Context, clusterID string) (dynamic.Interface, func(), error) {
+	config, err := h.bulkRestConfig(ctx, clusterID)
+	if err != nil {
+		return nil, nil, err
+	}
+	installWarningHandler(config)
+	client, release, err := kubernetes.NewRequestDynamicClient(config)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to get dynamic client for cluster %s: %w", clusterID, err)
+	}
+	return client, release, nil
+}
+
 func appendApplyConflicts(
 	response *scoutv1.ApplyManifestResponse,
 	results []*scoutv1.ResourceApplyResult,
@@ -241,16 +258,6 @@ func IsKnownApplyMode(mode scoutv1.ApplyMode) bool {
 	return false
 }
 
-func (h *OperationHandler) resolveFieldManager(requestFieldManager string) string {
-	if requestFieldManager != "" {
-		return requestFieldManager
-	}
-	if h.fieldManager != "" {
-		return h.fieldManager
-	}
-	return DefaultFieldManager
-}
-
 type applyManifestCounts struct {
 	successful int32
 	failed     int32
@@ -272,14 +279,33 @@ func (h *OperationHandler) applyManifestResources(
 	ctx = withDeclaredKinds(ctx, declared)
 	// The response-wide cap on warning texts (apply_warnings.go).
 	budget := newWarningBudget()
+	var deploy func(ctx context.Context, i int) (*scoutv1.ResourceApplyResult, error)
+	if req.RemoveMissing && req.Mode == scoutv1.ApplyMode_SERVER_SIDE_APPLY {
+		optionsOf := deployOptionsFor(req, fieldManager, len(resources))
+		repeated := repeatedObjects(resources)
+		deploy = func(ctx context.Context, i int) (*scoutv1.ResourceApplyResult, error) {
+			return h.documentResult(ctx, resources[i], req.Mode, i, func(ctx context.Context) (applyResult, error) {
+				if err := repeated[i]; err != nil {
+					return applyResult{}, err
+				}
+				return h.deployResource(ctx, req.ClusterId, client, resources[i], optionsOf(i))
+			})
+		}
+	}
 	for i, resource := range resources {
 		if ctx.Err() != nil {
 			results = append(results, h.canceledApplyResult(ctx, resource, i))
 			counts.failed++
 			continue
 		}
-		result, err := h.applyResourceWithResult(ctx, req.ClusterId, client, resource,
-			fieldManager, req.DryRun, req.Force, req.Mode, i)
+		var result *scoutv1.ResourceApplyResult
+		var err error
+		if deploy != nil {
+			result, err = deploy(ctx, i)
+		} else {
+			result, err = h.applyResourceWithResult(ctx, req.ClusterId, client, resource,
+				fieldManager, req.DryRun, req.Force, req.Mode, req.FromExport, i)
+		}
 		results = append(results, result)
 		if err != nil {
 			return nil, applyManifestCounts{}, err
@@ -335,6 +361,7 @@ func (h *OperationHandler) applyResource(
 	dryRun bool,
 	force bool,
 	mode scoutv1.ApplyMode,
+	fromExport bool,
 ) (applyResult, error) {
 	// Determine GVR from resource (apply_crd.go: a CRD of this request first)
 	gvr, err := h.documentGVR(ctx, clusterID, client, resource)
@@ -355,6 +382,25 @@ func (h *OperationHandler) applyResource(
 
 	existing, existingResourceVersion, action := h.inspectExistingResource(ctx, resourceInterface, name)
 	patchOptions := buildApplyPatchOptions(fieldManager, dryRun, force)
+
+	// Without a resourceVersion updateResource refuses the manifest.
+	if mode == scoutv1.ApplyMode_UPDATE && resource.GetResourceVersion() != "" {
+		live := existing
+		if live == nil {
+			// Never replace an object that was not read: of some kinds (Role,
+			// Lease) the API server creates a deleted one anew on a PUT, and
+			// what the manifest lacks would be lost. This read says why the one
+			// above failed, or finds the object.
+			if live, err = resourceInterface.Get(ctx, name, metav1.GetOptions{}); err != nil {
+				return applyResult{Action: action, Err: err}, fmt.Errorf("failed to read the resource before the update: %w", err)
+			}
+		}
+		if fromExport {
+			// Of the version the update replaces: with another one in the
+			// manifest the API server refuses it.
+			restoreHidden(resource, live)
+		}
+	}
 
 	h.logger.TypedWithFields(logpkg.LogTypeKubernetes, map[string]any{
 		"gvr":           gvr.String(),
@@ -480,11 +526,22 @@ func serverSideApply(
 	patchOptions metav1.PatchOptions,
 	action scoutv1.ResourceApplyResult_Action,
 ) (*unstructured.Unstructured, applyResult, error) {
+	// A manifest read in full holds what the API server refuses in an apply:
+	// managedFields, the uid when the document was renamed or the object made
+	// anew, and a resourceVersion of a new object. Of an existing one it is a
+	// lock, which force is there to override.
+	resource.SetManagedFields(nil)
+	resource.SetUID("")
+	resource.SetCreationTimestamp(metav1.Time{})
+	if patchOptions.Force != nil && *patchOptions.Force || action == scoutv1.ResourceApplyResult_CREATED {
+		resource.SetResourceVersion("")
+	}
 	data, err := json.Marshal(resource)
 	if err != nil {
 		return nil, applyResult{Action: action}, fmt.Errorf("failed to marshal resource: %w", err)
 	}
-	result, err := resourceInterface.Patch(ctx, name, types.ApplyPatchType, data, patchOptions)
+	// The API server reads this body as YAML.
+	result, err := resourceInterface.Patch(ctx, name, types.ApplyPatchType, yamltext.EscapeJSON(data), patchOptions)
 	if err != nil {
 		return nil, applyResult{Action: action, Err: err}, fmt.Errorf("failed to apply resource: %w", err)
 	}
@@ -600,10 +657,10 @@ func (h *OperationHandler) convertToProtoStruct(data map[string]interface{}) (*s
 	return s, nil
 }
 
-// managerMessageRe extracts the owning field-manager name from an apiserver
-// SSA conflict message such as:
+// managerMessageRe extracts the owning field-manager name from the message of
+// one cause of an apiserver SSA conflict, such as:
 //
-//	Apply failed with 1 conflict: conflict with "kubectl-external" using v1: .spec.replicas
+//	conflict with "kubectl-external" using v1
 //
 // BEST-EFFORT only: apimachinery's metav1.StatusCause exposes no
 // structured Manager field, so the name is parsed from the free-text message.
@@ -622,8 +679,8 @@ func parseManagerFromMessage(msg string) string {
 }
 
 // buildConflicts extracts STRICT field_path (Details.Causes[].Field) and
-// BEST-EFFORT manager (parsed from the free-text Message; "" on miss) from a
-// conflict error. Returns nil when the error is not a *StatusError carrying
+// BEST-EFFORT manager (parsed from the cause's own Message, each field may have
+// another owner; "" on miss) from a conflict error. Returns nil when the error is not a *StatusError carrying
 // Details. HARD INVARIANT: this is purely descriptive — callers keep
 // status=FAILED regardless of whether a manager parsed (an empty manager can
 // never flip FAILED→SUCCESS).
@@ -632,12 +689,11 @@ func buildConflicts(err error) []*scoutv1.FieldConflict {
 	if !stderrors.As(err, &se) || se.ErrStatus.Details == nil {
 		return nil
 	}
-	manager := parseManagerFromMessage(err.Error()) // best-effort, may be ""
 	out := make([]*scoutv1.FieldConflict, 0, len(se.ErrStatus.Details.Causes))
 	for _, c := range se.ErrStatus.Details.Causes {
 		out = append(out, &scoutv1.FieldConflict{
-			FieldPath: c.Field, // STRICT
-			Manager:   manager, // BEST-EFFORT, "" allowed
+			FieldPath: c.Field,                            // STRICT
+			Manager:   parseManagerFromMessage(c.Message), // BEST-EFFORT, "" allowed
 		})
 	}
 	return out
@@ -680,7 +736,21 @@ func (h *OperationHandler) applyResourceWithResult(
 	dryRun bool,
 	force bool,
 	mode scoutv1.ApplyMode,
+	fromExport bool,
 	documentIndex int,
+) (*scoutv1.ResourceApplyResult, error) {
+	return h.documentResult(ctx, resource, mode, documentIndex, func(ctx context.Context) (applyResult, error) {
+		return h.applyResource(ctx, clusterID, client, resource, fieldManager, dryRun, force, mode, fromExport)
+	})
+}
+
+// documentResult runs apply for one document and words the outcome.
+func (h *OperationHandler) documentResult(
+	ctx context.Context,
+	resource *unstructured.Unstructured,
+	mode scoutv1.ApplyMode,
+	documentIndex int,
+	apply func(ctx context.Context) (applyResult, error),
 ) (*scoutv1.ResourceApplyResult, error) {
 	result := &scoutv1.ResourceApplyResult{
 		DocumentIndex: int32(documentIndex),
@@ -693,9 +763,15 @@ func (h *OperationHandler) applyResourceWithResult(
 	// This document's own collector: the warnings of its requests, and only
 	// its, land on its result — on a FAILED one too (apply_warnings.go).
 	warnings := &warningCollector{}
-	applyRes, err := h.applyResource(withWarningCollector(ctx, warnings), clusterID, client, resource,
-		fieldManager, dryRun, force, mode)
+	var applyRes applyResult
+	err := secretTextError(resource) // deploy_manifest.go
+	if err != nil {
+		applyRes.Err = err
+	} else {
+		applyRes, err = apply(withWarningCollector(ctx, warnings))
+	}
 	result.Warnings, result.WarningsOmitted = warnings.result()
+	result.Preview = applyRes.Preview
 	if err != nil {
 		fillFailedApplyResult(result, applyRes, err)
 

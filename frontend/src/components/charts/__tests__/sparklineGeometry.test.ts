@@ -22,6 +22,12 @@ describe('sparklineGeometry', () => {
     expect(g.bars).toBe('M0 0 h25 V10 h-25 Z M50 5 h25 V10 h-25 Z')
   })
 
+  test('pale points have their bars apart, on the same scale', () => {
+    const g = sparklineGeometry({ values: [2, 1, null], references: [], pale: [1, 2] }, { ...box, width: 150 })
+    expect(g.bars).toBe('M0 0 h50 V10 h-50 Z')
+    expect(g.paleBars).toBe('M50 5 h50 V10 h-50 Z')
+  })
+
   test('a bar leaves its share of the slot free, half on each side', () => {
     expect(barAt([4, 4], 1, 4, { ...box, gap: 0.2 })).toEqual({ x: 55, y: 0, width: 40, height: 10 })
   })
@@ -33,7 +39,7 @@ describe('sparklineGeometry', () => {
 
   test('nothing to draw', () => {
     const g = sparklineGeometry({ values: [null, null], references: [{ values: [null, null] }] }, box)
-    expect(g).toEqual({ yMax: 0, bars: '', references: [''] })
+    expect(g).toEqual({ yMax: 0, bars: '', paleBars: '', references: [''] })
     expect(barAt([0, 0], 0, 0, box)).toBeNull()
   })
 

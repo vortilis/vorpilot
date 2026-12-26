@@ -12,17 +12,16 @@ import (
 
 // Config holds the application configuration.
 type Config struct {
-	Server       ServerConfig    `json:"server"`
-	Logger       LoggerConfig    `json:"logger"`
-	Debug        DebugConfig     `json:"debug"`
-	Metrics      MetricsConfig   `json:"metrics"`
-	Health       HealthConfig    `json:"health"`
-	Lifecycle    LifecycleConfig `json:"lifecycle"`
-	BuffConn     BuffConnConfig  `json:"buffconn"`                                              // Embedded mode (in-memory gRPC)
-	Topology     TopologyConfig  `json:"topology"`                                              // Topology Graph API configuration
-	ProcessRole  ProcessRole     `json:"process_role" env:"SCOUT_PROCESS_ROLE" expose:"true"`   // Runtime role; independent of embedded/standalone mode
-	Embedded     bool            `json:"embedded"`                                              // Set by NewEmbedded — disables OIDC guard (no Envoy in desktop)
-	FieldManager string          `json:"field_manager" env:"SCOUT_FIELD_MANAGER" expose:"true"` // SSA field manager name (default: kubectl-client-side-apply)
+	Server      ServerConfig    `json:"server"`
+	Logger      LoggerConfig    `json:"logger"`
+	Debug       DebugConfig     `json:"debug"`
+	Metrics     MetricsConfig   `json:"metrics"`
+	Health      HealthConfig    `json:"health"`
+	Lifecycle   LifecycleConfig `json:"lifecycle"`
+	BuffConn    BuffConnConfig  `json:"buffconn"`                                            // Embedded mode (in-memory gRPC)
+	Topology    TopologyConfig  `json:"topology"`                                            // Topology Graph API configuration
+	ProcessRole ProcessRole     `json:"process_role" env:"SCOUT_PROCESS_ROLE" expose:"true"` // Runtime role; independent of embedded/standalone mode
+	Embedded    bool            `json:"embedded"`                                            // Set by NewEmbedded — disables OIDC guard (no Envoy in desktop)
 
 	// ApplyCRDEstablishTimeout bounds the wait of ApplyManifest for a CRD applied
 	// earlier in the same manifest before applying its objects, once per CRD;
@@ -30,6 +29,11 @@ type Config struct {
 	// Defaults match operations.DefaultCRDEstablish*.
 	ApplyCRDEstablishTimeout      time.Duration `json:"apply_crd_establish_timeout" env:"SCOUT_APPLY_CRD_ESTABLISH_TIMEOUT"`
 	ApplyCRDEstablishPollInterval time.Duration `json:"apply_crd_establish_poll_interval" env:"SCOUT_APPLY_CRD_ESTABLISH_POLL_INTERVAL"`
+
+	// DebugImage is the image the web UI offers for debug containers, for
+	// clusters that cannot pull from Docker Hub. Scout itself does not use it:
+	// every request names its image. Empty: the UI's own default.
+	DebugImage string `json:"debug_image" env:"SCOUT_DEBUG_IMAGE" expose:"true"`
 
 	// LicensingRequired says this process runs only under a licence an
 	// extension verifies. The free core has no such licence: a standalone
@@ -189,14 +193,15 @@ func loadFrom(env envSource) (*Config, error) {
 		Health: HealthConfig{
 			Port: env.getEnvInt("SCOUT_HEALTH_PORT", 0),
 		},
-		Lifecycle:    *loadLifecycleConfigFrom(env),
-		BuffConn:     *loadBuffConnConfigFrom(env),
-		Topology:     *loadTopologyConfigFrom(env),
-		ProcessRole:  processRole,
-		FieldManager: env.getEnv("SCOUT_FIELD_MANAGER", "kubectl-client-side-apply"),
+		Lifecycle:   *loadLifecycleConfigFrom(env),
+		BuffConn:    *loadBuffConnConfigFrom(env),
+		Topology:    *loadTopologyConfigFrom(env),
+		ProcessRole: processRole,
 
 		ApplyCRDEstablishTimeout:      env.getEnvDuration("SCOUT_APPLY_CRD_ESTABLISH_TIMEOUT", 10*time.Second),
 		ApplyCRDEstablishPollInterval: env.getEnvDuration("SCOUT_APPLY_CRD_ESTABLISH_POLL_INTERVAL", 200*time.Millisecond),
+
+		DebugImage: env.getEnv("SCOUT_DEBUG_IMAGE", ""),
 
 		LicensingRequired: env.getEnvBool("SCOUT_LICENSING_REQUIRED", false),
 	}

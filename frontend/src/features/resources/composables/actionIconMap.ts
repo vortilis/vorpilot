@@ -5,6 +5,7 @@
  * Only includes icons used in hotkeys-actions.ts resource actions.
  */
 import {
+  Bug,
   Terminal,
   SquareTerminal,
   FolderOpen,
@@ -30,6 +31,7 @@ import {
 import type { Component } from 'vue'
 
 const ICON_MAP: Record<string, Component> = {
+  Bug,
   Terminal,
   SquareTerminal,
   FolderOpen,

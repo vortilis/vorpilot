@@ -6,13 +6,16 @@ package backend
 
 import (
 	"fmt"
-	"time"
 
 	scoutv1 "vortilis.com/vorpilot/gen/go/scout/v1"
 )
 
+// topologyRequests are the graphs being built (file_transfers.go's table).
+var topologyRequests = newTransferTable()
+
 // TopologyRequest from frontend (matches types.ts GetTopologyRequest)
 type TopologyRequest struct {
+	RequestID    string           `json:"requestId"` // of its own for each, for CancelTopology
 	ClusterID    string           `json:"clusterId"`
 	Namespace    string           `json:"namespace"`
 	ResourceType string           `json:"resourceType"`
@@ -36,15 +39,23 @@ type TopologyOptions struct {
 
 // TopologyResponse (matches types.ts GetTopologyResponse)
 type TopologyResponse struct {
-	Graph  *TopologyGraph  `json:"graph"` // null when error
-	Errors []TopologyError `json:"errors"`
+	Graph       *TopologyGraph       `json:"graph"` // null when error
+	Errors      []TopologyError      `json:"errors"`
+	PolicyCheck *TopologyPolicyCheck `json:"policyCheck,omitempty"` // absent unless asked for
+}
+
+// TopologyPolicyCheck (matches types.ts TopologyPolicyCheck)
+type TopologyPolicyCheck struct {
+	Failures []string `json:"failures"`
+	Ignored  []string `json:"ignored"`
 }
 
 // TopologyGraph (matches types.ts TopologyGraph)
 type TopologyGraph struct {
-	RootID string         `json:"rootId"`
-	Nodes  []TopologyNode `json:"nodes"`
-	Edges  []TopologyEdge `json:"edges"`
+	RootID    string         `json:"rootId"`
+	Nodes     []TopologyNode `json:"nodes"`
+	Edges     []TopologyEdge `json:"edges"`
+	Truncated bool           `json:"truncated"` // maxNodes was reached
 }
 
 // TopologyNode (matches types.ts TopologyNode)
@@ -68,6 +79,23 @@ type TopologyEdge struct {
 	Relation  string `json:"relation"` // "OWNS", "SELECTS", etc.
 	Style     string `json:"style"`    // "SOLID", "DASHED", "BLOCKED"
 	IsBlocked bool   `json:"isBlocked"`
+
+	Access *TopologyAccess `json:"access,omitempty"` // absent: not checked, or nothing limits it
+}
+
+// TopologyAccess (matches types.ts TopologyAccess)
+type TopologyAccess struct {
+	State    string               `json:"state"` // "OPEN", "LIMITED", "CLOSED", "NO_PORT"
+	Ports    []TopologyPortAccess `json:"ports"`
+	Varies   bool                 `json:"varies"`
+	Policies []string             `json:"policies"`
+}
+
+// TopologyPortAccess (matches types.ts TopologyPortAccess)
+type TopologyPortAccess struct {
+	Port        string   `json:"port"`
+	State       string   `json:"state"`
+	AllowedFrom []string `json:"allowedFrom"`
 }
 
 // TopologyError (matches types.ts TopologyError)
@@ -82,19 +110,10 @@ func (b *ScoutBackend) GetTopology(req TopologyRequest) (*TopologyResponse, erro
 	fmt.Printf("[Backend] GetTopology: %s/%s/%s\n", req.ResourceType, req.Namespace, req.Name)
 	fmt.Printf("[Backend] GetTopology options: %+v\n", req.Options)
 
-	// DEBUG: Try without any timeout to isolate the issue
-	// WatchApiDiscovery uses b.serverCtx without timeout and works
-	ctx := b.serverCtx
-
-	// DEBUG: Check context state
-	if deadline, ok := ctx.Deadline(); ok {
-		fmt.Printf("[Backend] Context deadline: %v (remaining: %v)\n",
-			deadline, time.Until(deadline))
-	} else {
-		fmt.Printf("[Backend] Context has no deadline\n")
-	}
-	if ctx.Err() != nil {
-		fmt.Printf("[Backend] Context already cancelled: %v\n", ctx.Err())
+	ctx, end, ok := topologyRequests.start(b.serverCtx, req.RequestID)
+	defer end()
+	if !ok {
+		return nil, fmt.Errorf("topology request %s is already running", req.RequestID)
 	}
 
 	// Build proto request
@@ -148,6 +167,12 @@ func (b *ScoutBackend) GetTopology(req TopologyRequest) (*TopologyResponse, erro
 	return result, nil
 }
 
+// CancelTopology stops a graph nobody waits for any more: the options were
+// changed, or its page was left.
+func (b *ScoutBackend) CancelTopology(requestID string) {
+	topologyRequests.cancel(requestID)
+}
+
 // convertTopologyResponse converts proto response to frontend types
 func convertTopologyResponse(resp *scoutv1.GetTopologyResponse) *TopologyResponse {
 	result := &TopologyResponse{
@@ -160,6 +185,8 @@ func convertTopologyResponse(resp *scoutv1.GetTopologyResponse) *TopologyRespons
 			RootID: resp.Graph.RootId,
 			Nodes:  make([]TopologyNode, 0, len(resp.Graph.Nodes)),
 			Edges:  make([]TopologyEdge, 0, len(resp.Graph.Edges)),
+
+			Truncated: resp.Graph.Truncated,
 		}
 
 		for _, n := range resp.Graph.Nodes {
@@ -184,6 +211,7 @@ func convertTopologyResponse(resp *scoutv1.GetTopologyResponse) *TopologyRespons
 				Relation:  relationToString(e.Relation),
 				Style:     edgeStyleToString(e.Style),
 				IsBlocked: e.IsBlocked,
+				Access:    convertTopologyAccess(e.Access),
 			})
 		}
 	}
@@ -197,7 +225,45 @@ func convertTopologyResponse(resp *scoutv1.GetTopologyResponse) *TopologyRespons
 		})
 	}
 
+	if check := resp.PolicyCheck; check != nil {
+		result.PolicyCheck = &TopologyPolicyCheck{Failures: listOf(check.Failures), Ignored: listOf(check.Ignored)}
+	}
+
 	return result
+}
+
+func convertTopologyAccess(access *scoutv1.TopologyAccess) *TopologyAccess {
+	if access == nil {
+		return nil
+	}
+	result := &TopologyAccess{
+		State: accessStateToString(access.State), Varies: access.Varies, Policies: listOf(access.Policies),
+		Ports: make([]TopologyPortAccess, 0, len(access.Ports)),
+	}
+	for _, p := range access.Ports {
+		result.Ports = append(result.Ports, TopologyPortAccess{
+			Port: p.Port, State: accessStateToString(p.State), AllowedFrom: listOf(p.AllowedFrom),
+		})
+	}
+	return result
+}
+
+// listOf keeps an empty list a list in JSON.
+func listOf(items []string) []string {
+	return append([]string{}, items...)
+}
+
+func accessStateToString(s scoutv1.TopologyAccessState) string {
+	switch s {
+	case scoutv1.TopologyAccessState_TOPOLOGY_ACCESS_STATE_LIMITED:
+		return "LIMITED"
+	case scoutv1.TopologyAccessState_TOPOLOGY_ACCESS_STATE_CLOSED:
+		return "CLOSED"
+	case scoutv1.TopologyAccessState_TOPOLOGY_ACCESS_STATE_NO_PORT:
+		return "NO_PORT"
+	default:
+		return "OPEN"
+	}
 }
 
 // nodeGroupToString converts proto enum to frontend string
@@ -217,6 +283,8 @@ func nodeGroupToString(g scoutv1.TopologyNodeGroup) string {
 		return "SCALING"
 	case scoutv1.TopologyNodeGroup_TOPOLOGY_NODE_GROUP_EXTERNAL:
 		return "EXTERNAL"
+	case scoutv1.TopologyNodeGroup_TOPOLOGY_NODE_GROUP_EXTERNAL_MANUAL:
+		return "EXTERNAL_MANUAL"
 	default:
 		return "UNSPECIFIED"
 	}
@@ -263,6 +331,8 @@ func relationToString(r scoutv1.TopologyRelation) string {
 		return "ISOLATES"
 	case scoutv1.TopologyRelation_TOPOLOGY_RELATION_GRANTS:
 		return "GRANTS"
+	case scoutv1.TopologyRelation_TOPOLOGY_RELATION_ALLOWED:
+		return "ALLOWED"
 	default:
 		return "UNSPECIFIED"
 	}

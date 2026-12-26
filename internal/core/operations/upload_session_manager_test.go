@@ -752,7 +752,7 @@ func TestUploadSessionManager_FinalizeSession_FailedTarRemovesTheSession(t *test
 	defer setup.cleanup(t)
 	cm, err := kubernetes.NewClusterManager(nil, setup.logger)
 	require.NoError(t, err)
-	setup.manager.fileCopy = NewFileCopyHandler(NewOperationHandler(nil, cm, "", setup.logger), setup.logger, nil, nil)
+	setup.manager.fileCopy = NewFileCopyHandler(NewOperationHandler(nil, cm, setup.logger), setup.logger, nil, nil)
 
 	metadata := createTestMetadata()
 	metadata.FileSize = 10

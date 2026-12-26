@@ -54,13 +54,13 @@ export interface DependentsAnswer {
 /** The documents of the page's object and its dependents, as one manifest (preview, Open in YAML). */
 export function withDependents(primary: string, dependents: Dependents | null): string {
   if (!dependents || dependents.objects.length === 0) return primary
-  const parts = [primary, ...dependents.objects.map(dep => stringifyManifest(dep.object, { lineWidth: 0 }))]
+  const parts = [primary, ...dependents.objects.map(dep => stringifyManifest(dep.object))]
   return parts.map(part => (part.endsWith('\n') ? part : `${part}\n`)).join('---\n')
 }
 
 /** The dependents' own manifest (the second call). */
 export function dependentsManifest(dependents: Dependents): string {
-  return dependents.objects.map(dep => stringifyManifest(dep.object, { lineWidth: 0 })).join('---\n')
+  return dependents.objects.map(dep => stringifyManifest(dep.object)).join('---\n')
 }
 
 /** The objects that do not sit in the namespace the page created (or its object's namespace): never sent. */

@@ -42,6 +42,7 @@ message WatchResourcesRequest {
   bool include_bulk_sync = 6;         // Include the initial sync
   reserved 7;                         // dropped: was `string resource_version` (path unreachable from the shipped client)
   reserved "resource_version";
+  reserved 8, 9, 12 to 14;            // skipped long ago: a new field must not take a number an old client may have used
 
   // Table Cells API
   // Include server-side table cells in events

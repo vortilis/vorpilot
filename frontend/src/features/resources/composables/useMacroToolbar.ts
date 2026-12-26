@@ -21,7 +21,8 @@
  *
  * Every macro reads the per-resource results of the real apply: a partial
  * success reports success, and its failures must still be shown. The confirm
- * dialog shows the API server's warnings of the dry-run; the warnings the
+ * dialog shows what the template no longer has and the cluster therefore loses
+ * (lib/deployPreview.ts) and the API server's warnings of the dry-run; those the
  * write drew beyond them follow as a notice (useApplyWarningsNotice), queued
  * after the failures dialog.
  */
@@ -61,6 +62,7 @@ import { useManifestDelete } from '@/composables/yamlEditor/useManifestDelete'
 import { useBuiltinPodSet, forbiddenHintLine, BUILTIN_DELETE_PARAMS } from './useBuiltinPodSet'
 import type { ApplyManifestResponse, ResourceRow } from '@/services/adapters/types'
 import { APPLY_WARNED_TITLE, applyWarnings, confirmWarningLines, type ApplyWarnings } from '@/lib/applyWarnings'
+import { confirmedPreviews, deployPreviewView, olderHubNote, removesFields, withChangedValues } from '@/lib/deployPreview'
 import { useApplyWarningsNotice } from '@/composables/useApplyWarningsNotice'
 
 // ============================================================
@@ -310,6 +312,7 @@ export function useMacroToolbar(options: UseMacroToolbarOptions): UseMacroToolba
           manifest: manifestToApply,
           dryRun: true,
           force: false, // surface conflicts honestly
+          removeMissing: true,
         })
 
         // [6] Show dry-run errors with "Deploy Anyway" option.
@@ -338,17 +341,20 @@ export function useMacroToolbar(options: UseMacroToolbarOptions): UseMacroToolba
         if (updated > 0) parts.push(`${updated} to update`)
         if (unchanged > 0) parts.push(`${unchanged} unchanged`)
         const detailMessage = parts.join(', ') || `Apply ${results.length} resource(s)`
-        shownWarnings = applyWarnings(results)
+        const dryRunWarnings = applyWarnings(results)
+        shownWarnings = withChangedValues(dryRunWarnings, results)
+        const deployPreview = deployPreviewView(results)
 
         // [8] User confirmation with force apply checkbox
         const { result: confirmResult, checkboxValue: forceChecked } = await dialogStore.confirmWithCheckbox({
           title: `Deploy "${template.shortName}"?`,
           message: detailMessage,
           resourceNames: results.map((r) => `${r.kind}/${r.name} (${(r.action ?? 'unknown').toLowerCase()})`),
-          notes: infoLines,
-          clusterWarnings: confirmWarningLines(shownWarnings),
+          notes: [...infoLines, ...olderHubNote(results)],
+          deployPreview,
+          clusterWarnings: confirmWarningLines(dryRunWarnings),
           confirmLabel: 'Deploy',
-          danger: updated > 0,
+          danger: updated > 0 || removesFields(deployPreview),
           checkbox: {
             label: 'Force apply (override conflicting field owners)',
             defaultChecked: false, // no silent ownership theft by default
@@ -363,6 +369,8 @@ export function useMacroToolbar(options: UseMacroToolbarOptions): UseMacroToolba
           manifest: manifestToApply,
           dryRun: false,
           force: forceChecked,
+          removeMissing: true,
+          confirmed: confirmedPreviews(results),
         })
         planned = results.length
       }
@@ -392,7 +400,7 @@ export function useMacroToolbar(options: UseMacroToolbarOptions): UseMacroToolba
         clusterId,
         title: APPLY_WARNED_TITLE,
         before: shownWarnings,
-        after: applyWarnings(result.results),
+        after: withChangedValues(applyWarnings(result.results), result.results),
       })
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Unknown error'

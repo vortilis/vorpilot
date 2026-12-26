@@ -81,6 +81,16 @@ describe('notices manifest', () => {
     expect(font?.copyright).toMatch(/Copyright/)
   })
 
+  it('carries the data built into the app, with the words of the repository\'s NOTICE', () => {
+    const words = (text: string) => text.replace(/\s+/g, ' ')
+    const notice = words(readFileSync(resolve(process.cwd(), '../NOTICE'), 'utf8'))
+    for (const name of ['OpenCost public prices', 'Google Cloud Platform Pricing and Cost Calculator', 'endoflife.date']) {
+      const entry = entries.find((e) => e.name === name)
+      expect(entry?.copyright, name).toMatch(/Copyright/)
+      expect(notice).toContain(words(entry!.copyright))
+    }
+  })
+
   it('includes the Windows-only dependencies, not just the host platform ones', () => {
     // The manifest is generated on macOS. Without unioning GOOS targets these are absent
     // and the Windows binary ships with an incomplete notice.

@@ -56,28 +56,8 @@ export function dataKeyError(key: string): string | null {
 }
 
 /**
- * Characters the hub's YAML reader refuses in a text value or changes on the
- * way (checked against Scout's decoder): DEL and the C1 controls (U+0085
- * arrives as a space), the line and paragraph separators, U+FFFE and U+FFFF.
- */
-const UNREADABLE = /[\u007F-\u009F\u2028\u2029\uFFFE\uFFFF]/
-
-/**
- * Why a text cannot go as text, or null: unreadable characters, or several
- * lines the first of which starts with a tab (the block it is written as is
- * refused). Such a file is read as binary instead (fileValue.ts); typed text
- * gets this error.
- */
-export function textProblem(text: string): string | null {
-  if (UNREADABLE.test(text) || (text.startsWith('\t') && text.includes('\n'))) {
-    return 'The hub cannot send this text as is: use "From file" to send it as binary.'
-  }
-  return null
-}
-
-/**
  * The rows' errors by row id: a bad key, a key used twice (on the later row),
- * a key another field of the form holds (reserved), text the hub cannot send.
+ * a key another field of the form holds (reserved).
  * A row with neither key nor value is not an error: it is a row being added.
  */
 export function rowErrors(rows: readonly DataRow[], reserved: readonly string[] = []): Map<number, string> {
@@ -85,7 +65,7 @@ export function rowErrors(rows: readonly DataRow[], reserved: readonly string[] 
   const seen = new Set<string>(reserved)
   for (const row of rows) {
     if (!row.key && !hasValue(row)) continue
-    const error = dataKeyError(row.key) ?? (row.binary ? null : textProblem(row.text))
+    const error = dataKeyError(row.key)
     if (error) errors.set(row.id, error)
     else if (seen.has(row.key)) errors.set(row.id, reserved.includes(row.key) ? 'This key has its own field above' : 'Used twice')
     seen.add(row.key)

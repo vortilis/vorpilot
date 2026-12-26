@@ -298,7 +298,7 @@ func TestSubscription_GettersSetters(t *testing.T) {
 	}
 
 	// Create filters for testing
-	filters, err := NewResourceFilters("app=test", "status.phase=Running", "default", "")
+	filters, err := NewResourceFilters("app=test", "status.phase=Running", "default")
 	if err != nil {
 		t.Fatalf("Failed to create filters: %v", err)
 	}
@@ -362,7 +362,7 @@ func TestSubscription_GetSubscriptionInfo(t *testing.T) {
 	}
 
 	// Create filters for testing
-	filters, err := NewResourceFilters("app=test", "status.phase=Running", "default", "")
+	filters, err := NewResourceFilters("app=test", "status.phase=Running", "default")
 	if err != nil {
 		t.Fatalf("Failed to create filters: %v", err)
 	}

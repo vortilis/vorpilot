@@ -167,7 +167,7 @@ func (*GetConfigRequest) Descriptor() ([]byte, []int) {
 }
 
 // Response with exposed configuration key-value pairs.
-// Keys are ENV variable names (e.g., "SCOUT_FIELD_MANAGER").
+// Keys are ENV variable names (e.g., "SCOUT_PROCESS_ROLE").
 // Values are string representations of current runtime values.
 type GetConfigResponse struct {
 	state         protoimpl.MessageState

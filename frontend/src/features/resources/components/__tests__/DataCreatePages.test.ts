@@ -215,13 +215,13 @@ describe('ConfigMapCreatePage', () => {
   })
 
   // The values are ones Scout's decoder was checked to read back the same
-  // (k8s.io/apimachinery YAMLOrJSONDecoder); those it refuses or changes are
-  // refused here as text (dataRows.textProblem).
+  // (k8s.io/apimachinery YAMLOrJSONDecoder).
   it('sends values that read back the same', async () => {
     scout.applyManifest.mockResolvedValue(created('ConfigMap'))
     const values: Record<string, string> = {
       crlf: 'a\r\nb\r\n', trailing: 'x  \n  ', tabs: '\tindent\tme', later: 'x\n\tindented\n', nul: 'a\u0000b', bell: 'a\u0007b',
       yes: 'yes', octal: '0644', long: 'w '.repeat(400), colon: 'key: value', bom: '\uFEFFtext', lead: '  lead\nx', cr: 'a\rb',
+      control: 'a\u0090b', nel: 'a \u0085 b', separator: 'a \u2028 b', makefile: '\t@echo building the project\n \nall: build\n',
     }
     const { wrapper } = await open(ConfigMapCreatePage, 'ConfigMap')
     await name(wrapper, 'app')
@@ -229,16 +229,6 @@ describe('ConfigMapCreatePage', () => {
     await button(wrapper, 'Create').trigger('click')
     await flushPromises()
     expect((parseManifest(sent()) as { data: Record<string, string> }).data).toEqual(values)
-  })
-
-  it('refuses typed text the hub cannot send as text, on its row', async () => {
-    const { wrapper } = await open(ConfigMapCreatePage, 'ConfigMap')
-    await name(wrapper, 'app')
-    await addRow(wrapper, 'lines', 'a\u2028b')
-    expect(wrapper.find('[data-testid="data-row-error"]').text()).toContain('From file')
-    await button(wrapper, 'Create').trigger('click')
-    await flushPromises()
-    expect(scout.applyManifest).not.toHaveBeenCalled()
   })
 
   it('"From file" on a row keeps the file’s value and names the key', async () => {

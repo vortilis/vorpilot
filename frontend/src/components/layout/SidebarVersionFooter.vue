@@ -8,7 +8,8 @@
  * useAppEdition().editionLabel ("CE" for the core alone, an extension's own
  * otherwise). The edition source may replace that label and give it a tone
  * (useAppEdition().footerLabel) — e.g. a trial's days left with color
- * escalation.
+ * escalation. The text is whole on hover: a test build's version
+ * (X.Y.Z+build) may not fit.
  * On Desktop the text is a button to Settings → About → What's new, the
  * notes of every release.
  * Hidden in collapsed (icon) sidebar mode.
@@ -61,7 +62,7 @@ const footerText = computed(() =>
     >
       {{ footerText }}
     </button>
-    <span v-else class="text-xs truncate" :class="labelColorClass">
+    <span v-else class="text-xs truncate" :class="labelColorClass" :title="footerText">
       {{ footerText }}
     </span>
     <!--

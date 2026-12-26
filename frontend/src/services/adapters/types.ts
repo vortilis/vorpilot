@@ -61,6 +61,8 @@ import type {
   ApplyManifestResponse,
   PatchResourceRequest,
   PatchResourceResponse,
+  AddDebugContainerRequest,
+  AddDebugContainerResponse,
   BulkActionRequest,
   BulkActionCallback,
   NodeActionRequest,
@@ -96,7 +98,10 @@ import type {
   NamespaceScope,
 } from './types-sessions'
 
-import type { ClusterUsageResponse, NodeStatsResponse, UsageHistoryRequest, UsageHistoryResponse } from './types-stats'
+import type {
+  ClusterUsageResponse, NodeGroupLabelsResponse, NodeGroupUsageRequest, NodeGroupUsageResponse, NodeStatsResponse,
+  UsageHistoryRequest, UsageHistoryResponse,
+} from './types-stats'
 import type {
   HelmOperationKind, HelmOperationPlan, HelmOperationProgress, HelmOperationRequest, HelmOperationResult,
   HelmReleaseDetail, HelmReleaseFailure, HelmReleaseHistory, HelmReleaseList, HelmRevisionRef, HelmReleaseSummaries, HelmValuesPreview,
@@ -181,6 +186,7 @@ export interface ScoutClientAdapter {
   applyManifest?(request: ApplyManifestRequest): Promise<ApplyManifestResponse>
   /** Unary partial-update RPC; parity enforced across both adapters. */
   patchResource?(request: PatchResourceRequest): Promise<PatchResourceResponse>
+  addDebugContainer?(request: AddDebugContainerRequest): Promise<AddDebugContainerResponse>
   executeBulkAction?(request: BulkActionRequest, callback: BulkActionCallback): () => void
 
   // ObservabilityService - Logs
@@ -226,8 +232,8 @@ export interface ScoutClientAdapter {
     onError?: (error: Error) => void
   ): void
 
-  // DiscoveryService - Topology
-  getTopology?(request: GetTopologyRequest): Promise<GetTopologyResponse>
+  // DiscoveryService - Topology; signal stops the work in the hub too
+  getTopology?(request: GetTopologyRequest, signal?: AbortSignal): Promise<GetTopologyResponse>
 
   // DiscoveryService - the cluster's API groups in one answer
   getApiGroups?(clusterId: string): Promise<ApiGroupsResponse>
@@ -359,6 +365,9 @@ export interface ScoutClientAdapter {
   // StatsService - one object's usage over time, for its detail page.
   // signal aborts the call on gRPC-Web; Wails ignores it (the caller drops stale answers).
   getUsageHistory?(req: UsageHistoryRequest, signal?: AbortSignal): Promise<UsageHistoryResponse>
+  // StatsService - the cluster's nodes over time by node labels; signal as above.
+  listNodeGroupLabels?(clusterId: string, signal?: AbortSignal): Promise<NodeGroupLabelsResponse>
+  getNodeGroupUsage?(req: NodeGroupUsageRequest, signal?: AbortSignal): Promise<NodeGroupUsageResponse>
 
   // HelmService - Helm releases and their operations. revision 0 = latest.
   // Both transports implement it; optional like the other services so a test

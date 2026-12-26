@@ -4,12 +4,13 @@
 // admission webhook. kubectl prints them; the UI showed nothing, so a user
 // learned of a "warn" policy only when it became "enforce".
 //
-// How a warning reaches its document: GetDynamicClient (handler.go) installs
-// contextWarningHandler on every config it builds, and client-go hands it the
-// context of the request that got the header. applyResourceWithResult gives
-// each document a context with its own warningCollector, so a warning lands on
-// the document whose request drew it — the GET before the write, the write
-// itself and the wait for a CRD of the same manifest all count. A request
+// How a warning reaches its document: applyClient (apply.go) and
+// GetDynamicClient (handler.go) install contextWarningHandler on every config
+// they build, and client-go hands it the context of the request that got the
+// header. documentResult gives each document a context with its own
+// warningCollector, so a warning lands on the document whose request drew it —
+// the GET before the write, the write itself and the wait for a CRD of the same
+// manifest all count. A request
 // without a collector (GetManifest, PatchResource, a request of an older path)
 // logs the warning as client-go's default handler did.
 //

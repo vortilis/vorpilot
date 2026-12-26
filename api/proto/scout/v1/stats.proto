@@ -19,6 +19,8 @@ import "google/protobuf/timestamp.proto";
 //     whatever this does not cover.
 //   - GetUsageHistory: one object's usage over time from the same
 //     store, for its detail page.
+//   - ListNodeGroupLabels / GetNodeGroupUsage: the nodes' usage over time from
+//     the same store, by node labels (a pool, a zone).
 
 service StatsService {
   // GetNodeStats returns node-level resource statistics and per-pod breakdown.
@@ -44,6 +46,167 @@ service StatsService {
   // refused PERMISSION_DENIED or absent NOT_FOUND, the store unreachable or
   // busy UNAVAILABLE (retry shortly).
   rpc GetUsageHistory(GetUsageHistoryRequest) returns (GetUsageHistoryResponse);
+
+  // ListNodeGroupLabels returns the labels the cluster's nodes can be grouped
+  // by over time, each with whether the metrics store has it. The caller must
+  // be allowed to list nodes. Never an error for a missing store: source says
+  // so. Errors: as GetUsageHistory.
+  rpc ListNodeGroupLabels(ListNodeGroupLabelsRequest) returns (ListNodeGroupLabelsResponse);
+
+  // GetNodeGroupUsage returns the allocatable, requested and used CPU and
+  // memory of the cluster's nodes over a window, summed by the values of node
+  // labels. A node counts in the group its labels gave it at each point. The
+  // caller must be allowed to list nodes. Never an error for a missing store or
+  // a label the store does not have: source and missing_labels say so.
+  // Errors: as GetUsageHistory.
+  rpc GetNodeGroupUsage(GetNodeGroupUsageRequest) returns (GetNodeGroupUsageResponse);
+}
+
+// ============================================================================
+// Node groups
+// ============================================================================
+
+// ListNodeGroupLabelsRequest names the cluster.
+message ListNodeGroupLabelsRequest {
+  // cluster_id is the cluster's id (kubeconfig context or a remote cluster's key).
+  string cluster_id = 1;
+}
+
+// NodeGroupLabel is one label of the cluster's nodes.
+message NodeGroupLabel {
+  // key is the Kubernetes label key.
+  string key = 1;
+  // groups counts its values, the nodes without it as one more.
+  uint32 groups = 2;
+  // in_metrics: the store has it (kube-state-metrics exports it), so nodes can
+  // be grouped by it over time.
+  bool in_metrics = 3;
+}
+
+// ListNodeGroupLabelsResponse is what the cluster's nodes can be grouped by.
+message ListNodeGroupLabelsResponse {
+  // source and reason: as in GetUsageHistoryResponse.
+  UsageSource source = 1;
+  string reason = 2;
+  // node_state_metrics: the store has kube-state-metrics' node metrics. False:
+  // no label can be there, kube-state-metrics is not installed or not scraped.
+  bool node_state_metrics = 3;
+  // labels, by key. A label empty on every node is left out: metrics cannot
+  // tell it from an absent one.
+  repeated NodeGroupLabel labels = 4;
+  // too_large: the store holds more node labels than Scout reads in one answer;
+  // no labels then, and no groups.
+  bool too_large = 5;
+}
+
+// GetNodeGroupUsageRequest names the labels and the window.
+message GetNodeGroupUsageRequest {
+  // cluster_id is the cluster's id (kubeconfig context or a remote cluster's key).
+  string cluster_id = 1;
+  // label_keys: 1 to 3 distinct Kubernetes label keys; several make one group
+  // per combination of their values.
+  repeated string label_keys = 2;
+  UsageWindow window = 3;
+}
+
+// NodeGroupUsage is the nodes that share the values of the labels.
+message NodeGroupUsage {
+  // values, in the order of label_keys; empty for nodes without the label.
+  repeated string values = 1;
+  // nodes counts its nodes now; 0 for a group that is gone.
+  uint32 nodes = 2;
+  // series: CPU, MEMORY and their _REQUESTS and _ALLOCATABLE, those the store has.
+  repeated UsageSeries series = 3;
+  // nodes_without_usage counts the ones of nodes the store has no usage of (a
+  // Windows or a virtual node): they are in _ALLOCATABLE only.
+  uint32 nodes_without_usage = 4;
+
+  // The estimated cost. series has COST when a node of the group had a price;
+  // cost is what its nodes cost now, unset when none of them is a cloud's.
+  NodeCost cost = 5;
+  // cost_incomplete_points are the points whose COST lacks a node without a
+  // price: it is higher.
+  repeated uint32 cost_incomplete_points = 6;
+  // cost_guessed: nodes that are gone, of a pool that cannot be told, are priced
+  // like the group's nodes of their size.
+  bool cost_guessed = 7;
+  // past_nodes_without_price counts the nodes gone since that have no price: no
+  // node of their size with a price is known in their pool now.
+  uint32 past_nodes_without_price = 8;
+}
+
+// NodeCost is what nodes cost now, estimated from public prices: the machines
+// alone, without discounts, disks, network and fees.
+message NodeCost {
+  // per_hour in USD, of the nodes with a price; unset when none has one.
+  optional double per_hour = 1;
+  // spot_nodes: their prices change all the time.
+  uint32 spot_nodes = 2;
+  // unpriced: the nodes without a price, by the reason.
+  repeated UnpricedNodes unpriced = 3;
+}
+
+// UnpricedNodes counts nodes without a price for one reason.
+message UnpricedNodes {
+  NodePriceGap reason = 1;
+  uint32 nodes = 2;
+}
+
+// NodePriceGap is why a node has no price.
+enum NodePriceGap {
+  NODE_PRICE_GAP_UNSPECIFIED = 0;
+  // The machine type or region is not in the price table.
+  NODE_PRICE_GAP_UNKNOWN_TYPE = 1;
+  // The table has the prices with Linux.
+  NODE_PRICE_GAP_WINDOWS = 2;
+  // The cloud bills the pods, not the node (GKE Autopilot, EKS Fargate, virtual
+  // nodes).
+  NODE_PRICE_GAP_BILLED_BY_POD = 3;
+  // An AWS Local or Wavelength Zone, dearer than its region.
+  NODE_PRICE_GAP_LOCAL_ZONE = 4;
+  // A spot node of a type with no spot price in the table.
+  NODE_PRICE_GAP_SPOT = 5;
+  // A GPU whose model, number or price is not known.
+  NODE_PRICE_GAP_GPU = 6;
+}
+
+// GetNodeGroupUsageResponse is the usage of the cluster's nodes by group.
+message GetNodeGroupUsageResponse {
+  // source and reason: as in GetUsageHistoryResponse.
+  UsageSource source = 1;
+  string reason = 2;
+
+  // missing_labels: the asked labels the store does not have; no groups then.
+  repeated string missing_labels = 3;
+  // node_state_metrics: as in ListNodeGroupLabelsResponse.
+  bool node_state_metrics = 4;
+
+  google.protobuf.Timestamp start = 5;
+  int64 step_seconds = 6;
+  uint32 points = 7;
+
+  // groups, the ones with the most nodes first; at most 50 of groups_total.
+  repeated NodeGroupUsage groups = 8;
+  uint32 groups_total = 9;
+
+  // labels_since: before it the store does not have the labels, so there is no
+  // data; unset when it has them over the whole window.
+  google.protobuf.Timestamp labels_since = 10;
+
+  UsageRequestsSource requests_source = 11;
+  // partial, too_large: as in GetUsageHistoryResponse.
+  bool partial = 12;
+  bool too_large = 13;
+
+  // labels_pending: the store has just got the labels, after the last point of
+  // the window; no groups yet, the first point comes one step after it.
+  bool labels_pending = 14;
+
+  // cluster_cost is what all the cluster's nodes cost now, whatever the labels
+  // and the window; unset when none of them is a cloud's.
+  NodeCost cluster_cost = 15;
+  // prices_as_of is the day of the prices, "2026-12-17"; the oldest of several.
+  string prices_as_of = 16;
 }
 
 // ============================================================================
@@ -93,6 +256,9 @@ enum UsageMetric {
   USAGE_METRIC_FS_CAPACITY = 8;
   USAGE_METRIC_PVC_USED = 9;         // a claim's fill, bytes
   USAGE_METRIC_PVC_CAPACITY = 10;
+  USAGE_METRIC_CPU_ALLOCATABLE = 11;     // cores, kube-state-metrics (node groups)
+  USAGE_METRIC_MEMORY_ALLOCATABLE = 12;  // bytes, kube-state-metrics (node groups)
+  USAGE_METRIC_COST = 13;                // USD per hour, estimated (node groups)
 }
 
 // UsageRequestsSource says where requests and limits come from.
@@ -176,7 +342,8 @@ message GetUsageHistoryResponse {
   optional int64 full_in_seconds = 12;
 
   // partial: a secondary query failed (kube-state-metrics, the forecast, a
-  // node's disk); the series present are right.
+  // node's disk); the series present are right, but the cluster's may lack the
+  // nodes that are gone.
   bool partial = 13;
   // too_large: the store refused this window for this object (too heavy);
   // a shorter window may work.

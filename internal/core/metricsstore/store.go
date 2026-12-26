@@ -141,6 +141,9 @@ type entry struct {
 	nodes      *nodeIndex
 	nodesAt    time.Time
 	futileAt   time.Time // last index rebuild that left misses (rebuildDue)
+	// scrapeInterval of the store's container series, asked at each detection;
+	// 0 when unknown (measureScrapeInterval).
+	scrapeInterval time.Duration
 
 	retryAt time.Time
 	backoff time.Duration
@@ -159,6 +162,8 @@ type fillState struct {
 	nodes      *nodeIndex
 	nodesAt    time.Time
 	futileAt   time.Time
+
+	scrapeInterval time.Duration
 	// matchers of the previous store result, carried for nodes the next
 	// collection does not see (carryMatchers).
 	matchers map[string]nodeMatcher
@@ -174,6 +179,8 @@ type fillOutcome struct {
 	nodesAt    time.Time
 	futileAt   time.Time
 	unauthErr  error
+
+	scrapeInterval time.Duration
 }
 
 // NewStore returns an empty store.
@@ -273,7 +280,7 @@ func (s *Store) startFillLocked(clusterID string, e *entry) *fill {
 	e.inflight = f
 	state := fillState{
 		endpoint: e.endpoint, family: e.family, detectedAt: e.detectedAt,
-		nodes: e.nodes, nodesAt: e.nodesAt, futileAt: e.futileAt,
+		nodes: e.nodes, nodesAt: e.nodesAt, futileAt: e.futileAt, scrapeInterval: e.scrapeInterval,
 	}
 	if e.result != nil && e.result.Status == StatusStore {
 		state.matchers = e.result.nodeMatchers
@@ -354,6 +361,7 @@ func (s *Store) fill(ctx context.Context, clusterID string, state fillState) fil
 			return fillOutcome{
 				result: result, endpoint: state.endpoint, family: result.CPUMemoryFamily,
 				detectedAt: state.detectedAt, nodes: used, nodesAt: nodesAt, futileAt: futileAt,
+				scrapeInterval: state.scrapeInterval,
 			}
 		}
 		// The store went away, refused, lost its data or now shows another
@@ -369,10 +377,14 @@ func (s *Store) fill(ctx context.Context, clusterID string, state fillState) fil
 	if found.result.Status == StatusStore {
 		endpoint := found.result.Endpoint
 		out.endpoint, out.family = &endpoint, found.result.CPUMemoryFamily
+		out.scrapeInterval = measureScrapeInterval(ctx, query, endpoint)
 		if state.endpoint != nil && endpoint == *state.endpoint {
 			// The same store found again (every RedetectInterval): its quiet
 			// nodes keep their matchers too.
 			carryMatchers(found.result, state.matchers, state.family, found.nodes)
+			if out.scrapeInterval == 0 {
+				out.scrapeInterval = state.scrapeInterval
+			}
 		}
 	}
 	return out
@@ -443,6 +455,7 @@ func (s *Store) publishLocked(e *entry, outcome fillOutcome) {
 	e.result, e.staleMarked = outcome.result, false
 	e.endpoint, e.family, e.detectedAt = outcome.endpoint, outcome.family, outcome.detectedAt
 	e.nodes, e.nodesAt, e.futileAt = outcome.nodes, outcome.nodesAt, outcome.futileAt
+	e.scrapeInterval = outcome.scrapeInterval
 	if outcome.result.Status != StatusNone {
 		e.backoff, e.retryAt = 0, time.Time{}
 		return

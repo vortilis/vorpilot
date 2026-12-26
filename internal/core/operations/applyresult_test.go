@@ -59,7 +59,7 @@ func TestApplyResourceWithResult_updateMissingRV_propagates(t *testing.T) {
 	pod := createTestPod("p1", "default", nil) // no resourceVersion set
 
 	res, err := handler.applyResourceWithResult(
-		context.Background(), "test-cluster", client, pod, "scout", false, false, scoutv1.ApplyMode_UPDATE, 0,
+		context.Background(), "test-cluster", client, pod, "scout", false, false, scoutv1.ApplyMode_UPDATE, false, 0,
 	)
 
 	if err == nil {
@@ -88,7 +88,7 @@ func TestApplyResourceWithResult_updateConflict_propagatesOptimisticLock(t *test
 	in := createTestPod("p1", "default", nil)
 	in.SetResourceVersion("3")
 	res, err := handler.applyResourceWithResult(
-		context.Background(), "test-cluster", client, in, "scout", false, false, scoutv1.ApplyMode_UPDATE, 0,
+		context.Background(), "test-cluster", client, in, "scout", false, false, scoutv1.ApplyMode_UPDATE, false, 0,
 	)
 
 	if err == nil {
@@ -119,7 +119,7 @@ func TestApplyResourceWithResult_ssaConflict_buildsDetail(t *testing.T) {
 	})
 
 	res, err := handler.applyResourceWithResult(
-		context.Background(), "test-cluster", client, pod, "scout", false, false, scoutv1.ApplyMode_SERVER_SIDE_APPLY, 0,
+		context.Background(), "test-cluster", client, pod, "scout", false, false, scoutv1.ApplyMode_SERVER_SIDE_APPLY, false, 0,
 	)
 
 	if err != nil {
@@ -168,7 +168,7 @@ func TestApplyResourceWithResult_reason(t *testing.T) {
 
 			res, err := handler.applyResourceWithResult(
 				context.Background(), "test-cluster", client, createTestPod("p1", "default", nil),
-				"scout", true, false, scoutv1.ApplyMode_SERVER_SIDE_APPLY, 0,
+				"scout", true, false, scoutv1.ApplyMode_SERVER_SIDE_APPLY, false, 0,
 			)
 
 			if err != nil {
@@ -198,7 +198,7 @@ func TestApplyResourceWithResult_successHasNoReason(t *testing.T) {
 
 	res, err := handler.applyResourceWithResult(
 		context.Background(), "test-cluster", client, createTestPod("p1", "default", nil),
-		"scout", true, false, scoutv1.ApplyMode_SERVER_SIDE_APPLY, 0,
+		"scout", true, false, scoutv1.ApplyMode_SERVER_SIDE_APPLY, false, 0,
 	)
 
 	if err != nil {
@@ -227,7 +227,7 @@ func TestApplyResourceWithResult_ssaConflict_emptyManagerStaysFailed(t *testing.
 	})
 
 	res, err := handler.applyResourceWithResult(
-		context.Background(), "test-cluster", client, pod, "scout", false, false, scoutv1.ApplyMode_SERVER_SIDE_APPLY, 0,
+		context.Background(), "test-cluster", client, pod, "scout", false, false, scoutv1.ApplyMode_SERVER_SIDE_APPLY, false, 0,
 	)
 
 	if err != nil {
@@ -265,7 +265,7 @@ func TestApplyResourceWithResult_updateSuccess(t *testing.T) {
 	in := createTestPod("p1", "default", map[string]string{"x": "y"})
 	in.SetResourceVersion("5")
 	res, err := handler.applyResourceWithResult(
-		context.Background(), "test-cluster", client, in, "scout", false, false, scoutv1.ApplyMode_UPDATE, 2,
+		context.Background(), "test-cluster", client, in, "scout", false, false, scoutv1.ApplyMode_UPDATE, false, 2,
 	)
 
 	if err != nil {

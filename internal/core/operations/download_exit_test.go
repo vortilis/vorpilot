@@ -27,7 +27,7 @@ func exitTestHandler(t *testing.T) *FileCopyHandler {
 	t.Helper()
 	logger, err := logpkg.New(&logpkg.Config{Level: logpkg.LevelInfo, Format: "text", Output: "stdout"})
 	require.NoError(t, err)
-	return NewFileCopyHandler(NewOperationHandler(nil, nil, "", logger), logger, nil, nil)
+	return NewFileCopyHandler(NewOperationHandler(nil, nil, logger), logger, nil, nil)
 }
 
 // openTarStream is the pod's stdout as Scout sees it before the process

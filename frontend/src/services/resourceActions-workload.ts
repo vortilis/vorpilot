@@ -17,16 +17,21 @@ import { contextOfPlatform, restartCommands } from '@/lib/kubectlEquivalent'
 // Helpers
 // =============================================================================
 
+/** gRPC-Go's own text, as the Wails bridge passes it: the code and the message. */
+const GRPC_GO_ERROR = /rpc error: code = ([A-Za-z]+) desc = ([\s\S]*)/
+
 /**
  * Parse gRPC/API error message into user-friendly format.
- * Input: "[permission_denied] User lacks permission" or "ConnectError: [internal] ..."
+ * Input: "[permission_denied] User lacks permission", "ConnectError: [internal] ..."
+ * or "rpc error: code = PermissionDenied desc = User lacks permission"
  * Output: "Permission denied: User lacks permission"
  */
 function formatErrorMessage(err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err)
 
-  // Extract code and message from gRPC format: [code] message
-  const match = raw.match(/\[([^\]]+)\]\s*(.*)/)
+  // The gRPC-Go form first: its message may hold brackets of its own.
+  const grpcGo = raw.match(GRPC_GO_ERROR)
+  const match = grpcGo ? [raw, pascalToSnake(grpcGo[1]), grpcGo[2]] : raw.match(/\[([^\]]+)\]\s*(.*)/)
   if (match) {
     const [, code, message] = match
     const codeMap: Record<string, string> = {
@@ -83,12 +88,13 @@ function extractGrpcCode(err: unknown): string | null {
     return name ? pascalToSnake(name) : null
   }
   const raw = err instanceof Error ? err.message : String(err)
-  // Wails form A: Connect-style "[aborted] message".
+  // Wails form A: gRPC-Go "rpc error: code = Aborted desc = ...". First: its
+  // message may hold brackets of its own.
+  const grpcGo = raw.match(GRPC_GO_ERROR)
+  if (grpcGo) return pascalToSnake(grpcGo[1])
+  // Wails form B: Connect-style "[aborted] message".
   const bracket = raw.match(/\[([a-z_]+)\]/i)
   if (bracket) return bracket[1].toLowerCase()
-  // Wails form B: gRPC-Go "rpc error: code = Aborted desc = ...".
-  const grpcGo = raw.match(/code\s*=\s*([A-Za-z]+)/)
-  if (grpcGo) return pascalToSnake(grpcGo[1])
   return null
 }
 

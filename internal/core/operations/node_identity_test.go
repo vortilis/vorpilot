@@ -250,7 +250,7 @@ func newIdentityNodeHandler(t *testing.T, contextName, host string, gate kuberne
 	}
 	pool := kubernetes.NewClientPool(log)
 	t.Cleanup(pool.Stop)
-	return NewNodeHandler(NewOperationHandler(pool, cm, "scout-test", log), log, nil)
+	return NewNodeHandler(NewOperationHandler(pool, cm, log), log, nil)
 }
 
 func identityCtx() context.Context {

@@ -16,6 +16,7 @@ export type LogEventType =
   | 'POD_ADDED'           // 4: Pod added (controller logs)
   | 'POD_REMOVED'         // 5: Pod removed (controller logs)
   | 'CONTROLLER_DELETED'  // 6: Controller deleted (reserved)
+  | 'GAP'                 // 7: Lines are missing at this place; message says why
 
 // Error codes for log streaming (matches proto ErrorCode enum)
 export type LogErrorCode =
@@ -38,19 +39,21 @@ export type LogErrorCode =
   | 'WATCH_CLOSED'              // 13: Watch closed
   | 'RESOURCE_VERSION_TOO_OLD'  // 14: 410 Gone
   | 'API_ERROR'                 // 15: Generic K8s API error
+  // Not in the proto: the adapters give it to a request Scout refuses as invalid
+  | 'INVALID_REQUEST'
 
 export interface PodLogsRequest {
   clusterId: string
   namespace: string
   podName: string
   containerName?: string        // empty = all containers
-  tailLines?: number            // default: 100
+  tailLines?: number            // the last N lines of each container, with follow too (default: all)
   follow?: boolean              // default: true
-  timestamps?: boolean          // default: true
+  timestamps?: boolean          // no effect: an entry always has its time
   previous?: boolean            // legacy proto field 7 — DO NOT co-set with includePrevious
   includePrevious?: boolean     // smart previous-instance dump (proto field 9)
   sinceSeconds?: number         // logs from last N seconds
-  sinceTime?: string            // ISO timestamp
+  sinceTime?: string            // ISO timestamp; wins over sinceSeconds
   limitBytes?: number           // 0 = no limit
   timeoutSeconds?: number       // 0 = no timeout
 }
@@ -63,11 +66,10 @@ export interface ControllerLogsRequest {
   tailLines?: number
   follow?: boolean
   timestamps?: boolean
-  podNameFilter?: string        // filter for pod names (single pod or regex)
-  containerFilter?: string      // filter for container names
-  includeTerminated?: boolean   // include terminated pod logs
+  podNameFilter?: string        // exact name of the only pod to read
+  containerFilter?: string      // exact name of the only container to read
+  includeTerminated?: boolean   // include terminated pods and pods not running yet
   includePrevious?: boolean     // smart previous-instance dump (proto field 9)
-  maxPods?: number              // 0 = no limit, default: 50
   sinceSeconds?: number
   sinceTime?: string            // ISO timestamp
   timeoutSeconds?: number       // 0 = no timeout
@@ -96,10 +98,11 @@ export interface LogEntry {
   podPhase?: string             // pod phase at log time
   streamClosed?: boolean        // true if stream from this container closed
   reconnectAttempt?: number     // reconnect attempt number
+  resumed?: boolean             // RECONNECTED: only lines not sent before follow
   fromPrevious?: boolean        // this line is from a crashed/previous instance (proto field 16)
   linesMissed?: number          // approx lines missed (optional)
   podLifecycle?: PodLifecycleInfo // for POD_ADDED/POD_REMOVED events
-  gap?: boolean                 // client-made line: a reopened stream skipped what is before it (useResourceLogs)
+  gap?: boolean                 // not a line of a container: it says that lines are missing here (useResourceLogs)
 }
 
 export type LogEntryCallback = (entry: LogEntry) => void
@@ -305,13 +308,14 @@ export type TopologyRelation =
   | 'PROTECTS'      // selector (PDB → Deployment)
   | 'ISOLATES'      // podSelector (NetworkPolicy → Pod)
   | 'GRANTS'        // subjects (RoleBinding → SA)
+  | 'ALLOWED'       // a NetworkPolicy lets in (workload → Service)
 
 /** Visual style hints for edges */
 export type TopologyEdgeStyle =
   | 'UNSPECIFIED'
   | 'SOLID'    // Hard dependency (owner reference, binding)
   | 'DASHED'   // Soft dependency (selector)
-  | 'BLOCKED'  // Blocked by NetworkPolicy (red)
+  | 'BLOCKED'  // No NetworkPolicy lets anyone in (red)
 
 /** Error codes for partial failures */
 export type TopologyErrorCode =
@@ -341,7 +345,33 @@ export interface TopologyEdge {
   target: string       // Target node ID
   relation: TopologyRelation
   style: TopologyEdgeStyle
-  isBlocked: boolean   // True if NetworkPolicy blocks this connection
+  isBlocked: boolean   // True if no NetworkPolicy lets anyone in, and nothing else may
+  // Absent: not checked, or nothing limits it. Of ALLOWED: the ports the source
+  // is let in to; absent: all
+  access?: TopologyAccess
+}
+
+/** NO_PORT: no pod has the port, or any of the Service's ports */
+export type TopologyAccessState = 'OPEN' | 'LIMITED' | 'CLOSED' | 'NO_PORT'
+
+/** Who NetworkPolicies let in to the pods behind a Service */
+export interface TopologyAccess {
+  state: TopologyAccessState
+  ports: TopologyPortAccess[]
+  varies: boolean        // The policies treat the pods differently
+  policies: string[]     // Names of the policies that limit it
+}
+
+export interface TopologyPortAccess {
+  port: string           // "80", "53/UDP"; empty: any port
+  state: TopologyAccessState
+  allowedFrom: string[]  // Who is let in when LIMITED, for display
+}
+
+/** What the check of the NetworkPolicies came to */
+export interface TopologyPolicyCheck {
+  failures: string[]     // What could not be told, for display
+  ignored: string[]      // Kinds of policies the cluster has that were not looked at
 }
 
 /** The topology graph structure */
@@ -349,6 +379,7 @@ export interface TopologyGraph {
   rootId: string       // ID of the root node (entry point)
   nodes: TopologyNode[]
   edges: TopologyEdge[]
+  truncated?: boolean  // maxNodes was reached: there may be more
 }
 
 /** Partial error during graph building */
@@ -367,7 +398,7 @@ export interface TopologyOptions {
   includeStorage?: boolean       // Include storage (default: true)
   includeConfig?: boolean        // Include config (default: true)
   includeScaling?: boolean       // Include scaling (default: true)
-  checkNetworkPolicies?: boolean // Check NetworkPolicy blocks (default: false)
+  checkNetworkPolicies?: boolean // Check who NetworkPolicies let in (default: false)
   timeoutSeconds?: number        // Max execution time (default: 30)
   maxNodes?: number              // Max nodes in graph (default: 100)
 }
@@ -385,6 +416,7 @@ export interface GetTopologyRequest {
 export interface GetTopologyResponse {
   graph: TopologyGraph | null
   errors: TopologyError[]
+  policyCheck?: TopologyPolicyCheck // Set when checkNetworkPolicies was asked for
 }
 
 // ============================================================

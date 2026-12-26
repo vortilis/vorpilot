@@ -36,9 +36,7 @@ const mockClient = {
 }
 
 vi.mock('@/services/scoutClient', () => ({
-  isWailsMode: new Proxy({}, {
-    get: () => mockIsWailsMode,
-  }),
+  get isWailsMode() { return mockIsWailsMode },
   useScoutClient: () => mockClient,
 }))
 
@@ -672,6 +670,24 @@ describe('clustersStore — wake event listener', () => {
       await tick()
 
       expect(mockClient.forceRevalidateClusters).toHaveBeenCalled()
+    })
+
+    // The hub is shared: a browser's wake reopens this page's streams and must
+    // not make Scout re-check every cluster for everybody.
+    test('a wake in a browser reopens the watch and re-probes nothing', async () => {
+      mockIsWailsMode = false
+      const store = useClustersStore()
+      store.setOpenClusterSource(() => 'ctx-open')
+      await store.init()
+      mockClient.forceRevalidateClusters.mockClear()
+      mockClient.watchClusters.mockClear()
+
+      getWakeListener()(new CustomEvent('vorp:connection-recover', { detail: { reason: 'wake' } }))
+      await tick()
+      await tick()
+
+      expect(mockClient.watchClusters).toHaveBeenCalledTimes(1)
+      expect(mockClient.forceRevalidateClusters).not.toHaveBeenCalled()
     })
 
     // The all-clusters request folds into the pass that spanned the

@@ -30,6 +30,7 @@
  * Force apply checkbox is the only way to take the fields over — skipping the
  * dry-run errors never forces.
  */
+import { ACTION_MANAGERS } from '@/lib/deployPreview'
 import { parseManifest } from '@/lib/manifestYaml'
 import type { ParsedDocument } from './yamlValidation'
 import type {
@@ -206,27 +207,39 @@ export function buildSuppressedInfoLines(partition: DryRunPartition): string[] {
   return lines
 }
 
+/** Whose the fields in conflict are, one phrase per manager ("another controller" when Scout could not name it). */
+function conflictPhrases(r: ResourceApplyResult): string[] {
+  const byManager = new Map<string, string[]>()
+  for (const c of r.conflicts ?? []) {
+    const manager = c.manager || 'another controller'
+    byManager.set(manager, [...(byManager.get(manager) ?? []), c.fieldPath])
+  }
+  return [...byManager].map(([manager, fields]) => {
+    const one = fields.length === 1
+    return `${fields.join(', ')} ${ACTION_MANAGERS.has(manager)
+      ? `${one ? 'was' : 'were'} changed by an action in VorPilot`
+      : `${one ? 'is' : 'are'} managed by ${manager}`}`
+  })
+}
+
 /**
  * The confirm dialog's lines for field-ownership conflicts: one per resource
- * and owning manager ("another controller" when Scout could not name it),
- * then what the Force apply checkbox does about them. Empty without conflicts.
+ * and owning manager, then what the Force apply checkbox does about them. Empty
+ * without conflicts.
  */
 export function buildConflictLines(conflicted: ResourceApplyResult[]): string[] {
   if (conflicted.length === 0) return []
-  const lines: string[] = []
-  for (const r of conflicted) {
-    const byManager = new Map<string, string[]>()
-    for (const c of r.conflicts ?? []) {
-      const manager = c.manager || 'another controller'
-      byManager.set(manager, [...(byManager.get(manager) ?? []), c.fieldPath])
-    }
-    for (const [manager, fields] of byManager) {
-      const verb = fields.length === 1 ? 'is' : 'are'
-      lines.push(`⚠ ${r.kind}/${r.name}: ${fields.join(', ')} ${verb} managed by ${manager}`)
-    }
-  }
-  lines.push('Check "Force apply" to take these fields over. Without it, these resources fail.')
-  return lines
+  return [
+    ...conflicted.flatMap((r) => conflictPhrases(r).map((phrase) => `⚠ ${r.kind}/${r.name}: ${phrase}`)),
+    'Check "Force apply" to take these fields over. Without it, these resources fail.',
+  ]
+}
+
+/** Why a document was not written: a conflict in the confirm dialog's words, anything else as the hub names it. */
+export function applyFailureText(r: ResourceApplyResult): string {
+  const phrases = conflictPhrases(r)
+  if (phrases.length === 0) return r.errorMessage || 'Failed to apply'
+  return `Not written: ${phrases.join('; ')}. Deploy with "Force apply" to take over.`
 }
 
 /** Everything the confirm dialog notes about a dry-run: deferred validation, then conflicts. */

@@ -4,7 +4,7 @@
  * Actions that show a custom dialog via actionDialogsStore.showCustomDialog()
  * and delegate execution to ActionDialogs.vue.
  *
- * Contains: deleteResource, scale, setImage, setEnv, affinity, label
+ * Contains: deleteResource, scale, setImage, setEnv, affinity, debug, label
  */
 import type { ActionContext, ActionResult, ResourceRef } from './resourceActions-types'
 
@@ -118,6 +118,24 @@ export function createDialogActions(ctx: ActionContext) {
   }
 
   /**
+   * Add an ephemeral debug container to a pod and open a terminal in it.
+   * DebugContainerDialog does all of it. The container the action was started
+   * from goes along on its own: the keyboard layer's ref has no place for it.
+   */
+  async function debug(resource: ResourceRef): Promise<ActionResult> {
+    const result = await dialogStore.showCustomDialog<{ containerName: string }>(
+      'action.debug',
+      { resource: toKeyboardRef(resource), container: resource.container }
+    )
+
+    if (!result) {
+      return { success: false, cancelled: true }
+    }
+
+    return { success: true, async: true }
+  }
+
+  /**
    * Manage resource labels.
    * Shows LabelDialog for single or bulk label management.
    * Execution handled by ActionDialogs.vue via useBulkAction.
@@ -143,6 +161,7 @@ export function createDialogActions(ctx: ActionContext) {
     setImage,
     setEnv,
     affinity,
+    debug,
     label,
   }
 }

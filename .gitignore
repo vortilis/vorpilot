@@ -29,9 +29,6 @@ frontend/package.json.md5
 /.claude
 /.env.example
 /scripts/audit
-/scripts/lint-changes.py
-/scripts/install-git-hooks.sh
-/scripts/pre-commit
 
 # Pinned Wails CLI (and the Go launcher) installed by scripts/go-toolchain
 /.tools/
