@@ -35,15 +35,21 @@ func TestParseManagerFromMessage(t *testing.T) {
 }
 
 // TestBuildConflicts_fieldPathStrict_managerBestEffort verifies field_path is
-// taken verbatim from Details.Causes[].Field (STRICT) and manager is best-effort.
+// taken verbatim from Details.Causes[].Field (STRICT) and manager, best-effort,
+// from the same cause: the message as an apiserver words two owners in one
+// conflict.
 func TestBuildConflicts_fieldPathStrict_managerBestEffort(t *testing.T) {
-	se := apierrors.NewConflict(schema.GroupResource{Resource: "deployments"}, "nginx", fmt.Errorf(`conflict with "kubectl-external"`))
-	se.ErrStatus.Details = &metav1.StatusDetails{
-		Causes: []metav1.StatusCause{
-			{Field: ".spec.replicas"},
-			{Field: ".spec.template.spec.containers[0].image"},
+	se := &apierrors.StatusError{ErrStatus: metav1.Status{
+		Reason: metav1.StatusReasonConflict,
+		Message: "Apply failed with 2 conflicts: conflicts with \"kubectl-external\" using apps/v1:\n- .spec.replicas\n" +
+			"conflicts with \"argocd-controller\":\n- .spec.template.spec.containers[0].image",
+		Details: &metav1.StatusDetails{
+			Causes: []metav1.StatusCause{
+				{Field: ".spec.replicas", Message: `conflict with "kubectl-external" using apps/v1`},
+				{Field: ".spec.template.spec.containers[0].image", Message: `conflict with "argocd-controller"`},
+			},
 		},
-	}
+	}}
 	wrapped := fmt.Errorf("failed to apply resource: %w", se)
 
 	conflicts := buildConflicts(wrapped)
@@ -59,6 +65,9 @@ func TestBuildConflicts_fieldPathStrict_managerBestEffort(t *testing.T) {
 	// manager is best-effort; here it parses, but an empty value would be fine.
 	if conflicts[0].Manager != "kubectl-external" {
 		t.Errorf("manager = %q, want 'kubectl-external' (best-effort)", conflicts[0].Manager)
+	}
+	if conflicts[1].Manager != "argocd-controller" {
+		t.Errorf("manager[1] = %q, want 'argocd-controller': each field has its own owner", conflicts[1].Manager)
 	}
 }
 

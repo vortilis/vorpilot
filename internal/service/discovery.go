@@ -529,8 +529,9 @@ func (s *DiscoveryService) GetTopology(
 
 	// Convert to proto
 	response := &pbv1.GetTopologyResponse{
-		Graph:  result.Graph.ToProto(),
-		Errors: topology.PartialErrorsToProto(result.Errors),
+		Graph:       result.Graph.ToProto(),
+		Errors:      topology.PartialErrorsToProto(result.Errors),
+		PolicyCheck: result.Graph.Policies.ToProto(),
 	}
 
 	s.logger.TypedWithFields(logpkg.LogTypeGRPC, map[string]any{

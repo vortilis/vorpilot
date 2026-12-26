@@ -12,6 +12,7 @@ import {
   TopologyNodeGroup as ProtoTopologyNodeGroup,
   TopologyNodeStatus as ProtoTopologyNodeStatus,
   TopologyRelation as ProtoTopologyRelation,
+  TopologyAccessState as ProtoTopologyAccessState,
   TopologyEdgeStyle as ProtoTopologyEdgeStyle,
   TopologyErrorCode as ProtoTopologyErrorCode,
   type TopologyNode as ProtoTopologyNode,
@@ -42,6 +43,7 @@ import type {
   TopologyNodeGroup,
   TopologyNodeStatus,
   TopologyRelation,
+  TopologyAccessState,
   TopologyEdgeStyle,
   TopologyErrorCode,
   PermissionSet,
@@ -79,6 +81,7 @@ export function mapLogEntry(entry: ProtoLogEntry): LogEntry {
     errorMessage: entry.errorMessage || undefined,
     errorCode: mapLogErrorCode(entry.errorCode),
     reconnectAttempt: entry.reconnectAttempt || undefined,
+    resumed: entry.resumed || undefined,
     linesMissed: entry.linesMissed ? Number(entry.linesMissed) : undefined,
     podLifecycle: entry.podLifecycle ? {
       podName: entry.podLifecycle.podName,
@@ -90,8 +93,8 @@ export function mapLogEntry(entry: ProtoLogEntry): LogEntry {
 }
 
 function mapLogEventType(eventType: number): LogEventType {
-  // Proto enum: EVENT_TYPE_LOG=0, ERROR=1, RECONNECTED=2, CLOSED=3, POD_ADDED=4, POD_REMOVED=5, CONTROLLER_DELETED=6
-  const types: LogEventType[] = ['LOG', 'ERROR', 'RECONNECTED', 'CLOSED', 'POD_ADDED', 'POD_REMOVED', 'CONTROLLER_DELETED']
+  // Proto enum: EVENT_TYPE_LOG=0, ERROR=1, RECONNECTED=2, CLOSED=3, POD_ADDED=4, POD_REMOVED=5, CONTROLLER_DELETED=6, GAP=7
+  const types: LogEventType[] = ['LOG', 'ERROR', 'RECONNECTED', 'CLOSED', 'POD_ADDED', 'POD_REMOVED', 'CONTROLLER_DELETED', 'GAP']
   return types[eventType] ?? 'LOG'
 }
 
@@ -264,11 +267,14 @@ function mapSessionStatus(status: number): SessionStatus {
 // Topology Mappers
 // ============================================================
 
-export function mapTopologyGraph(proto: { rootId: string; nodes: ProtoTopologyNode[]; edges: ProtoTopologyEdge[] }): TopologyGraph {
+export function mapTopologyGraph(
+  proto: { rootId: string; nodes: ProtoTopologyNode[]; edges: ProtoTopologyEdge[]; truncated: boolean },
+): TopologyGraph {
   return {
     rootId: proto.rootId,
     nodes: proto.nodes.map(n => mapTopologyNode(n)),
     edges: proto.edges.map(e => mapTopologyEdge(e)),
+    truncated: proto.truncated,
   }
 }
 
@@ -295,7 +301,21 @@ function mapTopologyEdge(proto: ProtoTopologyEdge): TopologyEdge {
     relation: mapTopologyRelation(proto.relation),
     style: mapTopologyEdgeStyle(proto.style),
     isBlocked: proto.isBlocked,
+    access: proto.access && {
+      state: mapTopologyAccessState(proto.access.state),
+      ports: proto.access.ports.map(p => ({
+        port: p.port, state: mapTopologyAccessState(p.state), allowedFrom: p.allowedFrom,
+      })),
+      varies: proto.access.varies,
+      policies: proto.access.policies,
+    },
   }
+}
+
+function mapTopologyAccessState(state: ProtoTopologyAccessState): TopologyAccessState {
+  if (state === ProtoTopologyAccessState.CLOSED) return 'CLOSED'
+  if (state === ProtoTopologyAccessState.NO_PORT) return 'NO_PORT'
+  return state === ProtoTopologyAccessState.LIMITED ? 'LIMITED' : 'OPEN'
 }
 
 export function mapTopologyError(proto: ProtoTopologyError): TopologyError {
@@ -346,6 +366,7 @@ function mapTopologyRelation(relation: ProtoTopologyRelation): TopologyRelation 
     [ProtoTopologyRelation.PROTECTS]: 'PROTECTS',
     [ProtoTopologyRelation.ISOLATES]: 'ISOLATES',
     [ProtoTopologyRelation.GRANTS]: 'GRANTS',
+    [ProtoTopologyRelation.ALLOWED]: 'ALLOWED',
   }
   return map[relation] ?? 'UNSPECIFIED'
 }

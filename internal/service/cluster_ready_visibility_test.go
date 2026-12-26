@@ -158,6 +158,16 @@ func visibilityRPCs(t *testing.T) map[string]func(ctx context.Context, cm *kuber
 			})
 			return err
 		},
+		"ListNodeGroupLabels": func(ctx context.Context, cm *kubernetes.ClusterManager) error {
+			svc := NewStatsService(cm, kubernetes.NewKubeletStatsClient(log, &lifecycle.KubeletStats), log, &lifecycle.KubeletStats)
+			_, err := svc.ListNodeGroupLabels(ctx, &pbv1.ListNodeGroupLabelsRequest{ClusterId: "prod"})
+			return err
+		},
+		"GetNodeGroupUsage": func(ctx context.Context, cm *kubernetes.ClusterManager) error {
+			svc := NewStatsService(cm, kubernetes.NewKubeletStatsClient(log, &lifecycle.KubeletStats), log, &lifecycle.KubeletStats)
+			_, err := svc.GetNodeGroupUsage(ctx, &pbv1.GetNodeGroupUsageRequest{ClusterId: "prod", LabelKeys: []string{"pool"}})
+			return err
+		},
 		"WatchNamespaceEvents": func(ctx context.Context, cm *kubernetes.ClusterManager) error {
 			svc := NewObservabilityService(cm, log, &lifecycle.Events, lifecycle.Logs, nil)
 			return svc.WatchNamespaceEvents(&pbv1.NamespaceEventsRequest{ClusterId: "prod", Namespace: "default"},

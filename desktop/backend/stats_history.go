@@ -97,6 +97,10 @@ var usageMetricNames = map[scoutv1.UsageMetric]string{
 	scoutv1.UsageMetric_USAGE_METRIC_FS_CAPACITY:     "fs_capacity",
 	scoutv1.UsageMetric_USAGE_METRIC_PVC_USED:        "pvc_used",
 	scoutv1.UsageMetric_USAGE_METRIC_PVC_CAPACITY:    "pvc_capacity",
+
+	scoutv1.UsageMetric_USAGE_METRIC_CPU_ALLOCATABLE:    "cpu_allocatable",
+	scoutv1.UsageMetric_USAGE_METRIC_MEMORY_ALLOCATABLE: "memory_allocatable",
+	scoutv1.UsageMetric_USAGE_METRIC_COST:               "cost",
 }
 
 // GetUsageHistory fetches one object's usage history via Scout.
@@ -124,7 +128,7 @@ func convertUsageHistoryResponse(resp *scoutv1.GetUsageHistoryResponse) *UsageHi
 		Reason:            resp.GetReason(),
 		StepSeconds:       resp.GetStepSeconds(),
 		Points:            resp.GetPoints(),
-		Series:            make([]UsageSeries, 0, len(resp.GetSeries())),
+		Series:            convertUsageSeries(resp.GetSeries()),
 		RestartsAvailable: resp.GetRestartsAvailable(),
 		Restarts:          make([]UsageRestart, 0, len(resp.GetRestarts())),
 		RequestsSource:    usageRequestsSourceName(resp.GetRequestsSource()),
@@ -140,13 +144,6 @@ func convertUsageHistoryResponse(resp *scoutv1.GetUsageHistoryResponse) *UsageHi
 		ms := since.AsTime().UnixMilli()
 		result.PodsKnownSinceMs = &ms
 	}
-	for _, series := range resp.GetSeries() {
-		metric, known := usageMetricNames[series.GetMetric()]
-		if !known {
-			continue // a metric of a newer Scout: not drawn
-		}
-		result.Series = append(result.Series, UsageSeries{Metric: metric, Values: valuesWithGaps(series)})
-	}
 	for _, restart := range resp.GetRestarts() {
 		result.Restarts = append(result.Restarts, UsageRestart{
 			AtMs: restart.GetAt().AsTime().UnixMilli(), Pod: restart.GetPod(), Container: restart.GetContainer(), OOM: restart.GetOom(),
@@ -159,6 +156,18 @@ func convertUsageHistoryResponse(resp *scoutv1.GetUsageHistoryResponse) *UsageHi
 		}
 	}
 	return result
+}
+
+func convertUsageSeries(series []*scoutv1.UsageSeries) []UsageSeries {
+	out := make([]UsageSeries, 0, len(series))
+	for _, s := range series {
+		metric, known := usageMetricNames[s.GetMetric()]
+		if !known {
+			continue // a metric of a newer Scout: not drawn
+		}
+		out = append(out, UsageSeries{Metric: metric, Values: valuesWithGaps(s)})
+	}
+	return out
 }
 
 // valuesWithGaps turns values + gap indexes into values with nil gaps.

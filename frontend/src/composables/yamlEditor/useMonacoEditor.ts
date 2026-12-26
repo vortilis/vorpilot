@@ -89,6 +89,12 @@ export function useMonacoEditor(options: MonacoEditorOptions): MonacoEditorRetur
   /** Whether diff view is active (owned by this composable) */
   const showDiff = ref(false)
 
+  /** Asked for by create()/createDiff() and not destroyed since: see the container watcher. */
+  let wanted = false
+
+  /** The container the editor was made in. */
+  let madeIn: HTMLElement | null = null
+
   // ═══════════════════════════════════════════════════════════════════════════
   // Editor Lifecycle
   // ═══════════════════════════════════════════════════════════════════════════
@@ -98,8 +104,10 @@ export function useMonacoEditor(options: MonacoEditorOptions): MonacoEditorRetur
    * NOTE: Ctrl+S is NOT handled via addCommand to avoid duplicate handlers.
    */
   function create(): void {
+    wanted = true
     const container = toValue(containerRef)
     if (!container) return
+    madeIn = container
 
     const isViewMode = toValue(mode) === 'view'
 
@@ -139,8 +147,10 @@ export function useMonacoEditor(options: MonacoEditorOptions): MonacoEditorRetur
    * NOTE: Ctrl+S is NOT handled via addCommand to avoid duplicate handlers.
    */
   function createDiff(): void {
+    wanted = true
     const container = toValue(containerRef)
     if (!container) return
+    madeIn = container
 
     diffEditorRef.value = monaco.editor.createDiffEditor(container, {
       ...editorOptions,
@@ -177,6 +187,12 @@ export function useMonacoEditor(options: MonacoEditorOptions): MonacoEditorRetur
    * Destroy all editors and clean up.
    */
   function destroy(): void {
+    wanted = false
+    disposeEditors()
+  }
+
+  function disposeEditors(): void {
+    madeIn = null
     editorRef.value?.dispose()
     editorRef.value = null
 
@@ -229,6 +245,22 @@ export function useMonacoEditor(options: MonacoEditorOptions): MonacoEditorRetur
   }
 
   /**
+   * setValue for the same object read again: the cursor and the scroll stay, and
+   * undo brings the text before it back.
+   */
+  function replaceValue(value: string): void {
+    const editor = editorRef.value
+    const model = editor?.getModel()
+    if (!editor || !model) return
+    const view = editor.saveViewState()
+    // On the model: the editor itself refuses edits in view mode.
+    model.pushStackElement()
+    model.pushEditOperations([], [{ range: model.getFullModelRange(), text: value }], () => null)
+    model.pushStackElement()
+    if (view) editor.restoreViewState(view)
+  }
+
+  /**
    * Get current editor model (for validation markers).
    */
   function getModel(): monaco.editor.ITextModel | null {
@@ -264,6 +296,18 @@ export function useMonacoEditor(options: MonacoEditorOptions): MonacoEditorRetur
   // ═══════════════════════════════════════════════════════════════════════════
   // Internal Watchers
   // ═══════════════════════════════════════════════════════════════════════════
+
+  // Every load of the manifest takes the container off the page (the loading and
+  // the error state stand in its place) and puts a new one: the editor moves to
+  // it, or the page stays empty after a reload. One made in this very container
+  // before the watcher ran (the first load) stays.
+  watch(() => toValue(containerRef), (container) => {
+    if (container && container === madeIn) return
+    disposeEditors()
+    if (!container || !wanted) return
+    if (showDiff.value) createDiff()
+    else create()
+  })
 
   // Theme sync
   watch(() => themeStore.theme, (newTheme) => {
@@ -323,6 +367,7 @@ export function useMonacoEditor(options: MonacoEditorOptions): MonacoEditorRetur
 
     // Content
     setValue,
+    replaceValue,
     getModel,
     getDiffModifiedModel,
 

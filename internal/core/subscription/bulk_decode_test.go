@@ -1,5 +1,5 @@
 // bulk_decode_test.go — the initial send decodes nothing it does
-// not need. Without filters, and with namespace / resourceVersion filters, the
+// not need. Without filters, and with a namespace filter, the
 // snapshot's metadata decides; label and field selectors decode an object to
 // evaluate it and let it go, and the cycle keeps indices, decoded chunk by chunk.
 package subscription
@@ -47,9 +47,9 @@ func chunkNames(objects []any) []string {
 }
 
 func TestPrepopulate_FromMetadataDecodesNothing(t *testing.T) {
-	namespaced, err := NewResourceFilters("", "", "default", "")
+	namespaced, err := NewResourceFilters("", "", "default")
 	require.NoError(t, err)
-	detailPage, err := NewResourceFilters("", "metadata.name=pod-2", "", "")
+	detailPage, err := NewResourceFilters("", "metadata.name=pod-2", "")
 	require.NoError(t, err)
 	cases := []struct {
 		name    string
@@ -112,17 +112,14 @@ func TestPrepopulate_SelectorSendsObjectsWithoutIdentity(t *testing.T) {
 
 func TestFilters_MetaDecisionsMatchTheObjectOnes(t *testing.T) {
 	for _, selector := range []string{"", "metadata.name=pod", "metadata.name!=pod,metadata.namespace=default", "metadata.name in (pod,other)"} {
-		filters, err := NewResourceFilters("", selector, "default", "20")
+		filters, err := NewResourceFilters("", selector, "default")
 		require.NoError(t, err)
 		require.False(t, filters.NeedsObject(), selector)
-		for _, tc := range []struct {
-			namespace, name, rv string
-		}{
-			{"default", "pod", "30"}, {"default", "pod", "10"}, {"other", "pod", "30"}, {"", "pod", "30"},
-			{"default", "pod", ""}, {"default", "x", "30"},
+		for _, tc := range []struct{ namespace, name string }{
+			{"default", "pod"}, {"other", "pod"}, {"", "pod"}, {"default", "x"},
 		} {
-			obj := makePodWithRV("uid", tc.rv, tc.name, tc.namespace, nil)
-			assert.Equal(t, filters.MatchesEvent(ResourceEvent{Type: "ADDED", Object: obj}), filters.MatchesMeta(tc.namespace, tc.name, tc.rv),
+			obj := makePodWithRV("uid", "30", tc.name, tc.namespace, nil)
+			assert.Equal(t, filters.MatchesEvent(ResourceEvent{Type: "ADDED", Object: obj}), filters.MatchesMeta(tc.namespace, tc.name),
 				"selector %q: %+v", selector, tc)
 		}
 	}
@@ -136,7 +133,7 @@ func TestFilters_NeedsObject(t *testing.T) {
 		{"", "status.phase=Running"}:     true,
 		{"", "metadata.name=x,spec.a=b"}: true,
 	} {
-		filters, err := NewResourceFilters(selector[0], selector[1], "", "")
+		filters, err := NewResourceFilters(selector[0], selector[1], "")
 		require.NoError(t, err)
 		assert.Equal(t, want, filters.NeedsObject(), "%v", selector)
 	}

@@ -29,6 +29,7 @@ const (
 	ActionService_DownloadFile_FullMethodName          = "/scout.v1.ActionService/DownloadFile"
 	ActionService_UploadFileChunk_FullMethodName       = "/scout.v1.ActionService/UploadFileChunk"
 	ActionService_ExecuteJobAction_FullMethodName      = "/scout.v1.ActionService/ExecuteJobAction"
+	ActionService_AddDebugContainer_FullMethodName     = "/scout.v1.ActionService/AddDebugContainer"
 )
 
 // ActionServiceClient is the client API for ActionService service.
@@ -77,6 +78,12 @@ type ActionServiceClient interface {
 	// Supports bulk operations with selectors and real-time progress.
 	// Operations for managing standalone Jobs.
 	ExecuteJobAction(ctx context.Context, in *JobActionRequest, opts ...grpc.CallOption) (ActionService_ExecuteJobActionClient, error)
+	// Add an ephemeral debug container to a running pod. The answer comes once
+	// the API server accepted it: the kubelet still has to pull the image and
+	// start it, which the client follows on the pod. The container only waits for
+	// its lifetime to end; terminals open in it through CreateExecSession.
+	// Kubernetes has no way to remove it from the pod afterwards.
+	AddDebugContainer(ctx context.Context, in *AddDebugContainerRequest, opts ...grpc.CallOption) (*AddDebugContainerResponse, error)
 }
 
 type actionServiceClient struct {
@@ -315,6 +322,15 @@ func (x *actionServiceExecuteJobActionClient) Recv() (*JobActionUpdate, error) {
 	return m, nil
 }
 
+func (c *actionServiceClient) AddDebugContainer(ctx context.Context, in *AddDebugContainerRequest, opts ...grpc.CallOption) (*AddDebugContainerResponse, error) {
+	out := new(AddDebugContainerResponse)
+	err := c.cc.Invoke(ctx, ActionService_AddDebugContainer_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ActionServiceServer is the server API for ActionService service.
 // All implementations must embed UnimplementedActionServiceServer
 // for forward compatibility
@@ -361,6 +377,12 @@ type ActionServiceServer interface {
 	// Supports bulk operations with selectors and real-time progress.
 	// Operations for managing standalone Jobs.
 	ExecuteJobAction(*JobActionRequest, ActionService_ExecuteJobActionServer) error
+	// Add an ephemeral debug container to a running pod. The answer comes once
+	// the API server accepted it: the kubelet still has to pull the image and
+	// start it, which the client follows on the pod. The container only waits for
+	// its lifetime to end; terminals open in it through CreateExecSession.
+	// Kubernetes has no way to remove it from the pod afterwards.
+	AddDebugContainer(context.Context, *AddDebugContainerRequest) (*AddDebugContainerResponse, error)
 	mustEmbedUnimplementedActionServiceServer()
 }
 
@@ -397,6 +419,9 @@ func (UnimplementedActionServiceServer) UploadFileChunk(context.Context, *Upload
 }
 func (UnimplementedActionServiceServer) ExecuteJobAction(*JobActionRequest, ActionService_ExecuteJobActionServer) error {
 	return status.Errorf(codes.Unimplemented, "method ExecuteJobAction not implemented")
+}
+func (UnimplementedActionServiceServer) AddDebugContainer(context.Context, *AddDebugContainerRequest) (*AddDebugContainerResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AddDebugContainer not implemented")
 }
 func (UnimplementedActionServiceServer) mustEmbedUnimplementedActionServiceServer() {}
 
@@ -609,6 +634,24 @@ func (x *actionServiceExecuteJobActionServer) Send(m *JobActionUpdate) error {
 	return x.ServerStream.SendMsg(m)
 }
 
+func _ActionService_AddDebugContainer_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AddDebugContainerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ActionServiceServer).AddDebugContainer(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ActionService_AddDebugContainer_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ActionServiceServer).AddDebugContainer(ctx, req.(*AddDebugContainerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // ActionService_ServiceDesc is the grpc.ServiceDesc for ActionService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -631,6 +674,10 @@ var ActionService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "UploadFileChunk",
 			Handler:    _ActionService_UploadFileChunk_Handler,
+		},
+		{
+			MethodName: "AddDebugContainer",
+			Handler:    _ActionService_AddDebugContainer_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

@@ -423,7 +423,7 @@ func (h *OperationHandler) labelResource(
 		resourceName,
 		types.JSONPatchType,
 		patchBytes,
-		metav1.PatchOptions{},
+		metav1.PatchOptions{FieldManager: ActionFieldManager},
 	)
 	if err != nil {
 		return fmt.Errorf("failed to patch resource: %w", err)

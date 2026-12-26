@@ -445,6 +445,26 @@ func TestDirectResolve_WithTheValidatorHereTheTiersAreAsBefore(t *testing.T) {
 	assert.Equal(t, walks+2, server.walks.Load())
 }
 
+// Whether a cluster serves a type few have is answered from the discovery at
+// hand; a cluster without any is asked once.
+func TestServesType(t *testing.T) {
+	const name = "direct"
+	for _, validator := range []bool{true, false} {
+		server := newLegacyDiscoveryServer(t, false)
+		server.withCRD.Store(true)
+		cm := newDirectTestManager(t, server, name)
+		cm.validatorRunning.Store(validator)
+
+		assert.True(t, cm.ServesType(context.Background(), name, "zoo.example.com.mice"))
+		for range 3 {
+			assert.False(t, cm.ServesType(context.Background(), name, "gateway.networking.k8s.io.gateways"))
+		}
+		assert.Equal(t, int64(1), server.walks.Load())
+		assert.False(t, cm.ServesType(context.Background(), "ghost", "zoo.example.com.mice"))
+		assert.Equal(t, int64(1), server.walks.Load(), "an absent context is not fetched")
+	}
+}
+
 // Where the validator runs, a scope the cache and the static tier cannot answer
 // is not fetched, as it never was there: a watch asks for the scope before it
 // resolves the type, so a type the cluster does not serve would cost every

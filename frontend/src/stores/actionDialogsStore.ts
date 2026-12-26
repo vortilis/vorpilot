@@ -19,6 +19,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed, shallowRef, readonly } from 'vue'
 import type { ResourceRef } from '@/composables/keyboard/types'
+import type { DeployPreviewView } from '@/lib/deployPreview'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -66,6 +67,8 @@ export interface ConfirmOptions {
    * above is the dialog's styling.
    */
   clusterWarnings?: string[]
+  /** What a deploy removes, leaves and what the cluster changes (lib/deployPreview.ts) */
+  deployPreview?: DeployPreviewView
   /** Optional checkbox configuration */
   checkbox?: {
     /** Checkbox label text */

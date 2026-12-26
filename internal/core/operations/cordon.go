@@ -245,7 +245,7 @@ func (nh *NodeHandler) cordonNode(
 	node.Spec.Unschedulable = true
 
 	// Update node
-	_, err = clientset.CoreV1().Nodes().Update(ctx, node, metav1.UpdateOptions{})
+	_, err = clientset.CoreV1().Nodes().Update(ctx, node, metav1.UpdateOptions{FieldManager: ActionFieldManager})
 	if err != nil {
 		return fmt.Errorf("failed to update node: %w", err)
 	}
@@ -295,7 +295,7 @@ func (nh *NodeHandler) uncordonNode(
 	node.Spec.Unschedulable = false
 
 	// Update node
-	_, err = clientset.CoreV1().Nodes().Update(ctx, node, metav1.UpdateOptions{})
+	_, err = clientset.CoreV1().Nodes().Update(ctx, node, metav1.UpdateOptions{FieldManager: ActionFieldManager})
 	if err != nil {
 		return fmt.Errorf("failed to update node: %w", err)
 	}

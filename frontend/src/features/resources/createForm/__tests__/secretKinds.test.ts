@@ -66,11 +66,6 @@ describe('secret layouts', () => {
     expect(secretChecks(state({ type: '', other: true }))).toEqual({ type: 'Required' })
     expect(secretChecks(state({ rows: [newRow('bad key', text('x'))] }))).toEqual({ data: 'Some rows below need fixing' })
   })
-
-  it('refuses a typed value the hub cannot send as text, on its key', () => {
-    const s = state({ type: SECRET_TYPES['ssh-auth'], own: { 'ssh-privatekey': text('a\u2028b') } })
-    expect(secretChecks(s)['data[ssh-privatekey]']).toContain('From file')
-  })
 })
 
 describe('type switches', () => {

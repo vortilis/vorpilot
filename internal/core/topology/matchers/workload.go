@@ -3,7 +3,12 @@
 package matchers
 
 import (
+	"cmp"
 	"context"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
 	"sync"
 
 	"vortilis.com/vorpilot/internal/core/topology"
@@ -46,6 +51,12 @@ func (m *WorkloadMatcher) Match(
 		Errors: make([]topology.PartialError, 0),
 	}
 
+	// A pod shown at its workload has the relations of the workload
+	ownerRefs := crawler.ParseOwnerReferences(node.Object)
+	if node.Kind == "Pod" && opts.IncludePods && opts.CurrentDepth > 0 && len(ownerRefs) > 0 {
+		return result, nil
+	}
+
 	// 1. Parse spec once (synchronous)
 	spec := m.getWorkloadSpec(node)
 	if spec == nil {
@@ -60,7 +71,6 @@ func (m *WorkloadMatcher) Match(
 	}
 
 	// 2. Find parent controller via ownerReferences
-	ownerRefs := crawler.ParseOwnerReferences(node.Object)
 	if len(ownerRefs) > 0 && node.Kind != "Deployment" {
 		// Only search for parent if this isn't a top-level resource
 		m.addOwnerRelations(ctx, crawler, node, ownerRefs, result, opts)
@@ -68,11 +78,18 @@ func (m *WorkloadMatcher) Match(
 
 	getRequests := m.workloadGetRequests(node.Namespace, refs, opts)
 	listRequests := m.workloadListRequests(node.Namespace, opts)
+	if opts.IncludeStorage && len(objectMaps(nestedValue(node.Object, "spec", "volumeClaimTemplates"))) > 0 {
+		listRequests = append(listRequests, topology.ListRequest{
+			Key: "claims", ResourceType: "persistentvolumeclaims", Namespace: node.Namespace,
+		})
+	}
 	getResults, getErrors, listResults, listErrors := m.fetchWorkloadRelations(
 		ctx, crawler, getRequests, listRequests, opts.MaxConcurrent,
 	)
 	m.appendWorkloadDependencies(node, getResults, result)
-	result.Errors = append(result.Errors, getErrors...)
+	result.Errors = append(result.Errors, slices.DeleteFunc(getErrors, func(err topology.PartialError) bool {
+		return err.Code == topology.ErrorNotFound && mayBeAbsent(spec, err.ResourceID)
+	})...)
 
 	// 7. Process LIST results - filter by selector match
 	// Use Pod template labels for Service matching (not metadata.labels).
@@ -85,10 +102,95 @@ func (m *WorkloadMatcher) Match(
 
 	m.appendSelectingServices(ctx, node, crawler, listResults["services"], podTemplateLabels, result)
 	m.appendScalingRelations(node, crawler, listResults, podTemplateLabels, result)
-
 	result.Errors = append(result.Errors, listErrors...)
 
+	// There may be hundreds of these: last, so that they leave room for the rest
+	appendTemplateClaims(node, listResults["claims"], result)
+	if opts.IncludePods && node.Kind != "Pod" {
+		m.appendPods(ctx, node, crawler, opts, result)
+	}
+
 	return result, nil
+}
+
+// shownClaims is how many claims of a StatefulSet are shown. They are all alike,
+// and each brings a volume.
+const shownClaims = 20
+
+// appendTemplateClaims adds the claims made from a StatefulSet's templates, those
+// of the first pods first; the summary says when there are more.
+func appendTemplateClaims(set *topology.Node, claims []*topology.Node, result *topology.MatchResult) {
+	own := slices.DeleteFunc(slices.Clone(claims), func(claim *topology.Node) bool { return !claimTemplateOf(set, claim.Name) })
+	slices.SortFunc(own, func(a, b *topology.Node) int {
+		return cmp.Or(cmp.Compare(ordinalOf(a), ordinalOf(b)), cmp.Compare(a.Name, b.Name))
+	})
+	if len(own) > shownClaims {
+		set.Summary["claims"] = fmt.Sprintf("%d, the first %d shown", len(own), shownClaims)
+		own = own[:shownClaims]
+	}
+	for _, claim := range own {
+		appendRelatedNode(result, claim, set.ID, claim.ID, topology.RelationUsesStorage)
+	}
+}
+
+func ordinalOf(claim *topology.Node) int {
+	ordinal, _ := strconv.Atoi(claim.Name[strings.LastIndex(claim.Name, "-")+1:])
+	return ordinal
+}
+
+// appendPods adds the pods the workload runs, itself or by a ReplicaSet or Job
+// of its own. The pods are asked for by selectors only: a graph may have dozens
+// of workloads, and a namespace thousands of pods.
+func (m *WorkloadMatcher) appendPods(
+	ctx context.Context,
+	node *topology.Node,
+	crawler topology.Crawler,
+	opts topology.BuildOptions,
+	result *topology.MatchResult,
+) {
+	list := func(requests ...topology.ListRequest) map[string][]*topology.Node {
+		lists, errors := crawler.ListResourcesMultiple(ctx, requests, opts.MaxConcurrent)
+		result.Errors = append(result.Errors, errors...)
+		return lists
+	}
+	selecting := []*topology.Node{node}
+	if node.Kind == "CronJob" { // has no selector, its Jobs do
+		const jobs = "jobs"
+		selecting = slices.DeleteFunc(list(topology.ListRequest{Key: jobs, ResourceType: jobs, Namespace: node.Namespace})[jobs],
+			func(job *topology.Node) bool {
+				return !slices.ContainsFunc(crawler.ParseOwnerReferences(job.Object),
+					func(ref topology.OwnerRef) bool { return ref.Kind == node.Kind && ref.Name == node.Name })
+			})
+	}
+	var requests []topology.ListRequest
+	for _, workload := range selecting {
+		selector, err := labelSelector(nestedValue(workload.Object, "spec", "selector"))
+		if err == nil && selector != "" {
+			requests = append(requests, topology.ListRequest{
+				Key: workload.ID, ResourceType: "pods", Namespace: node.Namespace, LabelSelector: selector,
+			})
+		}
+	}
+	lists := list(requests...)
+	var pods []*topology.Node
+	for _, request := range requests {
+		pods = append(pods, lists[request.Key]...)
+	}
+
+	own, failed := make([]bool, len(pods)), make([]*topology.PartialError, len(pods))
+	topology.InParallel(len(pods), opts.MaxConcurrent, func(i int) {
+		var owners []*topology.Node
+		owners, failed[i] = topology.OwnersOf(ctx, crawler, pods[i])
+		own[i] = slices.ContainsFunc(owners, func(owner *topology.Node) bool { return owner.ID == node.ID })
+	})
+	for i, pod := range pods {
+		switch {
+		case own[i]:
+			appendRelatedNode(result, pod, node.ID, pod.ID, topology.RelationOwns)
+		case failed[i] != nil: // whose it is is not known
+			result.Errors = append(result.Errors, *failed[i])
+		}
+	}
 }
 
 func (m *WorkloadMatcher) workloadGetRequests(
@@ -387,6 +489,45 @@ func (m *WorkloadMatcher) parseConfigRefsFromVolume(
 	}
 }
 
+// mayBeAbsent says the pod runs without a ConfigMap or Secret, by its node ID:
+// every reference to it is optional.
+func mayBeAbsent(spec map[string]any, id string) bool {
+	kind, name := id[:strings.Index(id+"/", "/")], id[strings.LastIndex(id, "/")+1:]
+	references, optional := 0, 0
+	count := func(reference any, field string) {
+		if object, _ := reference.(map[string]any); object != nil && object[field] == name {
+			references++
+			if object["optional"] == true {
+				optional++
+			}
+		}
+	}
+	prefix, volumeName := "configMap", "name"
+	if kind == "Secret" {
+		prefix, volumeName = "secret", "secretName"
+	}
+	for _, container := range slices.Concat(objectMaps(spec["containers"]), objectMaps(spec["initContainers"])) {
+		for _, env := range objectMaps(container["env"]) {
+			count(nestedValue(env, "valueFrom", prefix+"KeyRef"), "name")
+		}
+		for _, envFrom := range objectMaps(container["envFrom"]) {
+			count(envFrom[prefix+"Ref"], "name")
+		}
+	}
+	for _, volume := range objectMaps(spec["volumes"]) {
+		count(volume[prefix], volumeName)
+		for _, source := range objectMaps(nestedValue(volume, "projected", "sources")) {
+			count(source[prefix], "name")
+		}
+	}
+	if kind == "Secret" {
+		for _, pull := range objectMaps(spec["imagePullSecrets"]) {
+			count(pull, "name")
+		}
+	}
+	return references > 0 && references == optional
+}
+
 func addNamedRefs(refs map[string]bool, objects []map[string]any, field string) {
 	for _, object := range objects {
 		addNamedRef(refs, object, field)
@@ -448,12 +589,7 @@ func (m *WorkloadMatcher) addOwnerRelations(
 	var getRequests []topology.ResourceRef
 
 	for _, ref := range ownerRefs {
-		resourceType := crawler.KindToResourceType(ref.Kind)
-		getRequests = append(getRequests, topology.ResourceRef{
-			ResourceType: resourceType,
-			Namespace:    node.Namespace,
-			Name:         ref.Name,
-		})
+		getRequests = append(getRequests, topology.OwnerResource(ctx, crawler, ref, node.Namespace))
 	}
 
 	owners, errors := crawler.GetResourcesBatch(ctx, getRequests, opts.MaxConcurrent)

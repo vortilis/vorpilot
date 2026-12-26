@@ -254,7 +254,7 @@ func isDryRun(r *http.Request) bool {
 	return r.URL.Query().Get("dryRun") != ""
 }
 
-func newWarningsHandler(t *testing.T, host string, impersonate bool) (*OperationHandler, *kubernetes.ClientPool) {
+func newWarningsHandler(t *testing.T, host string, impersonate bool) *OperationHandler {
 	t.Helper()
 	log, err := logpkg.New(&logpkg.Config{Level: "ERROR", Format: "text", Output: "stdout"})
 	require.NoError(t, err)
@@ -269,7 +269,7 @@ func newWarningsHandler(t *testing.T, host string, impersonate bool) (*Operation
 	}
 	pool := kubernetes.NewClientPool(log)
 	t.Cleanup(pool.Stop)
-	return NewOperationHandler(pool, cm, "scout-test", log), pool
+	return NewOperationHandler(pool, cm, log)
 }
 
 func configMapManifest(names ...string) string {
@@ -311,7 +311,7 @@ func TestApplyManifest_WarningsLandOnTheirDocument(t *testing.T) {
 			api.stored["cm-a"], api.stored["cm-b"] = tc.mode == scoutv1.ApplyMode_UPDATE, tc.mode == scoutv1.ApplyMode_UPDATE
 			api.warn(tc.write+" cm-a", "a warns")
 			api.warn(tc.write+" cm-b", "b warns", "b warns again")
-			h, _ := newWarningsHandler(t, api.server.URL, false)
+			h := newWarningsHandler(t, api.server.URL, false)
 
 			resp := applyConfigMaps(t, context.Background(), h, tc.mode, tc.dryRun, "cm-a", "cm-b")
 
@@ -328,7 +328,7 @@ func TestApplyManifest_GetAndWriteWarnSameTexts(t *testing.T) {
 	six := []string{"w1", "w2", "w3", "w4", "w5", "w6"}
 	api.warn("GET cm-a", six...)
 	api.warn("PATCH cm-a", six...)
-	h, _ := newWarningsHandler(t, api.server.URL, false)
+	h := newWarningsHandler(t, api.server.URL, false)
 
 	resp := applyConfigMaps(t, context.Background(), h, scoutv1.ApplyMode_SERVER_SIDE_APPLY, false, "cm-a")
 
@@ -340,7 +340,7 @@ func TestApplyManifest_FailedDocumentKeepsItsWarnings(t *testing.T) {
 	api := newFakeApplyAPI(t)
 	api.warn("PATCH cm-a", "policy warns")
 	api.fail["PATCH cm-a"] = true
-	h, _ := newWarningsHandler(t, api.server.URL, false)
+	h := newWarningsHandler(t, api.server.URL, false)
 
 	resp := applyConfigMaps(t, context.Background(), h, scoutv1.ApplyMode_SERVER_SIDE_APPLY, false, "cm-a")
 
@@ -348,26 +348,24 @@ func TestApplyManifest_FailedDocumentKeepsItsWarnings(t *testing.T) {
 	assert.Equal(t, []string{"policy warns"}, resp.Results[0].Warnings)
 }
 
-// A pooled client is reused by the next call and still reports to that call's
-// collectors.
-func TestApplyManifest_ReusedClientStillCollects(t *testing.T) {
+// Every call reports to its own collectors.
+func TestApplyManifest_NextCallStillCollects(t *testing.T) {
 	api := newFakeApplyAPI(t)
 	api.warn("PATCH cm-a", "first")
 	api.warn("PATCH cm-b", "second")
-	h, pool := newWarningsHandler(t, api.server.URL, false)
+	h := newWarningsHandler(t, api.server.URL, false)
 
 	first := applyConfigMaps(t, context.Background(), h, scoutv1.ApplyMode_SERVER_SIDE_APPLY, false, "cm-a")
 	second := applyConfigMaps(t, context.Background(), h, scoutv1.ApplyMode_SERVER_SIDE_APPLY, false, "cm-b")
 
 	assert.Equal(t, []string{"first"}, first.Results[0].Warnings)
 	assert.Equal(t, []string{"second"}, second.Results[0].Warnings)
-	assert.Equal(t, int64(1), pool.GetStats().DynamicClientsReused, "the second call reused the client")
 }
 
 func TestApplyManifest_ImpersonatedClientCollects(t *testing.T) {
 	api := newFakeApplyAPI(t)
 	api.warn("PATCH cm-a", "as the caller")
-	h, _ := newWarningsHandler(t, api.server.URL, true)
+	h := newWarningsHandler(t, api.server.URL, true)
 
 	resp := applyConfigMaps(t, identityCtx(), h, scoutv1.ApplyMode_SERVER_SIDE_APPLY, false, "cm-a")
 
@@ -380,15 +378,15 @@ func TestApplyManifest_ImpersonatedClientCollects(t *testing.T) {
 	}
 }
 
-// Two calls at once: the first is held on the server, so the second gets a
-// client of its own, and neither sees the other's warnings.
+// Two calls at once, the first held on the server: neither sees the other's
+// warnings.
 func TestApplyManifest_ConcurrentCallsKeepTheirWarnings(t *testing.T) {
 	api := newFakeApplyAPI(t)
 	api.warn("PATCH cm-a", "held call")
 	api.warn("PATCH cm-b", "free call")
 	api.holdName, api.hold, api.held = "cm-a", make(chan struct{}), make(chan struct{})
 	release := api.hold
-	h, pool := newWarningsHandler(t, api.server.URL, false)
+	h := newWarningsHandler(t, api.server.URL, false)
 
 	var held *scoutv1.ApplyManifestResponse
 	done := make(chan struct{})
@@ -403,7 +401,6 @@ func TestApplyManifest_ConcurrentCallsKeepTheirWarnings(t *testing.T) {
 
 	assert.Equal(t, []string{"held call"}, held.Results[0].Warnings)
 	assert.Equal(t, []string{"free call"}, free.Results[0].Warnings)
-	assert.Equal(t, int64(2), pool.GetStats().DynamicClientsCreated)
 }
 
 // The wait for a CRD of the same manifest reads it with the context of the
@@ -453,7 +450,7 @@ func TestDocumentGVR_CRDWaitWarningsLandOnTheObject(t *testing.T) {
 
 func TestApplyManifest_WarningsAbsentWhenNoneSent(t *testing.T) {
 	api := newFakeApplyAPI(t)
-	h, _ := newWarningsHandler(t, api.server.URL, false)
+	h := newWarningsHandler(t, api.server.URL, false)
 	resp := applyConfigMaps(t, context.Background(), h, scoutv1.ApplyMode_SERVER_SIDE_APPLY, false, "cm-a")
 	assert.Nil(t, resp.Results[0].Warnings)
 	assert.Zero(t, resp.Results[0].WarningsOmitted)

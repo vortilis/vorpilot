@@ -1,30 +1,24 @@
-// Package logs provides functionality for streaming logs from Kubernetes pods.
+// Package logs streams the logs of Kubernetes pods.
 //
 // Architecture:
-// - PodLogger: a simple API for getting logs from one pod
-// - ControllerLogger: an advanced API that multiplexes logs from all pods of a controller
-// - Multiplexer: merges N log streams with timestamp ordering
-// - Parser: parses timestamps from K8s log lines
+//   - PodLogger: the logs of one pod; one containerStream per container reads
+//     across broken connections and restarts
+//   - ControllerLogger: the logs of all pods of a controller; PodWatcher finds
+//     the pods, DynamicMultiplexer merges their streams
 //
 // Main types:
-// - StreamManager: manages active log stream sessions
-// - LogStream: represents one active log stream
-// - LogLine: the internal representation of one log line (before conversion to protobuf)
+//   - StreamConfig / ControllerStreamConfig: what the client asked for
+//   - LogStream / MultiLogStream: what the service reads from
+//   - LogLine: one log line or event before its conversion to protobuf
 //
-// Thread-safety:
-// - All public methods are thread-safe
-// - Internal buffers are protected by mutexes
-//
-// Performance:
-// - Buffered channels are used to minimize latency
-// - Timestamp parsing is lazy (only when ordering is needed)
-// - Memory limits on the number of active streams
+// No line is dropped for a slow reader: every send waits, and the kubelet is
+// read only as fast as the client reads. What cannot be had any more (a rotated
+// file, a run between two restarts) is said with a GAP event.
 package logs
 
 import (
 	"context"
-	"io"
-	"sync"
+	"sync/atomic"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -43,7 +37,7 @@ type PodLifecycleInfo struct {
 // LogLine is one log line with metadata.
 // An internal type for working with logs before conversion to protobuf.
 type LogLine struct {
-	Timestamp     time.Time       // Parsed timestamp or receive time
+	Timestamp     time.Time       // The time the runtime gave the line; for events, the time of the event
 	PodName       string          // Pod name
 	ContainerName string          // Container name
 	Namespace     string          // Namespace
@@ -59,6 +53,7 @@ type LogLine struct {
 	ErrorMessage     string    // EXISTING: for backward compatibility
 	ReconnectAttempt int32     // Reconnect attempt number (for RECONNECTED events)
 	LinesMissed      int64     // Approximate number of missed lines
+	Resumed          bool      // RECONNECTED: only lines not sent before follow
 
 	// Controller-specific fields
 	PodLifecycle *PodLifecycleInfo // Pod lifecycle information (for POD_ADDED/POD_REMOVED events)
@@ -79,6 +74,7 @@ const (
 	EventTypePodAdded                           // New pod added to the stream (controller logs)
 	EventTypePodRemoved                         // Pod removed from the stream (controller logs)
 	EventTypeControllerDeleted                  // Reserved for future use (controller deletion detection)
+	EventTypeGap                                // Lines are missing at this place; Message says why
 )
 
 // ErrorCode is the error code of log streaming.
@@ -108,10 +104,11 @@ const (
 // StreamConfig is the configuration of a log stream.
 //
 // Two independent previous lanes:
-//   - Previous (raw previous=7): "instead of current" — the legacy single-pod semantics, unchanged.
+//   - Previous (raw previous=7): "instead of current" — the run before the
+//     current one, read once.
 //   - IncludePrevious (smart-previous): a one-shot dump of the logs of the previous
 //     terminated instance of the container BEFORE the regular live stream; safe for
-//     healthy containers (gated by containerHasPrevious). The live stream is always Previous=false.
+//     healthy containers. The live stream is always Previous=false.
 //
 // Setting Previous and IncludePrevious together is undefined.
 type StreamConfig struct {
@@ -123,20 +120,29 @@ type StreamConfig struct {
 	// CredentialMayRotate enables a bounded retry when a rotated-out credential
 	// returns 401. Without it auth failures remain terminal.
 	CredentialMayRotate bool
+	// PodClient returns a client for the short requests of a pod. The client of
+	// a log has no timeout and with it a connection of its own, which a request
+	// every few seconds must not open. Nil uses the client of the logs.
+	PodClient func(context.Context) (kubernetes.Interface, error)
+	// CurrentPod returns the pod as a watch knows it now, nil once it is deleted.
+	// Without it the pod is asked for when it has to be looked at.
+	CurrentPod func() *corev1.Pod
 
 	// Cluster/Pod identification
 	ClusterID string
 	Namespace string
 	PodName   string
 	Container string // Empty = all containers
+	// Pod is the pod as the caller already knows it; nil asks for it by name.
+	Pod *corev1.Pod
 
-	// Log options
-	TailLines       int64      // 0 = all lines
+	// Log options. TailLines and the time options apply to the first open of a
+	// container; later ones start where reading stopped.
+	TailLines       int64      // The last N lines of each container; 0 = all lines
 	Follow          bool       // Real-time streaming
-	Timestamps      bool       // Include K8s timestamps
-	SinceTime       *time.Time // Starting from a time
+	SinceTime       *time.Time // Starting from a time; wins over SinceSeconds
 	SinceSeconds    *int64     // For the last N seconds
-	LimitBytes      *int64     // Size limit
+	LimitBytes      *int64     // Size limit; the stream of a container ends there
 	Previous        bool       // Logs from the previous container (raw previous=7 legacy)
 	IncludePrevious bool       // Smart-previous: one-shot dump of the previous terminated instance before the live stream
 
@@ -149,6 +155,13 @@ func (config StreamConfig) currentClient(ctx context.Context) (kubernetes.Interf
 		return config.ClientForAttempt(ctx)
 	}
 	return config.Client, nil
+}
+
+func (config StreamConfig) podClient(ctx context.Context) (kubernetes.Interface, error) {
+	if config.PodClient != nil {
+		return config.PodClient(ctx)
+	}
+	return config.currentClient(ctx)
 }
 
 // ControllerStreamConfig is the configuration of a controller log stream.
@@ -168,10 +181,9 @@ type ControllerStreamConfig struct {
 	LogOptions StreamConfig
 
 	// Filters
-	PodNameFilter     string // Regex for pod names
-	ContainerFilter   string // Regex for containers
-	IncludeTerminated bool   // Include terminated pods
-	MaxPods           int32  // Maximum pods (0 = no limit)
+	PodNameFilter     string // Exact name of the only pod to read; empty = all pods
+	ContainerFilter   string // Exact name of the only container to read; empty = all containers
+	IncludeTerminated bool   // Include terminated pods, and pods not running yet
 
 	// DynamicMultiplexer config
 	PodWatcherResyncPeriod time.Duration // Resync period for the pod informer (0 = use default 30s)
@@ -184,89 +196,20 @@ type ControllerStreamConfig struct {
 type LogStream struct {
 	ID     string        // Unique stream ID
 	Config StreamConfig  // Configuration
-	Output chan *LogLine // Channel for log line output
-	Done   chan struct{} // Channel that signals completion
-	Error  chan error    // Channel for errors
+	Output chan *LogLine // Lines and events; closed when the stream has ended
 
-	// Resilience fields
-	Reconnected chan int // Signal of a successful reconnect (attempt number)
-
-	cancel        context.CancelFunc
-	mu            sync.RWMutex
-	closed        bool
-	linesStreamed int64
-	bytesStreamed int64
-
-	// Reconnect state
-	reconnectState *reconnectState
-}
-
-// reconnectState manages the reconnect logic.
-type reconnectState struct {
-	enabled     bool // Whether auto-reconnect is on (depends on Follow=true)
-	maxAttempts int  // Maximum transient-Get-error retries in attemptReconnect (default: 5)
-	// timeout is the configured ReconnectTimeout (mirrored from LogsConfig).
-	// block-until-Running no longer applies a 30s give-up to the CrashLoopBackOff
-	// wait: the bound is now maxAttempts (transient retries) + ctx cancel.
-	// The field holds the config value.
-	timeout      time.Duration
-	startTime    time.Time // Time of the first error (used by reset() and the IsZero gate)
-	attemptCount int       // Count of transient retries made
-	mu           sync.RWMutex
-}
-
-// reset clears the reconnect state after logs are received successfully.
-// This lets streams with periodic breaks keep working
-// indefinitely, as long as logs keep arriving.
-func (rs *reconnectState) reset() {
-	rs.mu.Lock()
-	defer rs.mu.Unlock()
-	rs.startTime = time.Time{} // Reset to zero value
-	rs.attemptCount = 0
+	cancel  context.CancelFunc
+	nudges  []chan struct{} // one per container (PodChanged)
+	reading atomic.Int32    // containers whose stream has not ended
 }
 
 // MultiLogStream is a multiplexed stream from N pods.
 type MultiLogStream struct {
 	ID     string // Unique stream ID
 	Config ControllerStreamConfig
-	Output chan *LogLine // Merged output
-	Done   chan struct{}
-	Error  chan error
-	cancel context.CancelFunc
-	mu     sync.RWMutex
-	closed bool
+	Output chan *LogLine // Merged output; closed when the stream has ended
+	Error  chan error    // The pod watcher gave up: the stream cannot go on
 
-	// DynamicMultiplexer instead of static podStreams
+	cancel     context.CancelFunc
 	dynamicMux *DynamicMultiplexer
-}
-
-// podStreamEntry is one active pod stream in the DynamicMultiplexer.
-type podStreamEntry struct {
-	podName    string             // Pod name
-	stream     *LogStream         // LogStream of this pod
-	cancelFunc context.CancelFunc // Cancel function of this pod stream
-	startedAt  time.Time          // Stream start time
-}
-
-// StreamStats holds the stream statistics.
-type StreamStats struct {
-	LinesStreamed int64
-	BytesStreamed int64
-	ActivePods    int
-	ErrorCount    int
-	StartedAt     time.Time
-	LastActivity  time.Time
-}
-
-// StreamReader is the interface for reading logs from the K8s API.
-// An abstraction that makes testing simpler.
-type StreamReader interface {
-	// Stream returns an io.ReadCloser for reading logs
-	Stream(ctx context.Context, config StreamConfig) (io.ReadCloser, error)
-}
-
-// PodFinder is the interface for finding the pods of a controller.
-type PodFinder interface {
-	// FindPods finds all pods that belong to the controller
-	FindPods(ctx context.Context, namespace, controllerType, controllerName string) ([]*corev1.Pod, error)
 }

@@ -39,11 +39,14 @@ var (
 	usagePVCsGVR  = schema.GroupVersionResource{Version: "v1", Resource: "persistentvolumeclaims"}
 )
 
-// UsageStore is what GetClusterUsage and GetUsageHistory read
-// (*metricsstore.Store): one shared result per cluster, and object histories.
+// UsageStore is what GetClusterUsage, GetUsageHistory and the node groups read
+// (*metricsstore.Store): one shared result per cluster, object histories, and
+// the nodes by their labels.
 type UsageStore interface {
 	Get(ctx context.Context, clusterID string) *metricsstore.Result
 	History(ctx context.Context, clusterID string, req metricsstore.HistoryRequest) (*metricsstore.History, error)
+	NodeLabels(ctx context.Context, clusterID string, fallback metricsstore.NodeLabelReader) (*metricsstore.NodeLabels, error)
+	NodeGroups(ctx context.Context, clusterID string, req metricsstore.NodeGroupsRequest) (*metricsstore.NodeGroups, error)
 }
 
 // SetMetricsStore wires the metrics-store source and the access registry

@@ -546,6 +546,13 @@
     "source": "npm"
   },
   {
+    "name": "endoflife.date",
+    "version": "converted data",
+    "license": "MIT",
+    "copyright": "Copyright 2020 endoflife.date contributors",
+    "source": "bundled"
+  },
+  {
     "name": "entities",
     "version": "7.0.1",
     "license": "BSD-2-Clause",
@@ -1484,6 +1491,13 @@
     "source": "go"
   },
   {
+    "name": "Google Cloud Platform Pricing and Cost Calculator",
+    "version": "converted data",
+    "license": "Apache-2.0",
+    "copyright": "Copyright 2022-2025 Nils Knieling",
+    "source": "bundled"
+  },
+  {
     "name": "google.golang.org/genproto/googleapis/rpc/status",
     "version": "v0.0.0-20261012220534-4341edf3f941",
     "license": "Apache-2.0",
@@ -1769,6 +1783,13 @@
     "license": "MIT",
     "copyright": "Copyright (c) Pooya Parsa <pooya@pi0.io>",
     "source": "npm"
+  },
+  {
+    "name": "OpenCost public prices",
+    "version": "converted data",
+    "license": "Apache-2.0",
+    "copyright": "OpenCost\nCopyright 2022 - 2025 Cloud Native Computing Foundation\nThis product includes software developed at\nThe Cloud Native Computing Foundation (http://www.cncf.io).\nThe Initial Developer of some parts of the specification and project is\nKubecost (http://www.kubecost.com).\nCopyright 2019 - 2022 Stackwatch Incorporated. All Rights Reserved.",
+    "source": "bundled"
   },
   {
     "name": "oras.land/oras-go/v2",

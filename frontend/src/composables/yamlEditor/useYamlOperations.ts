@@ -43,7 +43,6 @@ export function useYamlOperations(options: YamlOperationsOptions): YamlOperation
     loadManifest: loadSave.loadManifest,
     saveManifest: loadSave.saveManifest,
     checkForConflict: loadSave.checkForConflict,
-    refreshCleanSnapshot: loadSave.refreshCleanSnapshot,
     reloadAndDiscard: loadSave.reloadAndDiscard,
     forceApply: loadSave.forceApply,
     toggleViewMode: loadSave.toggleViewMode,

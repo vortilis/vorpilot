@@ -6,8 +6,10 @@
     "Keep this list minimal and justify every entry: anything resolvable from go.mod or",
     "package.json belongs in the generated half, where it stays current on its own.",
     "",
-    "Verified against the tree on 2026-08-18. If a font or vendored file is removed, the",
-    "entry has to go with it — nothing here is checked automatically."
+    "Verified against the tree on 2026-12-24. If a font or vendored file is removed, the",
+    "entry has to go with it. The data entries repeat the repository's NOTICE, word for",
+    "word (frontend/src/assets/__tests__/notices.test.ts): Apache-2.0 asks for the notice",
+    "file of a work to be passed on, and this list is where the product shows it."
   ],
   "entries": [
     {
@@ -17,6 +19,30 @@
       "copyright": "Copyright 2014 The Nunito Project Authors (contact@sansoxygen.com)",
       "source": "bundled",
       "_why": "src/assets/fonts/nunito-v16-latin-regular.woff2 — committed asset, loaded by global.css. OFL-1.1 requires the licence to accompany the font wherever it is redistributed, and the binary redistributes it."
+    },
+    {
+      "name": "OpenCost public prices",
+      "version": "converted data",
+      "license": "Apache-2.0",
+      "copyright": "OpenCost\nCopyright 2022 - 2025 Cloud Native Computing Foundation\nThis product includes software developed at\nThe Cloud Native Computing Foundation (http://www.cncf.io).\nThe Initial Developer of some parts of the specification and project is\nKubecost (http://www.kubecost.com).\nCopyright 2019 - 2022 Stackwatch Incorporated. All Rights Reserved.",
+      "source": "bundled",
+      "_why": "internal/core/nodeprice/data — AWS and Azure machines and Google's GPUs, selected and converted by scripts/price-data. The text is OpenCost's NOTICE file."
+    },
+    {
+      "name": "Google Cloud Platform Pricing and Cost Calculator",
+      "version": "converted data",
+      "license": "Apache-2.0",
+      "copyright": "Copyright 2022-2025 Nils Knieling",
+      "source": "bundled",
+      "_why": "internal/core/nodeprice/data — Google Cloud machines, selected and converted by scripts/price-data."
+    },
+    {
+      "name": "endoflife.date",
+      "version": "converted data",
+      "license": "MIT",
+      "copyright": "Copyright 2020 endoflife.date contributors",
+      "source": "bundled",
+      "_why": "internal/core/upgrade/data/support.json — release and support dates, written by scripts/upgrade-data."
     }
   ]
 }

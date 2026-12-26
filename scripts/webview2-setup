@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# webview2-setup — refreshes the WebView2 bootstrapper the Windows installer carries.
+#
+# The installer runs Microsoft's bootstrapper when the machine has no WebView2
+# runtime. Wails brings one of its own, signed in April 2021, and rewrites it at
+# every build; ours lies in desktop/build/windows/installer/webview2 with its
+# SHA-256 beside it, so a release build fetches nothing and always packs the
+# same file. Run by hand before a release (make webview2-setup).
+#
+# The file is taken only when Microsoft Corporation signed it, up to Microsoft's
+# own root certificates (pinned below), and when it is the bootstrapper of the
+# WebView2 runtime. Needs curl, openssl and osslsigncode.
+set -euo pipefail
+
+URL="https://go.microsoft.com/fwlink/p/?LinkId=2124703"
+# The WebView2 runtime's id at Microsoft Edge Update; the bootstrapper carries it.
+APP_ID="{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+SIGNER="CN=Microsoft Corporation,O=Microsoft Corporation,L=Redmond,ST=Washington,C=US"
+# Microsoft Root Certificate Authority 2011 (code signing) and 2010 (timestamps):
+# the file at https://www.microsoft.com/pki/certs/ and its SHA-256 fingerprint.
+ROOTS=(
+  "MicRooCerAut2011_2011_03_22.crt 847DF6A78497943F27FC72EB93F9A637320A02B561D0A91B09E87A7807ED7C61"
+  "MicRooCerAut_2010-06-23.crt DF545BF919A2439C36983B54CDFC903DFA4F37D3996D8D84B4C31EEC6F3C163E"
+)
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+target="$root/desktop/build/windows/installer/webview2"
+name="MicrosoftEdgeWebview2Setup.exe"
+
+die() { echo "✗ $*" >&2; exit 1; }
+for tool in curl openssl osslsigncode; do
+  command -v "$tool" >/dev/null 2>&1 || die "$tool is not installed"
+done
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+for entry in "${ROOTS[@]}"; do
+  read -r file want <<<"$entry"
+  curl -fsSL -o "$work/$file" "https://www.microsoft.com/pki/certs/$file"
+  got="$(openssl x509 -inform DER -in "$work/$file" -noout -fingerprint -sha256 | cut -d= -f2 | tr -d ':')"
+  [ "$got" = "$want" ] || die "$file is not the pinned Microsoft root (fingerprint $got)"
+  openssl x509 -inform DER -in "$work/$file" >>"$work/roots.pem"
+done
+
+curl -fsSL -o "$work/$name" "$URL"
+osslsigncode verify -CAfile "$work/roots.pem" -TSA-CAfile "$work/roots.pem" "$work/$name" >"$work/verify.txt" 2>&1 ||
+  { cat "$work/verify.txt" >&2; die "the signature of the downloaded file does not verify"; }
+signer="$(awk -F'Subject: ' '/Signer #0/ { getline; print $2; exit }' "$work/verify.txt")"
+[ "$signer" = "$SIGNER" ] || die "signed by '$signer', expected Microsoft Corporation"
+grep -qF "$APP_ID" "$work/verify.txt" || die "the downloaded file is not the WebView2 runtime's bootstrapper"
+
+mkdir -p "$target"
+cp "$work/$name" "$target/$name"
+(cd "$target" && shasum -a 256 "$name" >SHA256SUMS)
+echo "✓ $name, signed $(awk -F'Timestamp time: ' '/Timestamp time/ { print $2; exit }' "$work/verify.txt")"
+cat "$target/SHA256SUMS"

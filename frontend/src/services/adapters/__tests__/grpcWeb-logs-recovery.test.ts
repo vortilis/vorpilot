@@ -124,6 +124,19 @@ describe('gRPC-Web log transport error classification', () => {
     })
   })
 
+  test('a request refused as invalid says so in words', async () => {
+    const watch = vi.fn(async function* (_request: unknown) {
+      throw new ConnectError('namespace is required', Code.InvalidArgument)
+    })
+    const client = { watchPodLogs: watch } as unknown as Client<typeof ObservabilityService>
+    const onEntry = vi.fn()
+    watchPodLogs(client, new Set(), { clusterId: 'c', namespace: '', podName: 'p' }, onEntry, vi.fn())
+    await vi.waitFor(() => expect(onEntry).toHaveBeenCalled())
+    expect(onEntry.mock.calls[0][0]).toMatchObject({
+      errorCode: 'INVALID_REQUEST', errorMessage: 'The logs cannot be requested: namespace is required.',
+    })
+  })
+
   test('another NotFound is still a missing pod', async () => {
     const watch = vi.fn(async function* (_request: unknown) { throw new ConnectError('pods "p" not found', Code.NotFound) })
     const client = { watchPodLogs: watch } as unknown as Client<typeof ObservabilityService>

@@ -15,13 +15,25 @@ import (
 
 // ClusterDebugInfo holds debug information about a cluster.
 type ClusterDebugInfo struct {
-	ID                 string    `json:"id"`
-	Name               string    `json:"name"`
-	Server             string    `json:"server"`
-	Status             string    `json:"status"`
-	StatusCode         int       `json:"status_code"`
-	LastCheck          time.Time `json:"last_check"`
-	LastCheckAgo       string    `json:"last_check_ago"`
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Server     string `json:"server"`
+	Status     string `json:"status"`
+	StatusCode int    `json:"status_code"`
+	// LastCheck is the last time a check stored its result: every full and
+	// exec_gate pass, a reach pass only when it changes the status, an
+	// unverified_reach or healthy_reach pass never.
+	LastCheck    time.Time `json:"last_check"`
+	LastCheckAgo string    `json:"last_check_ago"`
+	// LastPass is how the last background pass checked the cluster: full,
+	// exec_gate, reach, unverified_reach or healthy_reach; "" before the first.
+	LastPass    string    `json:"last_pass,omitempty"`
+	LastPassAt  time.Time `json:"last_pass_at,omitzero"`
+	LastPassAgo string    `json:"last_pass_ago,omitempty"`
+	// LastReachCheck is the last pass settled by a dial of the API server alone;
+	// unset when there was none (a full validation each time, a proxied host).
+	LastReachCheck     time.Time `json:"last_reach_check,omitzero"`
+	LastReachCheckAgo  string    `json:"last_reach_check_ago,omitempty"`
 	ErrorMessage       string    `json:"error_message,omitempty"`
 	KubernetesVersion  string    `json:"kubernetes_version,omitempty"`
 	VersionLastUpdate  time.Time `json:"version_last_update,omitempty"`
@@ -87,6 +99,14 @@ func formatDuration(d time.Duration) string {
 	return d.Round(time.Minute).String()
 }
 
+// agoOrNone is formatDuration since at; "" for a time that never was.
+func agoOrNone(now, at time.Time) string {
+	if at.IsZero() {
+		return ""
+	}
+	return formatDuration(now.Sub(at))
+}
+
 // GetClustersDebugInfo returns debug information about all clusters.
 // It includes the status, health check results and kubernetes version.
 //
@@ -125,6 +145,11 @@ func (cm *ClusterManager) GetClustersDebugInfo() *ClustersDebugInfo {
 			StatusCode:         int(cluster.Status),
 			LastCheck:          cluster.LastCheck,
 			LastCheckAgo:       formatDuration(now.Sub(cluster.LastCheck)),
+			LastPass:           cluster.checks.bucket,
+			LastPassAt:         cluster.checks.at,
+			LastPassAgo:        agoOrNone(now, cluster.checks.at),
+			LastReachCheck:     cluster.checks.dialed,
+			LastReachCheckAgo:  agoOrNone(now, cluster.checks.dialed),
 			ErrorMessage:       cluster.ErrorMessage,
 			KubernetesVersion:  cluster.Version,
 			VersionLastUpdate:  cluster.VersionLastUpdate,

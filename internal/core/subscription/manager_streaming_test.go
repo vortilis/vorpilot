@@ -327,7 +327,7 @@ func TestSubscriptionManager_applySubscriptionFilters(t *testing.T) {
 		t.Error("Expected filter to pass without selectors")
 	}
 
-	filters, err := NewResourceFilters("app=test", "metadata.name=test-pod", "default", "")
+	filters, err := NewResourceFilters("app=test", "metadata.name=test-pod", "default")
 	if err != nil {
 		t.Fatalf("Failed to create filters: %v", err)
 	}
@@ -341,7 +341,7 @@ func TestSubscriptionManager_applySubscriptionFilters(t *testing.T) {
 		t.Error("Expected filter to pass with matching selectors")
 	}
 
-	nonMatchingFilters, err := NewResourceFilters("app=different", "", "default", "")
+	nonMatchingFilters, err := NewResourceFilters("app=different", "", "default")
 	if err != nil {
 		t.Fatalf("Failed to create non-matching filters: %v", err)
 	}

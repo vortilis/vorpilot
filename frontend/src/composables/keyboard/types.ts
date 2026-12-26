@@ -291,6 +291,12 @@ export interface DialogKeyboardOptions {
   /** Called on Enter key (from any element, including text inputs) */
   onConfirm: () => void
 
+  /**
+   * Called on the left and right arrows, unless an input owns them — for a
+   * dialog that goes through a list (charts). Without it they do nothing.
+   */
+  onArrow?: (direction: 'previous' | 'next') => void
+
   /** Dialog stack depth for priority calculation (30 + depth) */
   depth?: MaybeRefOrGetter<number>
 

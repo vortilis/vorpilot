@@ -145,6 +145,13 @@ type fakeCluster struct {
 	nodesErr   error
 	nodeCalls  atomic.Int64
 
+	// Node labels: node → labels.
+	nodeLabels      map[string]map[string]string
+	providerIDs     map[string]string
+	nodeSizes       map[string]nodeSize
+	nodeLabelsErr   error
+	nodeLabelsCalls atomic.Int64
+
 	// Workloads.
 	replicaSets []appsv1.ReplicaSet
 	pods        []corev1.Pod
@@ -221,6 +228,15 @@ func (c *fakeCluster) Nodes(context.Context) (*nodeIndex, error) {
 		return nil, c.nodesErr
 	}
 	return newTestIndex(c.nodeNames, c.addresses), nil
+}
+
+func (c *fakeCluster) NodeFacts(context.Context) (map[string]NodeFacts, error) {
+	c.nodeLabelsCalls.Add(1)
+	facts := make(map[string]NodeFacts, len(c.nodeLabels))
+	for name, labels := range c.nodeLabels {
+		facts[name] = NodeFacts{Labels: labels, ProviderID: c.providerIDs[name], size: c.nodeSizes[name]}
+	}
+	return facts, c.nodeLabelsErr
 }
 
 // newTestIndex builds a node index; every address's node is a node too.

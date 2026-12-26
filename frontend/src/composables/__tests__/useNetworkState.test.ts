@@ -5,9 +5,7 @@
  * - Online/offline event handling
  * - Event dispatching for network restoration
  * - Lifecycle hooks registration and cleanup
- *
- * Note: Wake detection requires window.go (Wails mode), which is not present in tests.
- * Wake functionality is tested indirectly through event listener setup.
+ * - Wake detection by timer drift, on Desktop and in a browser
  */
 
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest'
@@ -28,17 +26,17 @@ vi.mock('vue', async (importOriginal) => {
   }
 })
 
-// Wake detection is desktop-only, so the drift tests need isWailsMode truthy.
-// This Proxy is an object and therefore always truthy — matching the stub shape
-// used by the store tests. It cannot express the web-mode branch; see the note
-// at the end of the drift suite.
+// A live getter, not a Proxy: a Proxy object is always truthy and could not
+// express the browser branch.
+let mockIsWailsMode = true
 vi.mock('@/services/scoutClient', () => ({
-  isWailsMode: new Proxy({}, { get: () => true }),
+  get isWailsMode() { return mockIsWailsMode },
 }))
 
 import { useNetworkState } from '../useNetworkState'
+import { useSubscriptionLifecycle, __resetSubscriptionLifecycleForTests } from '../useSubscriptionLifecycle'
 
-// Mirrors WAKE_CHECK_INTERVAL_MS / WAKE_THRESHOLD_MS in the composable.
+// Mirrors CLOCK_TICK_MS (useSubscriptionLifecycle) / WAKE_THRESHOLD_MS.
 const TICK_MS = 5_000
 const THRESHOLD_MS = 120_000
 
@@ -48,6 +46,8 @@ describe('useNetworkState', () => {
 
   beforeEach(() => {
     vi.useFakeTimers()
+    __resetSubscriptionLifecycleForTests() // after the fake timers: the clock must start on them
+    mockIsWailsMode = true
     mountedCallbacks.length = 0
     unmountedCallbacks.length = 0
     eventListeners.clear()
@@ -338,20 +338,8 @@ describe('useNetworkState', () => {
     })
   })
 
-  describe('wake detection setup (Wails mode)', () => {
-    test('registers listeners on mount (even if not in Wails mode)', () => {
-      const { } = useNetworkState()
-      mountedCallbacks[0]()
-
-      // In web mode, interval won't start, but listeners should still be registered
-      // for potential future Wails initialization
-      expect(window.addEventListener).toHaveBeenCalled()
-    })
-  })
-
   /**
-   * The drift detector proper. It had no coverage at all before:
-   * the only test above asserts that addEventListener was called at some point.
+   * The drift detector proper.
    *
    * The wall clock is driven separately from the fake timer queue, because that
    * separation IS the phenomenon under test: OS timer coalescing and sleep both
@@ -515,10 +503,94 @@ describe('useNetworkState', () => {
       expect(events[0].detail.driftMs).toBeGreaterThan(3 * 60 * 60 * 1000 - 1)
     })
 
-    // NOTE: the `if (isWailsMode)` branch is deliberately not covered here. The
-    // Proxy stub below is an object, hence always truthy, so this harness can
-    // only ever exercise the desktop path. Flipping it would need resetModules
-    // plus a dynamic re-import; the gate is untouched by the drift detector, so that cost is
-    // not paid. The same stub shape in the store tests has the same blind spot.
+    // The views (logs, object events, node metrics) listen to the clock alone:
+    // absorbing the drift for 'wake' must not hide it from them.
+    test('the visible branch does not hide the sleep from onClockSkew', () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const skew = vi.fn()
+      useSubscriptionLifecycle().onClockSkew(skew)
+      mount()
+      setHidden(true)
+
+      advanceWallClock(3 * 60 * 60 * 1000)
+      setHidden(false)
+      tickAfterStall(0)
+
+      expect(wakeEvents()).toHaveLength(0)
+      expect(skew).toHaveBeenCalledTimes(1)
+    })
+
+    test('unmount stops the clock', () => {
+      mount()
+      expect(vi.getTimerCount()).toBe(1)
+
+      unmountedCallbacks[0]()
+
+      expect(vi.getTimerCount()).toBe(0)
+    })
+
+    describe('in a browser', () => {
+      const SLEEP_MS = 3 * 60 * 60 * 1000
+
+      beforeEach(() => {
+        mockIsWailsMode = false
+      })
+
+      test('a sleep under a visible tab is a wake', () => {
+        mount()
+        tickAfterStall(SLEEP_MS)
+        expect(recoverEvents().map((e) => e.detail)).toEqual([{ reason: 'wake', driftMs: SLEEP_MS }])
+      })
+
+      test('once-a-minute throttling of a hidden tab is no wake', () => {
+        mount()
+        setHidden(true)
+        for (let i = 0; i < 10; i++) tickAfterStall(55_000)
+        setHidden(false)
+        expect(recoverEvents().map((e) => e.detail.reason)).toEqual(['visible'])
+      })
+
+      // Both orders of the late tick and visibilitychange after a freeze.
+      test('a tab frozen while hidden recovers once, as visible: tick first', () => {
+        mount()
+        setHidden(true)
+        tickAfterStall(SLEEP_MS)
+        expect(recoverEvents()).toHaveLength(0)
+
+        setHidden(false)
+        tickAfterStall(0)
+        expect(recoverEvents().map((e) => e.detail.reason)).toEqual(['visible'])
+      })
+
+      test('a tab frozen while hidden recovers once, as visible: visibilitychange first', () => {
+        mount()
+        setHidden(true)
+        advanceWallClock(SLEEP_MS)
+        setHidden(false)
+        tickAfterStall(0)
+        expect(recoverEvents().map((e) => e.detail.reason)).toEqual(['visible'])
+      })
+
+      // Slept with the tab visible, then a lock screen hides it for seconds: the
+      // late tick lands while it is hidden, and the spell is too short for 'visible'.
+      test('a wake noticed during a short hidden spell is sent when the tab is back', () => {
+        mount()
+        advanceWallClock(SLEEP_MS)
+        setHidden(true)
+        tickAfterStall(0)
+        expect(recoverEvents()).toHaveLength(0)
+
+        advanceWallClock(3_000)
+        setHidden(false)
+        expect(recoverEvents().map((e) => e.detail.reason)).toEqual(['wake'])
+
+        // Spent: the next short spell sends nothing.
+        setHidden(true)
+        advanceWallClock(3_000)
+        setHidden(false)
+        tickAfterStall(0)
+        expect(recoverEvents()).toHaveLength(1)
+      })
+    })
   })
 })

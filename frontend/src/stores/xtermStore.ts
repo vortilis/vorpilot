@@ -10,7 +10,8 @@
  * - destroy(tabId): dispose terminal completely (tab close)
  *
  * Key insight: Terminal.element can be moved between containers
- * without losing scrollback buffer. Just call fit() after moving.
+ * without losing scrollback buffer. It is fitted once the new place has its
+ * final size, never while the panel still slides open.
  *
  * Performance optimizations:
  * - Flow control: backpressure watermarks prevent unbounded render queue
@@ -236,6 +237,7 @@ export const useXtermStore = defineStore('xterm', () => {
     const { terminal, fitAddon } = instance
 
     // Check if terminal needs to be opened or moved
+    const opens = !terminal.element
     if (!terminal.element) {
       // First time - open terminal in container
       terminal.open(container)
@@ -284,15 +286,25 @@ export const useXtermStore = defineStore('xterm', () => {
     // and re-fit as soon as metrics start reporting something different —
     // reproduces the "window resize heals it" behaviour automatically on
     // first connect. Stops as soon as the fit actually takes.
-    fitIfNeeded(true)
+    //
+    // Only when it opens. Later (it moved, or a new session starts in it) the
+    // terminal has a size, and keeps it until the observer below sees its place
+    // stop changing. The dock panel slides open for 200 ms, and a fit on the
+    // way would tell the shell a width of a few columns: it then redraws its
+    // prompt over the output above. A session that starts meanwhile starts with
+    // the size there is; its panel sends the new one.
+    if (opens) {
+      fitIfNeeded(true)
 
-    const retryDelaysMs = [0, 16, 50, 150, 400, 1000]
-    retryDelaysMs.forEach((delay) => {
-      setTimeout(() => {
-        if (!instance!.currentContainer) return
-        fitIfNeeded(true)
-      }, delay)
-    })
+      const retryDelaysMs = [0, 16, 50, 150, 400, 1000]
+      retryDelaysMs.forEach((delay) => {
+        setTimeout(() => {
+          // Detached, or moved on: the new place has its own observer.
+          if (instance!.currentContainer !== container) return
+          fitIfNeeded(true)
+        }, delay)
+      })
+    }
 
     // Setup resize observer with debounce (new for each attach)
     // Debounce prevents rapid resize events during dock position changes

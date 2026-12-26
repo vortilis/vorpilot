@@ -18,10 +18,9 @@ import (
 
 // ResourceFilters is the structure for advanced resource filtering.
 type ResourceFilters struct {
-	LabelSelector   string `json:"label_selector,omitempty"`
-	FieldSelector   string `json:"field_selector,omitempty"`
-	Namespace       string `json:"namespace,omitempty"`
-	ResourceVersion string `json:"resource_version,omitempty"`
+	LabelSelector string `json:"label_selector,omitempty"`
+	FieldSelector string `json:"field_selector,omitempty"`
+	Namespace     string `json:"namespace,omitempty"`
 
 	// Parsed selectors, kept for performance
 	parsedLabelSelector labels.Selector
@@ -52,12 +51,11 @@ const (
 )
 
 // NewResourceFilters creates a ResourceFilters and parses its selectors.
-func NewResourceFilters(labelSelector, fieldSelector, namespace, resourceVersion string) (*ResourceFilters, error) {
+func NewResourceFilters(labelSelector, fieldSelector, namespace string) (*ResourceFilters, error) {
 	rf := &ResourceFilters{
-		LabelSelector:   labelSelector,
-		FieldSelector:   fieldSelector,
-		Namespace:       namespace,
-		ResourceVersion: resourceVersion,
+		LabelSelector: labelSelector,
+		FieldSelector: fieldSelector,
+		Namespace:     namespace,
 	}
 
 	// Parse the label selector
@@ -87,8 +85,7 @@ func NewResourceFilters(labelSelector, fieldSelector, namespace, resourceVersion
 // instead, so the bulk sync takes identities from the snapshot without
 // decoding.
 func (rf *ResourceFilters) IsEmpty() bool {
-	return rf.LabelSelector == "" && rf.FieldSelector == "" &&
-		rf.Namespace == "" && rf.ResourceVersion == ""
+	return rf.LabelSelector == "" && rf.FieldSelector == "" && rf.Namespace == ""
 }
 
 // NeedsObject reports filters that read the object itself: a label selector,
@@ -108,15 +105,11 @@ func (rf *ResourceFilters) NeedsObject() bool {
 	return false
 }
 
-// MatchesMeta applies the namespace and resourceVersion filters, and field
-// rules on metadata.name / metadata.namespace, to an object's metadata — the
-// same decisions as MatchesEvent makes on the object. Only meaningful when
-// !NeedsObject.
-func (rf *ResourceFilters) MatchesMeta(namespace, name, resourceVersion string) bool {
+// MatchesMeta applies the namespace filter, and field rules on metadata.name /
+// metadata.namespace, to an object's metadata — the same decisions as
+// MatchesEvent makes on the object. Only meaningful when !NeedsObject.
+func (rf *ResourceFilters) MatchesMeta(namespace, name string) bool {
 	if rf.Namespace != "" && namespace != rf.Namespace {
-		return false
-	}
-	if rf.ResourceVersion != "" && resourceVersion != "" && resourceVersion < rf.ResourceVersion {
 		return false
 	}
 	if len(rf.parsedFieldRules) == 0 {
@@ -149,16 +142,7 @@ func (rf *ResourceFilters) MatchesEvent(event ResourceEvent) bool {
 	}
 
 	// Check the field selector
-	if !rf.matchesFieldSelector(event.Object) {
-		return false
-	}
-
-	// Check the resource version (an optimization)
-	if !rf.matchesResourceVersion(event.Object) {
-		return false
-	}
-
-	return true
+	return rf.matchesFieldSelector(event.Object)
 }
 
 // matchesNamespace reports whether the namespace matches the filter.
@@ -206,21 +190,6 @@ func (rf *ResourceFilters) matchesFieldSelector(obj any) bool {
 	}
 
 	return true
-}
-
-// matchesResourceVersion reports whether the resource version matches the filter.
-func (rf *ResourceFilters) matchesResourceVersion(obj any) bool {
-	if rf.ResourceVersion == "" {
-		return true
-	}
-
-	objResourceVersion := getObjectResourceVersion(obj)
-	if objResourceVersion == "" {
-		return true // No resource version on the object: skip the check
-	}
-
-	// Plain resource version comparison (could be extended to ranges)
-	return objResourceVersion >= rf.ResourceVersion
 }
 
 // evaluateFieldRule reports whether the object matches a field selector rule.
@@ -437,21 +406,6 @@ func getObjectLabels(obj any) map[string]string {
 	return result
 }
 
-// getObjectResourceVersion extracts the resourceVersion from a Kubernetes object.
-func getObjectResourceVersion(obj any) string {
-	if obj == nil {
-		return ""
-	}
-
-	// Handle *unstructured.Unstructured
-	if unstruct, ok := obj.(*unstructured.Unstructured); ok {
-		return unstruct.GetResourceVersion()
-	}
-
-	resourceVersion, _ := objectMetadata(obj)["resourceVersion"].(string)
-	return resourceVersion
-}
-
 func objectMetadata(obj any) map[string]any {
 	object, ok := obj.(map[string]any)
 	if !ok {
@@ -664,7 +618,7 @@ func (b *FilterExpressionBuilder) Build() (*ResourceFilters, error) {
 		fieldSelectorStr = strings.Join(parts, ",")
 	}
 
-	return NewResourceFilters(labelSelectorStr, fieldSelectorStr, b.namespace, "")
+	return NewResourceFilters(labelSelectorStr, fieldSelectorStr, b.namespace)
 }
 
 // Common field paths, for convenience
@@ -727,7 +681,7 @@ func (rf *ResourceFilters) matchesEventObject(event ResourceEvent) bool {
 	}
 	if !rf.NeedsObject() {
 		accessor, err := meta.Accessor(event.Object)
-		return err == nil && rf.MatchesMeta(accessor.GetNamespace(), accessor.GetName(), accessor.GetResourceVersion())
+		return err == nil && rf.MatchesMeta(accessor.GetNamespace(), accessor.GetName())
 	}
 	perf.EventObjectCopies.WithLabelValues(rf.resource, perf.CopyConsumerSubscription, perf.CopyStageFilter).Inc()
 	decoded := informer.Decoded(event.Object)

@@ -8,7 +8,7 @@
 
 import type { Client } from '@connectrpc/connect'
 import type { ApiService } from '@/gen/scout/v1/api_pb.js'
-import type { ActionService } from '@/gen/scout/v1/action_pb.js'
+import type { ActionService, DeployPreview as ProtoDeployPreview } from '@/gen/scout/v1/action_pb.js'
 
 import { calculateNodeOperationTimeout } from './adapter-utils'
 import {
@@ -25,7 +25,7 @@ import {
   buildWorkloadParams,
   mapWorkloadActionUpdate,
 } from './grpcWeb-mappers-actions'
-import { ApplyManifestResponse_Status, ApplyMode as ProtoApplyMode } from '@/gen/scout/v1/action_pb.js'
+import { ApplyManifestResponse_Status, ApplyMode as ProtoApplyMode, DebugProfile as ProtoDebugProfile } from '@/gen/scout/v1/action_pb.js'
 import type {
   GetResourceRequest,
   ResourceObject,
@@ -39,6 +39,10 @@ import type {
   ApplyManifestResponse,
   PatchResourceRequest,
   PatchResourceResponse,
+  AddDebugContainerRequest,
+  AddDebugContainerResponse,
+  DebugProfile,
+  DeployPreview,
   FieldConflict,
   FieldCause,
   BulkActionRequest,
@@ -176,6 +180,21 @@ function mapConflicts(
   return (cs ?? []).map((c) => ({ fieldPath: c.fieldPath, manager: c.manager }))
 }
 
+/** A document's preview as plain data, as the Wails path sends it. Replica counts are int64 on the wire. */
+function mapDeployPreview(p: ProtoDeployPreview | undefined): DeployPreview | undefined {
+  if (!p) return undefined
+  return {
+    digest: p.digest,
+    removedFields: [...p.removedFields],
+    removedOmitted: p.removedOmitted,
+    changedLists: p.changedLists.map(({ path, from, to }) => ({ path, from, to })),
+    replicas: p.replicas && { from: Number(p.replicas.from), to: Number(p.replicas.to) },
+    keptFields: p.keptFields.map(({ manager, count, paths }) => ({ manager, count, paths: [...paths] })),
+    overriddenFields: [...p.overriddenFields],
+    overriddenOmitted: p.overriddenOmitted,
+  }
+}
+
 export async function applyManifest(
   client: Client<typeof ActionService>,
   request: ApplyManifestRequest
@@ -185,8 +204,10 @@ export async function applyManifest(
     manifest: request.manifest,
     dryRun: request.dryRun ?? false,
     force: request.force ?? false,
-    fieldManager: '', // Empty: Scout resolves from env SCOUT_FIELD_MANAGER or default
     mode: mapApplyMode(request.mode), // apply strategy
+    fromExport: request.fromExport ?? false,
+    removeMissing: request.removeMissing ?? false,
+    confirmed: request.confirmed ?? [],
   })
   // status: SUCCESS=0, FAILED=1, UNCHANGED=2 (uppercase to match TypeScript types)
   const statusMap: Record<number, string> = {
@@ -223,6 +244,7 @@ export async function applyManifest(
       fieldErrors: mapFieldErrors(r.fieldErrors),
       warnings: mapWarnings(r.warnings),
       warningsOmitted: r.warningsOmitted || undefined, // proto3 0 → undefined, as the Wails path
+      preview: mapDeployPreview(r.preview),
     })),
     total: response.total,
     successful: response.successful,
@@ -249,11 +271,40 @@ export async function patchResource(
     patchType: mapPatchType(request.patchType),
     patch: new TextEncoder().encode(request.patch), // proto patch is bytes
     dryRun: request.dryRun ?? false,
-    fieldManager: request.fieldManager ?? '',
   })
   return {
     object: (response.object ?? {}) as Record<string, unknown>,
     resourceVersion: response.resourceVersion,
+  }
+}
+
+/** Total on purpose: a new profile does not compile until it has a proto value. */
+const DEBUG_PROFILES: Record<DebugProfile, ProtoDebugProfile> = {
+  automatic: ProtoDebugProfile.AUTOMATIC,
+  general: ProtoDebugProfile.GENERAL,
+  baseline: ProtoDebugProfile.BASELINE,
+  restricted: ProtoDebugProfile.RESTRICTED,
+  networkAdmin: ProtoDebugProfile.NETWORK_ADMIN,
+}
+
+export async function addDebugContainer(
+  client: Client<typeof ActionService>,
+  request: AddDebugContainerRequest
+): Promise<AddDebugContainerResponse> {
+  const response = await client.addDebugContainer({
+    clusterId: request.clusterId,
+    namespace: request.namespace,
+    podName: request.podName,
+    image: request.image,
+    targetContainer: request.targetContainer ?? '',
+    profile: DEBUG_PROFILES[request.profile],
+    lifetimeSeconds: request.lifetimeSeconds,
+  })
+  const applied = (Object.keys(DEBUG_PROFILES) as DebugProfile[]).find(p => DEBUG_PROFILES[p] === response.appliedProfile)
+  return {
+    containerName: response.containerName,
+    podUid: response.podUid,
+    appliedProfile: applied ?? request.profile,
   }
 }
 

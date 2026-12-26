@@ -10,10 +10,44 @@
  */
 
 import { describe, test, expect } from 'vitest'
-import { mapEventEntry, mapExecOutput, mapLogEntry, mapNamespaceScope } from '../grpcWeb-mappers-sessions'
+import { create } from '@bufbuild/protobuf'
+import { mapEventEntry, mapExecOutput, mapLogEntry, mapNamespaceScope, mapTopologyGraph } from '../grpcWeb-mappers-sessions'
+import { TopologyAccessState, TopologyGraphSchema, TopologyRelation } from '@/gen/scout/v1/topology_pb.js'
 import { ExitReason, type ExecOutput as ProtoExecOutput } from '@/gen/scout/v1/session_pb.js'
 import { EventEntry_StreamEventType, type EventEntry as ProtoEventEntry, type LogEntry as ProtoLogEntry } from '@/gen/scout/v1/observability_pb.js'
 import { NamespaceAccessState, type NamespaceScope as ProtoNamespaceScope } from '@/gen/scout/v1/auth_pb.js'
+
+// Parity with the Go convertTopologyResponse (desktop/backend/topology.go)
+test('topology graph mapper: who is let in, and that there is more', () => {
+  const port = (name: string, state: TopologyAccessState, allowedFrom: string[] = []) => ({ port: name, state, allowedFrom })
+  const graph = mapTopologyGraph(create(TopologyGraphSchema, {
+    rootId: 'r', truncated: true,
+    edges: [
+      {
+        id: 'e', relation: TopologyRelation.ALLOWED, access: {
+          state: TopologyAccessState.LIMITED, varies: true, policies: ['deny'],
+          ports: [
+            port('80', TopologyAccessState.LIMITED, ['any pod in the cluster']), port('81', TopologyAccessState.CLOSED),
+            port('82', TopologyAccessState.NO_PORT), port('83', TopologyAccessState.OPEN),
+          ],
+        },
+      },
+      { id: 'unlimited', relation: TopologyRelation.SELECTS },
+    ],
+  }))
+  expect(graph.truncated).toBe(true)
+  expect(graph.edges[0]).toMatchObject({
+    relation: 'ALLOWED',
+    access: {
+      state: 'LIMITED', varies: true, policies: ['deny'],
+      ports: [
+        { port: '80', state: 'LIMITED', allowedFrom: ['any pod in the cluster'] }, { port: '81', state: 'CLOSED' },
+        { port: '82', state: 'NO_PORT' }, { port: '83', state: 'OPEN' },
+      ],
+    },
+  })
+  expect(graph.edges[1].access).toBeUndefined()
+})
 
 // Parity with the Go mapExitReason (desktop/backend/session.go): a session
 // Scout closed keeps its reason and why; an unknown reason reads as NORMAL.

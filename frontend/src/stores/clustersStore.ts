@@ -126,17 +126,17 @@ export const useClustersStore = defineStore('clusters', () => {
   const validationPassActive = ref<boolean>(false)
   const validationProgress = ref<Pick<ValidationProgress, 'done' | 'total'> | null>(null)
 
-  // How many clusters scout's last pass did not take at all. STICKY
-  // by design, and that is the whole point: the progress row above lives for the
-  // twenty seconds a pass runs, while the cause of a skip (a sticky auth cooldown)
-  // outlives it until the token is renewed or the app restarts. A
-  // number shown only during the pass would tell the user just as little as the
-  // shrinking denominator did — twenty seconds later.
+  // How many clusters scout's last pass did not take at all. What is skipped,
+  // when, and how a skip lifts: the doc comment of skippedTooltip
+  // (ClusterSwitcher.vue), the one description of it on this side.
+  //
+  // Kept after the pass on purpose: only a PERIODIC pass skips, and it draws no
+  // progress row, so a number shown only while a pass runs would never be seen.
   //
   // Self-clearing: scout streams `skipped` in EVERY event of a pass (it is fixed
-  // by the bucket sort before the first worker starts), so the first healthy pass
-  // writes 0 here without any expiry logic. clearValidationPass deliberately does
-  // NOT touch it — the end of a pass does not undo the skip.
+  // by the bucket sort before the first worker starts), so the next pass that
+  // skips nothing writes 0 here without any expiry logic. clearValidationPass
+  // deliberately does NOT touch it.
   const lastPassSkipped = ref<number>(0)
 
   // Backstop for the progress row, mirroring the probe-backstop discipline: the timer is
@@ -168,8 +168,8 @@ export const useClustersStore = defineStore('clusters', () => {
   // the one place every stream reset funnels through (boot, retry, wake,
   // network-restored) — plus cleanup.
   //
-  // Does NOT reset lastPassSkipped. The row describes a pass that is
-  // over; the skip it reported is not.
+  // Does NOT reset lastPassSkipped: that count stands until the next pass
+  // reports its own.
   function clearValidationPass(): void {
     if (validationBackstopTimer !== null) {
       clearTimeout(validationBackstopTimer)
@@ -584,17 +584,17 @@ export const useClustersStore = defineStore('clusters', () => {
   }
 
   /**
-   * Set up listener for connection-recovery events — OS wake ('wake', desktop
-   * only), window back from a long background spell ('visible') and changed
+   * Set up listener for connection-recovery events — OS wake ('wake'), window
+   * back from a long background spell ('visible') and changed
    * user groups ('identity', from an extension only; never guarded —
    * a live stream still carries the old groups). Resets backoff and triggers
    * a full reconnect; on 'wake' alone it then asks Scout to re-validate every
    * cluster (see the handler) and, on the
    * single-cluster route, the open one.
    *
-   * No isWailsMode gate here. The producer already emits 'wake'
-   * only under Wails; gating the listener would swallow 'visible' in gRPC-Web,
-   * where this store previously had no restore path at all.
+   * No isWailsMode gate here: both transports recover. The re-validation gates
+   * itself to Desktop — a browser's wake must not make a hub shared by many
+   * people re-check every cluster.
    *
    * IMPORTANT: Handler is intentionally synchronous (no async/await) to prevent
    * interleaving with vorp:network-restored handler.
@@ -1004,8 +1004,8 @@ export const useClustersStore = defineStore('clusters', () => {
         if (!p) return
         // FIRST, above every filter and early return below. Three
         // reasons this line cannot move down:
-        //   1. The kind filter drops PERIODIC. Skips outlive a pass, so a user
-        //      who never clicks "Recheck all" would otherwise never learn of one.
+        //   1. The kind filter drops PERIODIC, the only kind of pass that skips:
+        //      below it no skip would ever be counted.
         //   2. A pass that skipped EVERYTHING reports total=0 and is terminal on
         //      arrival — it exits through the `finished` branch below and would
         //      carry its own reason for existing out with it.

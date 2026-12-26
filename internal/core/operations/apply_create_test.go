@@ -37,7 +37,7 @@ func TestCreateMode_CreatesWithOptionsAndNoGet(t *testing.T) {
 		})
 
 		res, err := handler.applyResourceWithResult(context.Background(), "test-cluster", client,
-			createTestPod("p1", "default", nil), "scout-form", dryRun, true, scoutv1.ApplyMode_CREATE, 0)
+			createTestPod("p1", "default", nil), "scout-form", dryRun, true, scoutv1.ApplyMode_CREATE, false, 0)
 		if err != nil {
 			t.Fatalf("dryRun=%v: CREATE success must not propagate an error: %v", dryRun, err)
 		}
@@ -74,7 +74,7 @@ func TestCreateMode_OccupiedNameFailsAndLeavesTheObject(t *testing.T) {
 
 	res, err := handler.applyResourceWithResult(context.Background(), "test-cluster", client,
 		createTestPod("p1", "default", map[string]string{"owner": "form"}), "scout-form", false, false,
-		scoutv1.ApplyMode_CREATE, 0)
+		scoutv1.ApplyMode_CREATE, false, 0)
 	if err != nil {
 		t.Fatalf("an occupied name is a FAILED document, not a request error: %v", err)
 	}
@@ -109,7 +109,7 @@ func TestFieldErrors_FromValidationCauses(t *testing.T) {
 	})
 
 	res, err := handler.applyResourceWithResult(context.Background(), "test-cluster", client,
-		createTestPod("p1", "default", nil), "scout-form", true, false, scoutv1.ApplyMode_CREATE, 0)
+		createTestPod("p1", "default", nil), "scout-form", true, false, scoutv1.ApplyMode_CREATE, false, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

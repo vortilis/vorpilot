@@ -90,6 +90,7 @@ vi.mock('@/services/scoutClient', () => ({
 // ============================================================
 
 import { useResourceLogs } from '../useResourceLogs'
+import { __resetSubscriptionLifecycleForTests } from '../useSubscriptionLifecycle'
 
 // ============================================================
 // Tests
@@ -348,7 +349,8 @@ describe('useResourceLogs - suspend / resumeSuspended', () => {
     expect(captured.requests).toHaveLength(2)
     const continued = captured.requests[1] as Record<string, unknown>
     expect(continued.sinceTime).toBe('2026-09-29T10:00:00.999Z')
-    expect(continued.tailLines).toBeUndefined()
+    // No more than the buffer holds, as it is now, not as the request had it.
+    expect(continued.tailLines).toBe(1000)
 
     // The reopened stream replays from sinceTime: the already shown line is
     // dropped and only what arrived while hidden is appended.
@@ -373,6 +375,7 @@ describe('useResourceLogs - suspend / resumeSuspended', () => {
     subscribePod(request)
     captured.onLogEntry!({ message: 'done', timestamp: '2026-09-29T10:00:00Z' })
     captured.onLogEntry!({ message: '', eventType: 'CLOSED', errorCode: 'CONTAINER_TERMINATED' })
+    captured.onStreamEnd!('closed')
     expect(status.value).toBe('idle')
     suspend()
     resumeSuspended()
@@ -504,11 +507,12 @@ describe('useResourceLogs - terminated-pod logs', () => {
     vi.useRealTimers()
   })
 
-  // A terminated pod delivers all logs in one burst, then CLOSED, well
-  // before the 300ms flush fires. flushLogs() must run synchronously on CLOSED
-  // so logs.value is populated WITHOUT advancing timers — otherwise the panel
-  // v-if unmounts <LogsTerminal> and the remount drops the lines.
-  test('buffered lines are flushed synchronously on CLOSED (no timer advance)', () => {
+  // A terminated pod delivers all logs in one burst, then CLOSED and the end of
+  // the stream, well before the 300ms flush fires. flushLogs() must run
+  // synchronously with the end, so logs.value is populated WITHOUT advancing
+  // timers — otherwise the panel v-if unmounts <LogsTerminal> and the remount
+  // drops the lines.
+  test('buffered lines are flushed synchronously on the end (no timer advance)', () => {
     const { subscribePod, logs } = useResourceLogs()
     subscribePod({ clusterId: 'c1', namespace: 'ns', podName: 'p' })
     const onLogEntry = captured.onLogEntry!
@@ -516,8 +520,9 @@ describe('useResourceLogs - terminated-pod logs', () => {
     onLogEntry({ message: '[job] processing batch', timestamp: '2026-06-16T09:43:48Z' })
     onLogEntry({ message: '[job] ERROR aborting', timestamp: '2026-06-16T09:43:48Z' })
     onLogEntry({ message: '', eventType: 'CLOSED', errorCode: 'CONTAINER_TERMINATED' })
+    captured.onStreamEnd!('closed')
 
-    // No vi.advanceTimersByTime — the flush must have happened on CLOSED.
+    // No vi.advanceTimersByTime — the flush must have happened on the end.
     expect(logs.value).toHaveLength(2)
   })
 
@@ -530,10 +535,24 @@ describe('useResourceLogs - terminated-pod logs', () => {
 
     onLogEntry({ message: 'done', timestamp: '2026-06-16T09:43:48Z' })
     onLogEntry({ message: '', eventType: 'CLOSED', errorCode: 'CONTAINER_TERMINATED' })
+    captured.onStreamEnd!('closed')
 
-    expect(status.value).not.toBe('error')
     expect(status.value).toBe('idle')
     expect(error.value).toBeNull()
+  })
+
+  // An init container ends long before the pod does.
+  test('one finished container does not end the stream of its pod', () => {
+    const view = useResourceLogs()
+    view.subscribePod({ clusterId: 'c1', namespace: 'ns', podName: 'p' })
+    captured.onLogEntry!({ message: '', eventType: 'CLOSED', errorCode: 'CONTAINER_TERMINATED', containerName: 'init' })
+    expect(view.status.value).toBe('streaming')
+
+    const opened = captured.requests.length
+    view.suspend()
+    expect(view.status.value).toBe('paused')
+    view.resumeSuspended()
+    expect(captured.requests).toHaveLength(opened + 1)
   })
 
   // A genuine failure close (pod deleted mid-stream, etc.) is STILL surfaced
@@ -558,6 +577,7 @@ describe('useResourceLogs - terminated-pod logs', () => {
 
     onLogEntry({ message: 'pod-a line', timestamp: '2026-06-16T09:43:48Z', podName: 'pod-a' })
     onLogEntry({ message: '', eventType: 'CLOSED', errorCode: 'CONTAINER_TERMINATED', podName: 'pod-a' })
+    vi.advanceTimersByTime(300)
 
     expect(status.value).toBe('streaming')
     expect(error.value).toBeNull()
@@ -762,7 +782,7 @@ describe('useResourceLogs - stream-end recovery', () => {
     expect(logs.value.at(-1)?.message).toBe('line-1999')
   })
 
-  test('keeps rejecting older lines after the replacement stream advances', () => {
+  test('rejects everything up to the last shown line of the replacement stream', () => {
     const { subscribePod, logs } = useResourceLogs()
     subscribePod({ clusterId: 'remote', namespace: 'ns', podName: 'pod', timestamps: true })
     captured.onLogEntry!({ message: 'retained', podName: 'pod', stream: 'stdout', timestamp: '2026-09-28T18:00:00.100000000Z' })
@@ -770,8 +790,9 @@ describe('useResourceLogs - stream-end recovery', () => {
     captured.onStreamEnd!('error')
     vi.advanceTimersByTime(1000)
 
+    captured.onLogEntry!({ message: 'older', podName: 'pod', stream: 'stdout', timestamp: '2026-09-28T17:59:59.900000000Z' })
+    captured.onLogEntry!({ message: 'retained', podName: 'pod', stream: 'stdout', timestamp: '2026-09-28T18:00:00.100000000Z' })
     captured.onLogEntry!({ message: 'new', podName: 'pod', stream: 'stdout', timestamp: '2026-09-28T18:00:01.100000000Z' })
-    captured.onLogEntry!({ message: 'late replay', podName: 'pod', stream: 'stdout', timestamp: '2026-09-28T17:59:59.900000000Z' })
     vi.advanceTimersByTime(300)
 
     expect(logs.value.map(entry => entry.message)).toEqual(['retained', 'new'])
@@ -817,7 +838,8 @@ describe('useResourceLogs - stream-end recovery', () => {
     captured.onLogEntry!({ message: 'old-b', podName: 'pod-b', timestamp: '2026-09-28T17:59:00.123Z' })
     captured.onLogEntry!({ message: 'new-c', podName: 'pod-c', timestamp: '2026-09-28T17:59:30.123Z' })
     vi.advanceTimersByTime(300)
-    expect(logs.value.map(entry => entry.message)).toEqual(['old-a', 'old-b', 'new-c'])
+    // In the order of their time; the new Pod's history goes among them.
+    expect(logs.value.map(entry => entry.message)).toEqual(['old-b', 'new-c', 'old-a'])
   })
 
   test('tracks a newly discovered controller source through signaled replay', () => {
@@ -928,6 +950,7 @@ describe('useResourceLogs - stream-end recovery', () => {
     captured.onStreamEnd!()
     vi.advanceTimersByTime(1000)
     captured.onLogEntry!({ message: 'keep-old', timestamp: '2026-09-28T18:00:00.000Z' })
+    captured.onLogEntry!({ message: 'skip-2', timestamp: '2026-09-28T18:00:02.000Z' })
     captured.onLogEntry!({ message: 'keep-new', timestamp: '2026-09-28T18:00:03.000Z' })
     vi.advanceTimersByTime(300)
     expect(logs.value.map(entry => entry.message)).toEqual(['keep-old', 'keep-new'])
@@ -985,5 +1008,169 @@ describe('useResourceLogs - changed session identity', () => {
     expect(handlers).toHaveLength(0)
     fire('identity')
     expect(captured.requests).toHaveLength(1)
+  })
+})
+
+describe('useResourceLogs - after a long sleep', () => {
+  const pod = { clusterId: 'c1', namespace: 'ns', podName: 'p', tailLines: 100 }
+  const controller = { clusterId: 'c1', namespace: 'ns', controllerName: 'web', controllerType: 'deployments' }
+  const refusal = (eventType: 'CLOSED' | 'ERROR', errorCode = 'AUTHENTICATION_FAILED') =>
+    ({ eventType, errorCode, errorMessage: 'Token expired', message: '' }) as never
+
+  /** The machine sleeps for ten minutes; the first tick after it runs late. */
+  function sleep() {
+    vi.setSystemTime(Date.now() + 10 * 60_000)
+    vi.advanceTimersByTime(5_000)
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    __resetSubscriptionLifecycleForTests() // earlier suites leave their listeners
+    vi.spyOn(Math, 'random').mockReturnValue(0)
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    unmountedCallbacks.length = 0
+    captured.requests.length = 0
+    captured.unsubscribes.length = 0
+  })
+  afterEach(() => {
+    for (const cb of unmountedCallbacks.splice(0)) cb()
+    __resetSubscriptionLifecycleForTests()
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+  })
+
+  test('the stream is reopened, a user pause stays', () => {
+    const { subscribePod, stop } = useResourceLogs()
+    subscribePod(pod)
+    sleep()
+    expect(captured.unsubscribes[0]).toHaveBeenCalledTimes(1)
+    expect(captured.requests).toHaveLength(2)
+
+    stop()
+    sleep()
+    expect(captured.requests).toHaveLength(2)
+  })
+
+  test.each([
+    ['CLOSED', 'AUTHENTICATION_FAILED'],
+    ['CLOSED', 'PERMISSION_DENIED'],
+    ['ERROR', 'AUTHENTICATION_FAILED'],
+    ['ERROR', 'PERMISSION_DENIED'],
+  ] as const)('a %s with %s is retried for a minute, then final', (eventType, code) => {
+    const { subscribePod, status, failed, error } = useResourceLogs()
+    subscribePod(pod)
+    sleep()
+
+    captured.onLogEntry!(refusal(eventType, code))
+    captured.onStreamEnd!('error')
+    expect(status.value).toBe('reconnecting')
+    expect(error.value).toBe('Token expired')
+    vi.advanceTimersByTime(1_000)
+    expect(captured.requests).toHaveLength(3)
+
+    vi.advanceTimersByTime(60_000)
+    captured.onLogEntry!(refusal(eventType, code))
+    captured.onStreamEnd!('error')
+    expect(failed.value).toBe(true)
+    expect(status.value).toBe('error')
+    vi.advanceTimersByTime(60_000)
+    expect(captured.requests).toHaveLength(3)
+  })
+
+  test('the refused stream is closed at once: its other containers change nothing', () => {
+    const { subscribePod, status, failed, error } = useResourceLogs()
+    subscribePod(pod)
+    sleep()
+    const old = captured.onLogEntry!
+
+    old(refusal('CLOSED'))
+    expect(captured.unsubscribes[1]).toHaveBeenCalledTimes(1)
+    old({ eventType: 'CLOSED', errorCode: 'CONTAINER_TERMINATED', message: '' } as never)
+    old({ message: 'late line', timestamp: '2026-09-28T18:00:00.000Z' })
+    expect(status.value).toBe('reconnecting')
+    expect(error.value).toBe('Token expired')
+
+    vi.advanceTimersByTime(1_000)
+    expect(captured.requests).toHaveLength(3)
+    captured.onLogEntry!({ message: 'line', timestamp: '2026-09-28T18:00:01.000Z' })
+    expect(status.value).toBe('streaming')
+    expect(error.value).toBeNull()
+    expect(failed.value).toBe(false)
+  })
+
+  test('the pause between retries grows although other pods deliver', () => {
+    const { subscribeController } = useResourceLogs()
+    subscribeController(controller as never)
+    sleep()
+    const first = captured.requests.length
+    let answered = first - 1
+
+    // Every reopened stream delivers a new line of a healthy pod, then the refusal.
+    for (let second = 0; second < 30; second++) {
+      if (captured.requests.length > answered) {
+        answered = captured.requests.length
+        captured.onLogEntry!({ message: `line ${second}`, podName: 'ok', timestamp: new Date(Date.now()).toISOString() })
+        captured.onLogEntry!(refusal('CLOSED'))
+      }
+      vi.advanceTimersByTime(1_000)
+    }
+
+    // After 1, 2, 4 and 8 s; the fifth pause (16 s) runs past the half minute.
+    expect(captured.requests.length - first).toBe(4)
+  })
+
+  test('a second sleep starts the pauses from the shortest again', () => {
+    const { subscribePod } = useResourceLogs()
+    subscribePod(pod)
+    sleep()
+    for (const pause of [1_000, 2_000, 4_000]) {
+      captured.onLogEntry!(refusal('CLOSED'))
+      vi.advanceTimersByTime(pause)
+    }
+    sleep()
+    const opened = captured.requests.length
+
+    captured.onLogEntry!(refusal('CLOSED'))
+    vi.advanceTimersByTime(1_000)
+    expect(captured.requests).toHaveLength(opened + 1)
+  })
+
+  test('a tab hidden during the sleep gets the minute too', () => {
+    const { subscribePod, suspend, resumeSuspended, status, failed } = useResourceLogs()
+    subscribePod(pod)
+    suspend()
+    sleep()
+    expect(captured.requests).toHaveLength(1)
+
+    resumeSuspended()
+    captured.onLogEntry!(refusal('CLOSED'))
+    expect(failed.value).toBe(false)
+    expect(status.value).toBe('reconnecting')
+  })
+
+  test('a one-shot request is not retried: the refusal is its result', () => {
+    const { subscribePod, status, failed } = useResourceLogs()
+    subscribePod({ ...pod, follow: false })
+    sleep()
+    captured.onLogEntry!(refusal('CLOSED'))
+    expect(failed.value).toBe(true)
+    expect(status.value).toBe('error')
+  })
+
+  test('a refusal is final again in a stream the user opens', () => {
+    const { subscribePod, failed } = useResourceLogs()
+    subscribePod(pod)
+    sleep()
+    subscribePod({ ...pod, podName: 'other' })
+    captured.onLogEntry!(refusal('CLOSED', 'PERMISSION_DENIED'))
+    expect(failed.value).toBe(true)
+  })
+
+  test('without a sleep a refusal is final at once', () => {
+    const { subscribePod, failed } = useResourceLogs()
+    subscribePod(pod)
+    captured.onLogEntry!(refusal('CLOSED'))
+    expect(failed.value).toBe(true)
   })
 })

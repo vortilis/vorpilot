@@ -12,7 +12,7 @@
  * - write goes through FlowControl + writeLock (via the buffered initial path)
  * - clear() resets state + drops decorations
  * - findNext / findPrevious / clearSearch facade onto searchAddon
- * - setWordWrap toggles DECAWM escape via write()
+ * - setWordWrap / setColumns give the terminal its width
  * - theme switch propagates to all instances
  */
 import { describe, test, expect, beforeEach, vi } from 'vitest'
@@ -65,6 +65,7 @@ vi.mock('@xterm/xterm', () => {
       getSelection = vi.fn(() => 'selected line')
       selectAll = vi.fn()
       unicode = { activeVersion: '6' }
+      buffer = { active: { viewportY: 0, baseY: 0, cursorY: 0, getLine: () => undefined } }
       element: HTMLElement | null = null
       cols = 80
       rows = 24
@@ -154,7 +155,7 @@ global.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver
 // ────────────────────────────────────────────────────────────────────────────
 
 import { setActivePinia, createPinia } from 'pinia'
-import { noWrapRows, useXtermLogsStore } from '../xtermLogsStore'
+import { columnLimit, noWrapRows, useXtermLogsStore } from '../xtermLogsStore'
 import { useThemeStore } from '../themeStore'
 
 describe('noWrapRows', () => {
@@ -170,6 +171,22 @@ describe('noWrapRows', () => {
   test('at least one row stays', () => {
     expect(noWrapRows(1, 20, 5)).toBe(1)
     expect(noWrapRows(2, 20, 2)).toBe(1)
+  })
+})
+
+describe('columnLimit', () => {
+  test('a dense screen has fewer columns on the same canvas', () => {
+    expect(columnLimit(14, 16384)).toBe(1170)
+  })
+
+  test('where the canvas would allow more, memory is the limit', () => {
+    expect(columnLimit(7, 16384)).toBe(2000)
+  })
+
+  test('without WebGL, and before the font is measured', () => {
+    expect(columnLimit(14, null)).toBe(1000)
+    expect(columnLimit(undefined, 16384)).toBe(400)
+    expect(columnLimit(0, 16384)).toBe(400)
   })
 })
 
@@ -261,13 +278,15 @@ describe('xtermLogsStore', () => {
     await expect(store.write('absent', 'hi')).resolves.toBeUndefined()
   })
 
-  test('clear drops searchAddon decorations + resets state', () => {
+  test('clear goes to the terminal in the order of the writes', async () => {
     const store = useXtermLogsStore()
     store.attach('tab-1', makeContainer())
+    void store.write('tab-1', 'old')
     store.clear('tab-1')
+    await store.write('tab-1', 'new')
 
-    const term = mockTerminalInstances[0]
-    expect(term.clear).toHaveBeenCalled()
+    const written = mockTerminalInstances[0].write.mock.calls.map(([data]) => data)
+    expect(written).toEqual(['old', '\x1bc', 'new'])
     expect(mockSearchAddon.clearDecorations).toHaveBeenCalled()
   })
 
@@ -316,30 +335,58 @@ describe('xtermLogsStore', () => {
     expect(mockSearchAddon.clearDecorations).toHaveBeenCalledTimes(1)
   })
 
-  test('setWordWrap toggles between fitAddon.fit() (wrap on) and resize(NO_WRAP_COLS) (wrap off)', async () => {
+  test('without wrap the terminal is as wide as its longest line', () => {
     const store = useXtermLogsStore()
     store.attach('tab-1', makeContainer())
     const t = mockTerminalInstances.at(-1)!
-
-    // attach() force-fits on open, so reset the spies first to isolate the
-    // setWordWrap side-effects only.
-    mockFitAddon.fit.mockClear()
     t.resize.mockClear()
 
-    // Initial state: wrapEnabled = true (default). Asking for true again
-    // should short-circuit (no extra calls).
-    store.setWordWrap('tab-1', true)
-    expect(mockFitAddon.fit).not.toHaveBeenCalled()
-    expect(t.resize).not.toHaveBeenCalled()
-
-    // Switch off: pins cols to NO_WRAP_COLS (400) and keeps the proposed rows.
     store.setWordWrap('tab-1', false)
-    expect(t.resize).toHaveBeenCalledTimes(1)
-    expect(t.resize).toHaveBeenCalledWith(400, 30) // proposeDimensions mock -> rows=30
+    expect(t.resize).toHaveBeenLastCalledWith(100, 30) // no line yet: the view's own size
+    store.setColumns('tab-1', 260)
+    expect(t.resize).toHaveBeenLastCalledWith(300, 30)
+    store.setColumns('tab-1', 9000)
+    expect(t.resize).toHaveBeenLastCalledWith(store.sizes['tab-1'].limit, 30)
 
-    // Switch back on: fitAddon.fit() re-fits to container.
+    // With wrap the container alone decides.
+    mockFitAddon.fit.mockClear()
+    t.resize.mockClear()
     store.setWordWrap('tab-1', true)
+    store.setColumns('tab-1', 500)
     expect(mockFitAddon.fit).toHaveBeenCalledTimes(1)
+    expect(t.resize).not.toHaveBeenCalled()
+    expect(store.sizes['tab-1'].cols).toBe(100)
+  })
+
+  test('the horizontal scrollbar takes rows only without wrap', () => {
+    const container = makeContainer()
+    Object.defineProperty(container, 'offsetHeight', { value: 300 })
+    Object.defineProperty(container, 'clientHeight', { value: 285 })
+    const store = useXtermLogsStore()
+    store.attach('tab-1', container)
+    store.setWordWrap('tab-1', false)
+    expect(mockTerminalInstances.at(-1)!.resize).toHaveBeenLastCalledWith(100, 28)
+  })
+
+  test('a device that draws less than the browser allows has fewer columns', async () => {
+    const lost = vi.fn()
+    const gl = {
+      MAX_TEXTURE_SIZE: 1, MAX_RENDERBUFFER_SIZE: 2, MAX_VIEWPORT_DIMS: 3,
+      getParameter: (name: number) => ({ 1: 16384, 2: 8192, 3: new Int32Array([16384, 16384]) })[name],
+      getExtension: () => ({ loseContext: lost }),
+    }
+    const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(gl as never)
+    vi.resetModules() // the answer is kept for the life of the page
+    const { useXtermLogsStore: freshStore } = await import('../xtermLogsStore')
+    const store = freshStore()
+    const { terminal } = store.attach('tab-1', makeContainer())
+    Object.assign(terminal, { _core: { _renderService: { dimensions: { device: { cell: { width: 14 } } } } } })
+    store.refit('tab-1')
+    store.refit('tab-1')
+    expect(store.sizes['tab-1'].limit).toBe(585)
+    expect(context).toHaveBeenCalledTimes(1)
+    expect(lost).toHaveBeenCalledTimes(1) // a page has only a few contexts
+    context.mockRestore()
   })
 
   test('theme switch updates terminal.options.theme on all instances', async () => {

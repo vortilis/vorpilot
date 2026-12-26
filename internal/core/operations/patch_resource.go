@@ -88,7 +88,7 @@ func (h *OperationHandler) patchResourceWithClient(
 	namespace := req.Resource.Namespace
 	ri := selectResourceInterface(client, gvr, namespace) // shared helper
 
-	opts := metav1.PatchOptions{}
+	opts := metav1.PatchOptions{FieldManager: ActionFieldManager}
 	if req.FieldManager != "" {
 		opts.FieldManager = req.FieldManager
 	}

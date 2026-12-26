@@ -44,8 +44,8 @@ func TestGetVersion_ReportsTheGoVersionTheBuildSet(t *testing.T) {
 func TestGetConfig_ReturnsExposedMap(t *testing.T) {
 	log := newTestLogger(t)
 	configMap := map[string]string{
-		"SCOUT_FIELD_MANAGER": "my-manager",
-		"SCOUT_TIMEOUT":       "30s",
+		"SCOUT_PROCESS_ROLE": "main",
+		"SCOUT_TIMEOUT":      "30s",
 	}
 	svc := NewSystemService(log, configMap)
 
@@ -56,8 +56,8 @@ func TestGetConfig_ReturnsExposedMap(t *testing.T) {
 	if len(resp.Config) != 2 {
 		t.Fatalf("expected 2 entries, got %d", len(resp.Config))
 	}
-	if resp.Config["SCOUT_FIELD_MANAGER"] != "my-manager" {
-		t.Errorf("SCOUT_FIELD_MANAGER: expected 'my-manager', got %q", resp.Config["SCOUT_FIELD_MANAGER"])
+	if resp.Config["SCOUT_PROCESS_ROLE"] != "main" {
+		t.Errorf("SCOUT_PROCESS_ROLE: expected 'main', got %q", resp.Config["SCOUT_PROCESS_ROLE"])
 	}
 	if resp.Config["SCOUT_TIMEOUT"] != "30s" {
 		t.Errorf("SCOUT_TIMEOUT: expected '30s', got %q", resp.Config["SCOUT_TIMEOUT"])
@@ -99,11 +99,11 @@ func TestGetConfig_NilMap(t *testing.T) {
 // adds the keys of the settings it loads itself; a key already exposed — the
 // core's own, or one added before — is refused and keeps its value.
 func TestExposeConfig_AddsKeysButNeverOverridesTheCore(t *testing.T) {
-	svc := NewSystemService(newTestLogger(t), map[string]string{"SCOUT_FIELD_MANAGER": "core"})
+	svc := NewSystemService(newTestLogger(t), map[string]string{"SCOUT_PROCESS_ROLE": "core"})
 	if err := svc.ExposeConfig("SCOUT_EXTENSION_ENABLED", "true"); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.ExposeConfig("SCOUT_FIELD_MANAGER", "extension"); err == nil {
+	if err := svc.ExposeConfig("SCOUT_PROCESS_ROLE", "extension"); err == nil {
 		t.Fatal("a core key was overridden")
 	}
 	if err := svc.ExposeConfig("SCOUT_EXTENSION_ENABLED", "false"); err == nil {
@@ -116,7 +116,7 @@ func TestExposeConfig_AddsKeysButNeverOverridesTheCore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if resp.Config["SCOUT_FIELD_MANAGER"] != "core" || resp.Config["SCOUT_EXTENSION_ENABLED"] != "true" {
+	if resp.Config["SCOUT_PROCESS_ROLE"] != "core" || resp.Config["SCOUT_EXTENSION_ENABLED"] != "true" {
 		t.Fatalf("config = %v", resp.Config)
 	}
 

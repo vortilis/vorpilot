@@ -26,13 +26,13 @@ message TopologyOptions {
   // Max traversal depth (default: 2, max: 5)
   int32 max_depth = 1;
 
-  // Include individual pods instead of collapsed summary (default: false)
+  // Include the pods of the workloads (default: false)
   bool include_pods = 2;
 
   // Include RBAC chain: SA → Bindings → Roles (default: true)
   bool include_rbac = 3;
 
-  // Include network relations: Service, Ingress (default: true)
+  // Include network relations: Service, Ingress, Gateway API (default: true)
   bool include_network = 4;
 
   // Include storage: PVC, PV, StorageClass (default: true)
@@ -44,7 +44,8 @@ message TopologyOptions {
   // Include scaling: HPA, PDB (default: true)
   bool include_scaling = 7;
 
-  // Check NetworkPolicy blocks - expensive operation (default: false)
+  // Say who the NetworkPolicies let in to each Service, and show the policies
+  // and the workloads they let in by name (default: false)
   bool check_network_policies = 8;
 
   // Max execution time in seconds (default: 30, max: 120)
@@ -62,6 +63,9 @@ message GetTopologyResponse {
   // Partial errors encountered during graph building
   // E.g., 403 Forbidden on some related resources
   repeated TopologyError errors = 2;
+
+  // Set when check_network_policies was asked for
+  TopologyPolicyCheck policy_check = 3;
 }
 
 // Partial error during graph building
@@ -95,6 +99,9 @@ message TopologyGraph {
 
   // All edges (relationships) in the graph
   repeated TopologyEdge edges = 3;
+
+  // max_nodes was reached: there may be more
+  bool truncated = 4;
 }
 
 // A node in the topology graph representing a K8s resource
@@ -132,7 +139,7 @@ message TopologyNode {
 enum TopologyNodeGroup {
   TOPOLOGY_NODE_GROUP_UNSPECIFIED = 0;
   TOPOLOGY_NODE_GROUP_WORKLOAD = 1;    // Deployment, STS, DS, RS, Pod, Job, CronJob
-  TOPOLOGY_NODE_GROUP_NETWORK = 2;     // Service, Ingress, IngressClass, NetworkPolicy, EndpointSlice
+  TOPOLOGY_NODE_GROUP_NETWORK = 2;     // Service, Ingress, IngressClass, Gateway API, NetworkPolicy, EndpointSlice
   TOPOLOGY_NODE_GROUP_CONFIG = 3;      // ConfigMap, Secret
   TOPOLOGY_NODE_GROUP_STORAGE = 4;     // PVC, PV, StorageClass
   TOPOLOGY_NODE_GROUP_IDENTITY = 5;    // SA, Role, ClusterRole, RoleBinding, ClusterRoleBinding
@@ -167,9 +174,59 @@ message TopologyEdge {
   // Visual style hint
   TopologyEdgeStyle style = 5;
 
-  // True if NetworkPolicy blocks this connection
+  // True if no NetworkPolicy lets anyone in and there are no policies of other
+  // kinds that might; without it a CLOSED access.state is of NetworkPolicies alone.
   // Only set when check_network_policies=true
   bool is_blocked = 6;
+
+  // Who the NetworkPolicies let in to the pods of a Service: on the edge from it
+  // to its workload; to its EndpointSlice, for pods whose workload is not on the
+  // graph; or on one that leads to it, where the graph ends there. Unset: not
+  // checked, or nothing limits it.
+  // On an ALLOWED edge: the ports the source is let in to; unset: all.
+  TopologyAccess access = 7;
+}
+
+// Who NetworkPolicies let in to the pods behind a Service. It is what the
+// policies say: whether the cluster's network enforces them is not known.
+message TopologyAccess {
+  TopologyAccessState state = 1;
+
+  // Each port of the Service; one without a name stands for any port
+  repeated TopologyPortAccess ports = 2;
+
+  // The policies treat the pods differently; allowed_from is of all of them
+  bool varies = 3;
+
+  // Names of the policies that limit it
+  repeated string policies = 4;
+}
+
+message TopologyPortAccess {
+  // "80", "53/UDP"; empty: any port
+  string port = 1;
+
+  TopologyAccessState state = 2;
+
+  // Who is let in when LIMITED, for display: "pods app=web in this namespace"
+  repeated string allowed_from = 3;
+}
+
+enum TopologyAccessState {
+  TOPOLOGY_ACCESS_STATE_UNSPECIFIED = 0;
+  TOPOLOGY_ACCESS_STATE_OPEN = 1;     // Anyone
+  TOPOLOGY_ACCESS_STATE_LIMITED = 2;  // Some peers, some ports or some of the pods
+  TOPOLOGY_ACCESS_STATE_CLOSED = 3;   // No rule lets anyone in
+  TOPOLOGY_ACCESS_STATE_NO_PORT = 4;  // No pod has the port, or any of them
+}
+
+// What the check of the NetworkPolicies came to
+message TopologyPolicyCheck {
+  // What could not be told, for display; the edges concerned have no access
+  repeated string failures = 1;
+
+  // Kinds of policies the cluster has that were not looked at (a CNI's own)
+  repeated string ignored = 2;
 }
 
 // Types of relationships between resources
@@ -186,6 +243,7 @@ enum TopologyRelation {
   TOPOLOGY_RELATION_PROTECTS = 9;       // selector (PDB → Deployment)
   TOPOLOGY_RELATION_ISOLATES = 10;      // podSelector (NetworkPolicy → Pod)
   TOPOLOGY_RELATION_GRANTS = 11;        // subjects (RoleBinding → SA)
+  TOPOLOGY_RELATION_ALLOWED = 12;       // a NetworkPolicy lets in (workload → Service)
 }
 
 // Visual style hints for edges
@@ -193,5 +251,5 @@ enum TopologyEdgeStyle {
   TOPOLOGY_EDGE_STYLE_UNSPECIFIED = 0;
   TOPOLOGY_EDGE_STYLE_SOLID = 1;        // Hard dependency (owner reference, binding)
   TOPOLOGY_EDGE_STYLE_DASHED = 2;       // Soft dependency (selector)
-  TOPOLOGY_EDGE_STYLE_BLOCKED = 3;      // Blocked by NetworkPolicy (red)
+  TOPOLOGY_EDGE_STYLE_BLOCKED = 3;      // No NetworkPolicy lets anyone in (red)
 }

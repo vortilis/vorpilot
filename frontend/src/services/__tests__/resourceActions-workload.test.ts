@@ -36,4 +36,11 @@ describe('classifyGrpcError — dual transport', () => {
     expect(classifyGrpcError(new Error('[invalid_argument] x')).isConflict).toBe(false)
     expect(classifyGrpcError(new ConnectError('x', Code.NotFound)).isConflict).toBe(false)
   })
+
+  it('words a gRPC-Go error as the other transport\'s, brackets in its message left alone', () => {
+    expect(classifyGrpcError(new Error('rpc error: code = Unavailable desc = connection refused')))
+      .toEqual({ code: 'unavailable', friendlyMessage: 'Service unavailable: connection refused', isConflict: false })
+    expect(classifyGrpcError(new Error('rpc error: code = InvalidArgument desc = containers[name] is bad')))
+      .toEqual({ code: 'invalid_argument', friendlyMessage: 'Invalid request: containers[name] is bad', isConflict: false })
+  })
 })

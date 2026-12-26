@@ -65,7 +65,7 @@ func buildActionHandlers(
 	var h actionHandlers
 
 	// Create the OperationHandler for ActionService
-	h.operation = operations.NewOperationHandler(clientPool, clusterManager, cfg.FieldManager, log)
+	h.operation = operations.NewOperationHandler(clientPool, clusterManager, log)
 	h.operation.SetCRDEstablishWait(cfg.ApplyCRDEstablishTimeout, cfg.ApplyCRDEstablishPollInterval)
 	h.operation.SetBulkActionLimits(cfg.Lifecycle.BulkAction)
 

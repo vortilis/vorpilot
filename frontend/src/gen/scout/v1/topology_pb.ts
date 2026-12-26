@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file scout/v1/topology.proto.
  */
 export const file_scout_v1_topology: GenFile = /*@__PURE__*/
-  fileDesc("ChdzY291dC92MS90b3BvbG9neS5wcm90bxIIc2NvdXQudjEicAoSR2V0VG9wb2xvZ3lSZXF1ZXN0Ei4KCHJlc291cmNlGAEgASgLMhwuc2NvdXQudjEuUmVzb3VyY2VJZGVudGlmaWVyEioKB29wdGlvbnMYAiABKAsyGS5zY291dC52MS5Ub3BvbG9neU9wdGlvbnMi/wEKD1RvcG9sb2d5T3B0aW9ucxIRCgltYXhfZGVwdGgYASABKAUSFAoMaW5jbHVkZV9wb2RzGAIgASgIEhQKDGluY2x1ZGVfcmJhYxgDIAEoCBIXCg9pbmNsdWRlX25ldHdvcmsYBCABKAgSFwoPaW5jbHVkZV9zdG9yYWdlGAUgASgIEhYKDmluY2x1ZGVfY29uZmlnGAYgASgIEhcKD2luY2x1ZGVfc2NhbGluZxgHIAEoCBIeChZjaGVja19uZXR3b3JrX3BvbGljaWVzGAggASgIEhcKD3RpbWVvdXRfc2Vjb25kcxgJIAEoBRIRCgltYXhfbm9kZXMYCiABKAUiZgoTR2V0VG9wb2xvZ3lSZXNwb25zZRImCgVncmFwaBgBIAEoCzIXLnNjb3V0LnYxLlRvcG9sb2d5R3JhcGgSJwoGZXJyb3JzGAIgAygLMhcuc2NvdXQudjEuVG9wb2xvZ3lFcnJvciJgCg1Ub3BvbG9neUVycm9yEhMKC3Jlc291cmNlX2lkGAEgASgJEg8KB21lc3NhZ2UYAiABKAkSKQoEY29kZRgDIAEoDjIbLnNjb3V0LnYxLlRvcG9sb2d5RXJyb3JDb2RlIm4KDVRvcG9sb2d5R3JhcGgSDwoHcm9vdF9pZBgBIAEoCRIlCgVub2RlcxgCIAMoCzIWLnNjb3V0LnYxLlRvcG9sb2d5Tm9kZRIlCgVlZGdlcxgDIAMoCzIWLnNjb3V0LnYxLlRvcG9sb2d5RWRnZSKxAgoMVG9wb2xvZ3lOb2RlEgoKAmlkGAEgASgJEgwKBGtpbmQYAiABKAkSDAoEbmFtZRgDIAEoCRIRCgluYW1lc3BhY2UYBCABKAkSEQoJYXBpX2dyb3VwGAUgASgJEhMKC2FwaV92ZXJzaW9uGAYgASgJEioKBWdyb3VwGAcgASgOMhsuc2NvdXQudjEuVG9wb2xvZ3lOb2RlR3JvdXASLAoGc3RhdHVzGAggASgOMhwuc2NvdXQudjEuVG9wb2xvZ3lOb2RlU3RhdHVzEjQKB3N1bW1hcnkYCSADKAsyIy5zY291dC52MS5Ub3BvbG9neU5vZGUuU3VtbWFyeUVudHJ5Gi4KDFN1bW1hcnlFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIqgBCgxUb3BvbG9neUVkZ2USCgoCaWQYASABKAkSDgoGc291cmNlGAIgASgJEg4KBnRhcmdldBgDIAEoCRIsCghyZWxhdGlvbhgEIAEoDjIaLnNjb3V0LnYxLlRvcG9sb2d5UmVsYXRpb24SKgoFc3R5bGUYBSABKA4yGy5zY291dC52MS5Ub3BvbG9neUVkZ2VTdHlsZRISCgppc19ibG9ja2VkGAYgASgIKsIBChFUb3BvbG9neUVycm9yQ29kZRIjCh9UT1BPTE9HWV9FUlJPUl9DT0RFX1VOU1BFQ0lGSUVEEAASIQodVE9QT0xPR1lfRVJST1JfQ09ERV9OT1RfRk9VTkQQARIhCh1UT1BPTE9HWV9FUlJPUl9DT0RFX0ZPUkJJRERFThACEh8KG1RPUE9MT0dZX0VSUk9SX0NPREVfVElNRU9VVBADEiEKHVRPUE9MT0dZX0VSUk9SX0NPREVfQVBJX0VSUk9SEAQqygIKEVRvcG9sb2d5Tm9kZUdyb3VwEiMKH1RPUE9MT0dZX05PREVfR1JPVVBfVU5TUEVDSUZJRUQQABIgChxUT1BPTE9HWV9OT0RFX0dST1VQX1dPUktMT0FEEAESHwobVE9QT0xPR1lfTk9ERV9HUk9VUF9ORVRXT1JLEAISHgoaVE9QT0xPR1lfTk9ERV9HUk9VUF9DT05GSUcQAxIfChtUT1BPTE9HWV9OT0RFX0dST1VQX1NUT1JBR0UQBBIgChxUT1BPTE9HWV9OT0RFX0dST1VQX0lERU5USVRZEAUSHwobVE9QT0xPR1lfTk9ERV9HUk9VUF9TQ0FMSU5HEAYSIAocVE9QT0xPR1lfTk9ERV9HUk9VUF9FWFRFUk5BTBAHEicKI1RPUE9MT0dZX05PREVfR1JPVVBfRVhURVJOQUxfTUFOVUFMEAgqwAEKElRvcG9sb2d5Tm9kZVN0YXR1cxIkCiBUT1BPTE9HWV9OT0RFX1NUQVRVU19VTlNQRUNJRklFRBAAEiAKHFRPUE9MT0dZX05PREVfU1RBVFVTX0hFQUxUSFkQARIgChxUT1BPTE9HWV9OT0RFX1NUQVRVU19XQVJOSU5HEAISHgoaVE9QT0xPR1lfTk9ERV9TVEFUVVNfRVJST1IQAxIgChxUT1BPTE9HWV9OT0RFX1NUQVRVU19VTktOT1dOEAQqkwMKEFRvcG9sb2d5UmVsYXRpb24SIQodVE9QT0xPR1lfUkVMQVRJT05fVU5TUEVDSUZJRUQQABIaChZUT1BPTE9HWV9SRUxBVElPTl9PV05TEAESHQoZVE9QT0xPR1lfUkVMQVRJT05fU0VMRUNUUxACEiEKHVRPUE9MT0dZX1JFTEFUSU9OX1VTRVNfQ09ORklHEAMSIgoeVE9QT0xPR1lfUkVMQVRJT05fVVNFU19TVE9SQUdFEAQSIwofVE9QT0xPR1lfUkVMQVRJT05fVVNFU19JREVOVElUWRAFEhsKF1RPUE9MT0dZX1JFTEFUSU9OX0JJTkRTEAYSHAoYVE9QT0xPR1lfUkVMQVRJT05fUk9VVEVTEAcSHAoYVE9QT0xPR1lfUkVMQVRJT05fU0NBTEVTEAgSHgoaVE9QT0xPR1lfUkVMQVRJT05fUFJPVEVDVFMQCRIeChpUT1BPTE9HWV9SRUxBVElPTl9JU09MQVRFUxAKEhwKGFRPUE9MT0dZX1JFTEFUSU9OX0dSQU5UUxALKpgBChFUb3BvbG9neUVkZ2VTdHlsZRIjCh9UT1BPTE9HWV9FREdFX1NUWUxFX1VOU1BFQ0lGSUVEEAASHQoZVE9QT0xPR1lfRURHRV9TVFlMRV9TT0xJRBABEh4KGlRPUE9MT0dZX0VER0VfU1RZTEVfREFTSEVEEAISHwobVE9QT0xPR1lfRURHRV9TVFlMRV9CTE9DS0VEEANCL1otdm9ydGlsaXMuY29tL3ZvcnBpbG90L2dlbi9nby9zY291dC92MTtzY291dHYxYgZwcm90bzM", [file_scout_v1_common]);
+  fileDesc("ChdzY291dC92MS90b3BvbG9neS5wcm90bxIIc2NvdXQudjEicAoSR2V0VG9wb2xvZ3lSZXF1ZXN0Ei4KCHJlc291cmNlGAEgASgLMhwuc2NvdXQudjEuUmVzb3VyY2VJZGVudGlmaWVyEioKB29wdGlvbnMYAiABKAsyGS5zY291dC52MS5Ub3BvbG9neU9wdGlvbnMi/wEKD1RvcG9sb2d5T3B0aW9ucxIRCgltYXhfZGVwdGgYASABKAUSFAoMaW5jbHVkZV9wb2RzGAIgASgIEhQKDGluY2x1ZGVfcmJhYxgDIAEoCBIXCg9pbmNsdWRlX25ldHdvcmsYBCABKAgSFwoPaW5jbHVkZV9zdG9yYWdlGAUgASgIEhYKDmluY2x1ZGVfY29uZmlnGAYgASgIEhcKD2luY2x1ZGVfc2NhbGluZxgHIAEoCBIeChZjaGVja19uZXR3b3JrX3BvbGljaWVzGAggASgIEhcKD3RpbWVvdXRfc2Vjb25kcxgJIAEoBRIRCgltYXhfbm9kZXMYCiABKAUimwEKE0dldFRvcG9sb2d5UmVzcG9uc2USJgoFZ3JhcGgYASABKAsyFy5zY291dC52MS5Ub3BvbG9neUdyYXBoEicKBmVycm9ycxgCIAMoCzIXLnNjb3V0LnYxLlRvcG9sb2d5RXJyb3ISMwoMcG9saWN5X2NoZWNrGAMgASgLMh0uc2NvdXQudjEuVG9wb2xvZ3lQb2xpY3lDaGVjayJgCg1Ub3BvbG9neUVycm9yEhMKC3Jlc291cmNlX2lkGAEgASgJEg8KB21lc3NhZ2UYAiABKAkSKQoEY29kZRgDIAEoDjIbLnNjb3V0LnYxLlRvcG9sb2d5RXJyb3JDb2RlIoEBCg1Ub3BvbG9neUdyYXBoEg8KB3Jvb3RfaWQYASABKAkSJQoFbm9kZXMYAiADKAsyFi5zY291dC52MS5Ub3BvbG9neU5vZGUSJQoFZWRnZXMYAyADKAsyFi5zY291dC52MS5Ub3BvbG9neUVkZ2USEQoJdHJ1bmNhdGVkGAQgASgIIrECCgxUb3BvbG9neU5vZGUSCgoCaWQYASABKAkSDAoEa2luZBgCIAEoCRIMCgRuYW1lGAMgASgJEhEKCW5hbWVzcGFjZRgEIAEoCRIRCglhcGlfZ3JvdXAYBSABKAkSEwoLYXBpX3ZlcnNpb24YBiABKAkSKgoFZ3JvdXAYByABKA4yGy5zY291dC52MS5Ub3BvbG9neU5vZGVHcm91cBIsCgZzdGF0dXMYCCABKA4yHC5zY291dC52MS5Ub3BvbG9neU5vZGVTdGF0dXMSNAoHc3VtbWFyeRgJIAMoCzIjLnNjb3V0LnYxLlRvcG9sb2d5Tm9kZS5TdW1tYXJ5RW50cnkaLgoMU3VtbWFyeUVudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEi0gEKDFRvcG9sb2d5RWRnZRIKCgJpZBgBIAEoCRIOCgZzb3VyY2UYAiABKAkSDgoGdGFyZ2V0GAMgASgJEiwKCHJlbGF0aW9uGAQgASgOMhouc2NvdXQudjEuVG9wb2xvZ3lSZWxhdGlvbhIqCgVzdHlsZRgFIAEoDjIbLnNjb3V0LnYxLlRvcG9sb2d5RWRnZVN0eWxlEhIKCmlzX2Jsb2NrZWQYBiABKAgSKAoGYWNjZXNzGAcgASgLMhguc2NvdXQudjEuVG9wb2xvZ3lBY2Nlc3MijQEKDlRvcG9sb2d5QWNjZXNzEiwKBXN0YXRlGAEgASgOMh0uc2NvdXQudjEuVG9wb2xvZ3lBY2Nlc3NTdGF0ZRIrCgVwb3J0cxgCIAMoCzIcLnNjb3V0LnYxLlRvcG9sb2d5UG9ydEFjY2VzcxIOCgZ2YXJpZXMYAyABKAgSEAoIcG9saWNpZXMYBCADKAkiZgoSVG9wb2xvZ3lQb3J0QWNjZXNzEgwKBHBvcnQYASABKAkSLAoFc3RhdGUYAiABKA4yHS5zY291dC52MS5Ub3BvbG9neUFjY2Vzc1N0YXRlEhQKDGFsbG93ZWRfZnJvbRgDIAMoCSI4ChNUb3BvbG9neVBvbGljeUNoZWNrEhAKCGZhaWx1cmVzGAEgAygJEg8KB2lnbm9yZWQYAiADKAkqwgEKEVRvcG9sb2d5RXJyb3JDb2RlEiMKH1RPUE9MT0dZX0VSUk9SX0NPREVfVU5TUEVDSUZJRUQQABIhCh1UT1BPTE9HWV9FUlJPUl9DT0RFX05PVF9GT1VORBABEiEKHVRPUE9MT0dZX0VSUk9SX0NPREVfRk9SQklEREVOEAISHwobVE9QT0xPR1lfRVJST1JfQ09ERV9USU1FT1VUEAMSIQodVE9QT0xPR1lfRVJST1JfQ09ERV9BUElfRVJST1IQBCrKAgoRVG9wb2xvZ3lOb2RlR3JvdXASIwofVE9QT0xPR1lfTk9ERV9HUk9VUF9VTlNQRUNJRklFRBAAEiAKHFRPUE9MT0dZX05PREVfR1JPVVBfV09SS0xPQUQQARIfChtUT1BPTE9HWV9OT0RFX0dST1VQX05FVFdPUksQAhIeChpUT1BPTE9HWV9OT0RFX0dST1VQX0NPTkZJRxADEh8KG1RPUE9MT0dZX05PREVfR1JPVVBfU1RPUkFHRRAEEiAKHFRPUE9MT0dZX05PREVfR1JPVVBfSURFTlRJVFkQBRIfChtUT1BPTE9HWV9OT0RFX0dST1VQX1NDQUxJTkcQBhIgChxUT1BPTE9HWV9OT0RFX0dST1VQX0VYVEVSTkFMEAcSJwojVE9QT0xPR1lfTk9ERV9HUk9VUF9FWFRFUk5BTF9NQU5VQUwQCCrAAQoSVG9wb2xvZ3lOb2RlU3RhdHVzEiQKIFRPUE9MT0dZX05PREVfU1RBVFVTX1VOU1BFQ0lGSUVEEAASIAocVE9QT0xPR1lfTk9ERV9TVEFUVVNfSEVBTFRIWRABEiAKHFRPUE9MT0dZX05PREVfU1RBVFVTX1dBUk5JTkcQAhIeChpUT1BPTE9HWV9OT0RFX1NUQVRVU19FUlJPUhADEiAKHFRPUE9MT0dZX05PREVfU1RBVFVTX1VOS05PV04QBCrEAQoTVG9wb2xvZ3lBY2Nlc3NTdGF0ZRIlCiFUT1BPTE9HWV9BQ0NFU1NfU1RBVEVfVU5TUEVDSUZJRUQQABIeChpUT1BPTE9HWV9BQ0NFU1NfU1RBVEVfT1BFThABEiEKHVRPUE9MT0dZX0FDQ0VTU19TVEFURV9MSU1JVEVEEAISIAocVE9QT0xPR1lfQUNDRVNTX1NUQVRFX0NMT1NFRBADEiEKHVRPUE9MT0dZX0FDQ0VTU19TVEFURV9OT19QT1JUEAQqsgMKEFRvcG9sb2d5UmVsYXRpb24SIQodVE9QT0xPR1lfUkVMQVRJT05fVU5TUEVDSUZJRUQQABIaChZUT1BPTE9HWV9SRUxBVElPTl9PV05TEAESHQoZVE9QT0xPR1lfUkVMQVRJT05fU0VMRUNUUxACEiEKHVRPUE9MT0dZX1JFTEFUSU9OX1VTRVNfQ09ORklHEAMSIgoeVE9QT0xPR1lfUkVMQVRJT05fVVNFU19TVE9SQUdFEAQSIwofVE9QT0xPR1lfUkVMQVRJT05fVVNFU19JREVOVElUWRAFEhsKF1RPUE9MT0dZX1JFTEFUSU9OX0JJTkRTEAYSHAoYVE9QT0xPR1lfUkVMQVRJT05fUk9VVEVTEAcSHAoYVE9QT0xPR1lfUkVMQVRJT05fU0NBTEVTEAgSHgoaVE9QT0xPR1lfUkVMQVRJT05fUFJPVEVDVFMQCRIeChpUT1BPTE9HWV9SRUxBVElPTl9JU09MQVRFUxAKEhwKGFRPUE9MT0dZX1JFTEFUSU9OX0dSQU5UUxALEh0KGVRPUE9MT0dZX1JFTEFUSU9OX0FMTE9XRUQQDCqYAQoRVG9wb2xvZ3lFZGdlU3R5bGUSIwofVE9QT0xPR1lfRURHRV9TVFlMRV9VTlNQRUNJRklFRBAAEh0KGVRPUE9MT0dZX0VER0VfU1RZTEVfU09MSUQQARIeChpUT1BPTE9HWV9FREdFX1NUWUxFX0RBU0hFRBACEh8KG1RPUE9MT0dZX0VER0VfU1RZTEVfQkxPQ0tFRBADQi9aLXZvcnRpbGlzLmNvbS92b3JwaWxvdC9nZW4vZ28vc2NvdXQvdjE7c2NvdXR2MWIGcHJvdG8z", [file_scout_v1_common]);
 
 /**
  * Request for resource topology graph
@@ -57,7 +57,7 @@ export type TopologyOptions = Message<"scout.v1.TopologyOptions"> & {
   maxDepth: number;
 
   /**
-   * Include individual pods instead of collapsed summary (default: false)
+   * Include the pods of the workloads (default: false)
    *
    * @generated from field: bool include_pods = 2;
    */
@@ -71,7 +71,7 @@ export type TopologyOptions = Message<"scout.v1.TopologyOptions"> & {
   includeRbac: boolean;
 
   /**
-   * Include network relations: Service, Ingress (default: true)
+   * Include network relations: Service, Ingress, Gateway API (default: true)
    *
    * @generated from field: bool include_network = 4;
    */
@@ -99,7 +99,8 @@ export type TopologyOptions = Message<"scout.v1.TopologyOptions"> & {
   includeScaling: boolean;
 
   /**
-   * Check NetworkPolicy blocks - expensive operation (default: false)
+   * Say who the NetworkPolicies let in to each Service, and show the policies
+   * and the workloads they let in by name (default: false)
    *
    * @generated from field: bool check_network_policies = 8;
    */
@@ -147,6 +148,13 @@ export type GetTopologyResponse = Message<"scout.v1.GetTopologyResponse"> & {
    * @generated from field: repeated scout.v1.TopologyError errors = 2;
    */
   errors: TopologyError[];
+
+  /**
+   * Set when check_network_policies was asked for
+   *
+   * @generated from field: scout.v1.TopologyPolicyCheck policy_check = 3;
+   */
+  policyCheck?: TopologyPolicyCheck;
 };
 
 /**
@@ -217,6 +225,13 @@ export type TopologyGraph = Message<"scout.v1.TopologyGraph"> & {
    * @generated from field: repeated scout.v1.TopologyEdge edges = 3;
    */
   edges: TopologyEdge[];
+
+  /**
+   * max_nodes was reached: there may be more
+   *
+   * @generated from field: bool truncated = 4;
+   */
+  truncated: boolean;
 };
 
 /**
@@ -346,12 +361,24 @@ export type TopologyEdge = Message<"scout.v1.TopologyEdge"> & {
   style: TopologyEdgeStyle;
 
   /**
-   * True if NetworkPolicy blocks this connection
+   * True if no NetworkPolicy lets anyone in and there are no policies of other
+   * kinds that might; without it a CLOSED access.state is of NetworkPolicies alone.
    * Only set when check_network_policies=true
    *
    * @generated from field: bool is_blocked = 6;
    */
   isBlocked: boolean;
+
+  /**
+   * Who the NetworkPolicies let in to the pods of a Service: on the edge from it
+   * to its workload; to its EndpointSlice, for pods whose workload is not on the
+   * graph; or on one that leads to it, where the graph ends there. Unset: not
+   * checked, or nothing limits it.
+   * On an ALLOWED edge: the ports the source is let in to; unset: all.
+   *
+   * @generated from field: scout.v1.TopologyAccess access = 7;
+   */
+  access?: TopologyAccess;
 };
 
 /**
@@ -360,6 +387,106 @@ export type TopologyEdge = Message<"scout.v1.TopologyEdge"> & {
  */
 export const TopologyEdgeSchema: GenMessage<TopologyEdge> = /*@__PURE__*/
   messageDesc(file_scout_v1_topology, 6);
+
+/**
+ * Who NetworkPolicies let in to the pods behind a Service. It is what the
+ * policies say: whether the cluster's network enforces them is not known.
+ *
+ * @generated from message scout.v1.TopologyAccess
+ */
+export type TopologyAccess = Message<"scout.v1.TopologyAccess"> & {
+  /**
+   * @generated from field: scout.v1.TopologyAccessState state = 1;
+   */
+  state: TopologyAccessState;
+
+  /**
+   * Each port of the Service; one without a name stands for any port
+   *
+   * @generated from field: repeated scout.v1.TopologyPortAccess ports = 2;
+   */
+  ports: TopologyPortAccess[];
+
+  /**
+   * The policies treat the pods differently; allowed_from is of all of them
+   *
+   * @generated from field: bool varies = 3;
+   */
+  varies: boolean;
+
+  /**
+   * Names of the policies that limit it
+   *
+   * @generated from field: repeated string policies = 4;
+   */
+  policies: string[];
+};
+
+/**
+ * Describes the message scout.v1.TopologyAccess.
+ * Use `create(TopologyAccessSchema)` to create a new message.
+ */
+export const TopologyAccessSchema: GenMessage<TopologyAccess> = /*@__PURE__*/
+  messageDesc(file_scout_v1_topology, 7);
+
+/**
+ * @generated from message scout.v1.TopologyPortAccess
+ */
+export type TopologyPortAccess = Message<"scout.v1.TopologyPortAccess"> & {
+  /**
+   * "80", "53/UDP"; empty: any port
+   *
+   * @generated from field: string port = 1;
+   */
+  port: string;
+
+  /**
+   * @generated from field: scout.v1.TopologyAccessState state = 2;
+   */
+  state: TopologyAccessState;
+
+  /**
+   * Who is let in when LIMITED, for display: "pods app=web in this namespace"
+   *
+   * @generated from field: repeated string allowed_from = 3;
+   */
+  allowedFrom: string[];
+};
+
+/**
+ * Describes the message scout.v1.TopologyPortAccess.
+ * Use `create(TopologyPortAccessSchema)` to create a new message.
+ */
+export const TopologyPortAccessSchema: GenMessage<TopologyPortAccess> = /*@__PURE__*/
+  messageDesc(file_scout_v1_topology, 8);
+
+/**
+ * What the check of the NetworkPolicies came to
+ *
+ * @generated from message scout.v1.TopologyPolicyCheck
+ */
+export type TopologyPolicyCheck = Message<"scout.v1.TopologyPolicyCheck"> & {
+  /**
+   * What could not be told, for display; the edges concerned have no access
+   *
+   * @generated from field: repeated string failures = 1;
+   */
+  failures: string[];
+
+  /**
+   * Kinds of policies the cluster has that were not looked at (a CNI's own)
+   *
+   * @generated from field: repeated string ignored = 2;
+   */
+  ignored: string[];
+};
+
+/**
+ * Describes the message scout.v1.TopologyPolicyCheck.
+ * Use `create(TopologyPolicyCheckSchema)` to create a new message.
+ */
+export const TopologyPolicyCheckSchema: GenMessage<TopologyPolicyCheck> = /*@__PURE__*/
+  messageDesc(file_scout_v1_topology, 9);
 
 /**
  * Error codes for partial failures
@@ -426,7 +553,7 @@ export enum TopologyNodeGroup {
   WORKLOAD = 1,
 
   /**
-   * Service, Ingress, IngressClass, NetworkPolicy, EndpointSlice
+   * Service, Ingress, IngressClass, Gateway API, NetworkPolicy, EndpointSlice
    *
    * @generated from enum value: TOPOLOGY_NODE_GROUP_NETWORK = 2;
    */
@@ -528,6 +655,50 @@ export const TopologyNodeStatusSchema: GenEnum<TopologyNodeStatus> = /*@__PURE__
   enumDesc(file_scout_v1_topology, 2);
 
 /**
+ * @generated from enum scout.v1.TopologyAccessState
+ */
+export enum TopologyAccessState {
+  /**
+   * @generated from enum value: TOPOLOGY_ACCESS_STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * Anyone
+   *
+   * @generated from enum value: TOPOLOGY_ACCESS_STATE_OPEN = 1;
+   */
+  OPEN = 1,
+
+  /**
+   * Some peers, some ports or some of the pods
+   *
+   * @generated from enum value: TOPOLOGY_ACCESS_STATE_LIMITED = 2;
+   */
+  LIMITED = 2,
+
+  /**
+   * No rule lets anyone in
+   *
+   * @generated from enum value: TOPOLOGY_ACCESS_STATE_CLOSED = 3;
+   */
+  CLOSED = 3,
+
+  /**
+   * No pod has the port, or any of them
+   *
+   * @generated from enum value: TOPOLOGY_ACCESS_STATE_NO_PORT = 4;
+   */
+  NO_PORT = 4,
+}
+
+/**
+ * Describes the enum scout.v1.TopologyAccessState.
+ */
+export const TopologyAccessStateSchema: GenEnum<TopologyAccessState> = /*@__PURE__*/
+  enumDesc(file_scout_v1_topology, 3);
+
+/**
  * Types of relationships between resources
  *
  * @generated from enum scout.v1.TopologyRelation
@@ -614,13 +785,20 @@ export enum TopologyRelation {
    * @generated from enum value: TOPOLOGY_RELATION_GRANTS = 11;
    */
   GRANTS = 11,
+
+  /**
+   * a NetworkPolicy lets in (workload → Service)
+   *
+   * @generated from enum value: TOPOLOGY_RELATION_ALLOWED = 12;
+   */
+  ALLOWED = 12,
 }
 
 /**
  * Describes the enum scout.v1.TopologyRelation.
  */
 export const TopologyRelationSchema: GenEnum<TopologyRelation> = /*@__PURE__*/
-  enumDesc(file_scout_v1_topology, 3);
+  enumDesc(file_scout_v1_topology, 4);
 
 /**
  * Visual style hints for edges
@@ -648,7 +826,7 @@ export enum TopologyEdgeStyle {
   DASHED = 2,
 
   /**
-   * Blocked by NetworkPolicy (red)
+   * No NetworkPolicy lets anyone in (red)
    *
    * @generated from enum value: TOPOLOGY_EDGE_STYLE_BLOCKED = 3;
    */
@@ -659,5 +837,5 @@ export enum TopologyEdgeStyle {
  * Describes the enum scout.v1.TopologyEdgeStyle.
  */
 export const TopologyEdgeStyleSchema: GenEnum<TopologyEdgeStyle> = /*@__PURE__*/
-  enumDesc(file_scout_v1_topology, 4);
+  enumDesc(file_scout_v1_topology, 5);
 

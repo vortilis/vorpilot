@@ -39,6 +39,7 @@ vi.mock('@/services/scoutClient', () => {
 })
 
 import { useResourceLogs } from '../useResourceLogs'
+import { __resetSubscriptionLifecycleForTests } from '../useSubscriptionLifecycle'
 
 const BATCH_INTERVAL = 300 // matches useResourceLogs.ts
 const FIVE_MINUTES = 300
@@ -50,6 +51,7 @@ beforeEach(() => {
   captured.requests.length = 0
   vi.useFakeTimers()
   vi.setSystemTime(new Date('2026-12-13T10:00:00.000Z'))
+  __resetSubscriptionLifecycleForTests() // its clock belongs to the timers of the test before
   vi.spyOn(Math, 'random').mockReturnValue(0)
 })
 
@@ -92,7 +94,7 @@ describe('useResourceLogs - a reopened stream and the time range', () => {
     const view = useResourceLogs()
     view.subscribePod({ ...pod, sinceSeconds: FIVE_MINUTES })
     captured.onLogEntry!({ message: 'quiet', containerName: 'sidecar', timestamp: '2026-12-13T10:00:00.000Z' })
-    vi.setSystemTime(new Date('2026-12-13T10:07:00.000Z'))
+    vi.advanceTimersByTime(7 * 60_000) // awake all the time: no jump of the clock
     captured.onLogEntry!({ message: 'busy', containerName: 'app', timestamp: '2026-12-13T10:07:00.000Z' })
     vi.advanceTimersByTime(BATCH_INTERVAL)
     view.suspend()

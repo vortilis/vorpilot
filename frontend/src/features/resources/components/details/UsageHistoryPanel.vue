@@ -2,65 +2,50 @@
   <!--
     UsageHistoryPanel — the usage history of one target from the cluster's
     metrics store: a window switch, CPU / memory (disk, claim fill)
-    sparklines with their references, the notes that explain gaps. Hidden
-    when the cluster has no store, the target has no history for this user, or
-    Scout is too old. Used by the detail-page section (UsageHistorySection)
-    and by Cluster Dashboard.
+    sparklines with their references (a click shows one large), the notes that
+    explain gaps. Hidden when the cluster has no store, the target has no
+    history for this user, or Scout is too old. Used by the detail-page section
+    (UsageHistorySection) and by Cluster Dashboard.
   -->
-  <fieldset v-if="state === 'ready'" class="section-card" data-testid="usage-history">
+  <fieldset v-if="state === 'ready'" ref="page" class="section-card" data-testid="usage-history">
     <!-- The title on the top line at the left, the window switch at the right (like the charts' frames). -->
     <legend class="uh-legend">
       <span class="section-title">{{ title }}</span>
       <span class="uh-legend-rule" aria-hidden="true" />
       <span v-if="stale" class="uh-note">Not refreshed — retrying</span>
-      <Tabs :model-value="window" class="uh-windows" @update:model-value="selectWindow">
-        <TabsList class="h-6">
-          <TabsTrigger
-            v-for="w in USAGE_WINDOWS"
-            :key="w"
-            :value="w"
-            class="px-2 py-0 text-xs"
-            :data-testid="`usage-window-${w}`"
-          >
-            {{ w }}
-          </TabsTrigger>
-        </TabsList>
-      </Tabs>
+      <UsageWindowSwitch v-model="window" class="uh-windows" />
     </legend>
 
-    <p v-if="!history" class="uh-message" data-testid="usage-history-loading">Loading…</p>
-    <p v-else-if="history.tooLarge" class="uh-message" data-testid="usage-history-too-large">
-      The metrics store gave up on this query for this {{ kindLabel }} — it is too heavy.{{ shorterWindowHint ? ' Try a shorter window.' : '' }}
-    </p>
-    <p v-else-if="history.podsUnknown" class="uh-message" data-testid="usage-history-pods-unknown">
-      This {{ kindLabel }}'s pods cannot be found: listing its ReplicaSets is not allowed.
-    </p>
-    <p v-else-if="charts.length === 0" class="uh-message" data-testid="usage-history-empty">
-      The metrics store has no data for this {{ kindLabel }} in this window.
-    </p>
+    <p v-if="message || !history" class="uh-message" :data-testid="`usage-history-${message?.id}`">{{ message?.text }}</p>
 
     <div v-else class="uh-charts">
-      <!-- Each chart framed like the card: its name on the top line at the left, now / peak at the right. -->
-      <fieldset v-for="chart in charts" :key="chart.key" class="uh-chart" :data-testid="`usage-chart-${chart.key}`">
-        <legend class="uh-chart-legend">
-          <span class="uh-chart-title">{{ chart.title }}</span>
-          <span class="uh-chart-rule" aria-hidden="true" />
-          <span v-if="summaryText(chart)" class="uh-chart-summary">{{ summaryText(chart) }}</span>
-        </legend>
-        <Sparkline
-          :values="chart.values"
-          :start-ms="history.startMs"
-          :step-ms="history.stepSeconds * 1000"
-          :format="chart.format"
-          :color="chart.color"
-          :references="chart.references"
-          :markers="chart.markers"
-          :shade-until-ms="history.podsKnownSinceMs"
-          shade-label="Earlier pods of this workload are not known: their ReplicaSets are gone"
-          :label="`${chart.title} over the last ${window}`"
-        />
-      </fieldset>
+      <UsageChart
+        v-for="chart in charts"
+        :key="chart.key"
+        :chart="chart"
+        :chart-id="chart.key"
+        :start-ms="history.startMs"
+        :step-ms="history.stepSeconds * 1000"
+        :summary="summaryText(chart)"
+        :shade-until-ms="history.podsKnownSinceMs"
+        :shade-label="SHADE_LABEL"
+        :label="`${chart.title} over the last ${window}`"
+        @enlarge="enlarged = chart.key"
+      />
     </div>
+    <UsageChartDialog
+      v-if="enlarged !== null"
+      v-model:open-id="enlarged"
+      v-model:window="window"
+      :charts="enlargedCharts"
+      :message="message?.text ?? ''"
+      :stale="stale"
+      :start-ms="history?.startMs ?? 0"
+      :step-ms="(history?.stepSeconds ?? 0) * 1000"
+      :shade-until-ms="history?.podsKnownSinceMs"
+      :shade-label="SHADE_LABEL"
+      @close="close"
+    />
 
     <template v-if="history && !history.tooLarge && charts.length > 0">
       <p v-if="fillText" class="uh-forecast" data-testid="usage-history-forecast">{{ fillText }}</p>
@@ -81,14 +66,17 @@
  * useUsageHistory; which charts a history makes is in lib/usageHistory.ts.
  */
 import { computed, ref } from 'vue'
-import Sparkline from '@/components/charts/Sparkline.vue'
 import { formatChartTime } from '@/components/charts/sparklineGeometry'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { UsageWindow } from '@/services/adapters/types-stats'
+import { useEnlargedChart } from '../../composables/useEnlargedChart'
 import { useUsageHistory, type UsageHistoryTarget } from '../../composables/useUsageHistory'
 import {
-  USAGE_WINDOWS, chartsFor, firstValueIndex, formatFillIn, hasRestartMarks, summarize, type ChartSpec, type ExtraReferences,
+  chartsFor, firstValueIndex, formatFillIn, hasRestartMarks, summarize,
+  type ChartSpec, type EnlargedChart, type ExtraReferences,
 } from '../../lib/usageHistory'
+import UsageChart from './UsageChart.vue'
+import UsageChartDialog from './UsageChartDialog.vue'
+import UsageWindowSwitch from './UsageWindowSwitch.vue'
 
 const props = withDefaults(defineProps<{
   target: UsageHistoryTarget | null
@@ -108,13 +96,36 @@ const props = withDefaults(defineProps<{
 const window = ref<UsageWindow>('1h')
 const { history, state, stale } = useUsageHistory(() => props.target, window)
 
-function selectWindow(value: string | number) {
-  if (USAGE_WINDOWS.includes(value as UsageWindow)) window.value = value as UsageWindow
-}
-
 const charts = computed<ChartSpec[]>(() => {
   const t = props.target
   return t && history.value ? chartsFor(t.kind, history.value, props.extraReferences) : []
+})
+
+const SHADE_LABEL = 'Earlier pods of this workload are not known: their ReplicaSets are gone'
+
+const page = ref<HTMLElement | null>(null)
+// Another object leaves `ready` too, until its own answer comes.
+const { enlarged, close } = useEnlargedChart(page, () => state.value !== 'ready')
+const enlargedCharts = computed<EnlargedChart[]>(() => {
+  const t = props.target
+  if (!t) return []
+  const subject = t.kind === 'Cluster' ? 'Cluster' : `${t.kind} ${t.name}`
+  return charts.value.map(chart => ({ id: chart.key, chart, subject, summary: summaryText(chart) }))
+})
+
+/** Said instead of the charts; null when there are charts. */
+const message = computed<{ id: string; text: string } | null>(() => {
+  const h = history.value
+  if (!h) return { id: 'loading', text: 'Loading…' }
+  if (h.tooLarge) {
+    return {
+      id: 'too-large',
+      text: `The metrics store gave up on this query for this ${props.kindLabel} — it is too heavy.${shorterWindowHint.value ? ' Try a shorter window.' : ''}`,
+    }
+  }
+  if (h.podsUnknown) return { id: 'pods-unknown', text: `This ${props.kindLabel}'s pods cannot be found: listing its ReplicaSets is not allowed.` }
+  if (charts.value.length === 0) return { id: 'empty', text: `The metrics store has no data for this ${props.kindLabel} in this window.` }
+  return null
 })
 
 /**
@@ -177,7 +188,7 @@ const fillText = computed(() => {
 <style scoped>
 /* .section-card, .section-title — globals.css */
 /*
- * The card's legend spans the top edge like the charts' (see .uh-chart): the
+ * The card's legend spans the top edge like the charts' (UsageChart): the
  * title at the left, the window switch at the right, a rule drawn between.
  */
 .uh-legend { display: flex; align-items: center; width: 100%; padding: 0; }
@@ -185,30 +196,6 @@ const fillText = computed(() => {
 .uh-note { flex: none; padding: 0 0.375rem; font-size: 0.75rem; color: var(--muted-foreground); }
 .uh-windows { flex: none; padding: 0 0.375rem; }
 .uh-charts { display: grid; gap: 0.75rem; margin-top: 0.25rem; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
-/*
- * A chart's frame. The legend spans the whole top edge, so the fieldset's own
- * top line shows only at the corners; .uh-chart-rule draws it between the
- * name and the summary, at the legend's middle where the border runs.
- */
-.uh-chart {
-  min-width: 0;
-  margin: 0;
-  padding: 0.125rem 0.5rem 0.5rem;
-  border: 1px solid var(--border);
-  border-radius: 0.375rem;
-}
-.uh-chart-legend { display: flex; align-items: center; width: 100%; padding: 0; font-size: 0.75rem; line-height: 1; }
-.uh-chart-title { flex: none; padding: 0 0.375rem; font-weight: 500; color: var(--foreground); }
-.uh-chart-rule { flex: 1 1 auto; min-width: 0.5rem; border-top: 1px solid var(--border); }
-.uh-chart-summary {
-  flex: 0 1 auto;
-  min-width: 0;
-  padding: 0 0.375rem;
-  color: var(--muted-foreground);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 .uh-message { margin: 0.25rem 0; font-size: 0.8rem; color: var(--muted-foreground); }
 .uh-forecast { margin: 0.5rem 0 0; font-size: 0.8rem; color: var(--foreground); }
 .uh-notes { margin: 0.5rem 0 0; padding: 0; list-style: none; font-size: 0.7rem; color: var(--muted-foreground); }

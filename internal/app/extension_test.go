@@ -234,7 +234,7 @@ func TestNewWithConfigAndExtension_PreparesWiresStopsAndCloses(t *testing.T) {
 	}
 	// The seam is the App's runtime config (SystemService): a key the core
 	// exposes itself is refused, a new one is taken.
-	if err := w.ExposeConfig("SCOUT_FIELD_MANAGER", "extension"); err == nil {
+	if err := w.ExposeConfig("SCOUT_PROCESS_ROLE", "extension"); err == nil {
 		t.Fatal("ExposeConfig overrode a key the core exposes")
 	}
 	if err := w.ExposeConfig("SCOUT_EXTENSION_ENABLED", "true"); err != nil {

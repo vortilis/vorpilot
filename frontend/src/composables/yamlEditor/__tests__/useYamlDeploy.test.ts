@@ -162,6 +162,29 @@ describe('useYamlDeploy — force defaults', () => {
       '⚠ Deployment/web: .spec.replicas is managed by kube-controller-manager')
     expect(applyManifest).toHaveBeenNthCalledWith(2, expect.objectContaining({ dryRun: false, force: false }))
   })
+
+  it('what the file no longer has is shown, and the write takes what was agreed to', async () => {
+    const results = [{
+      documentIndex: 0, apiVersion: 'apps/v1', kind: 'Deployment', name: 'web', namespace: 'default', status: 'SUCCESS', action: 'UPDATED',
+      preview: {
+        digest: 'd', removedFields: ['spec.paused'], removedOmitted: 0, changedLists: [], keptFields: [],
+        overriddenFields: [], overriddenOmitted: 0,
+      },
+    }]
+    applyManifest.mockReset()
+    applyManifest.mockResolvedValueOnce({ success: true, status: 'SUCCESS', results }).mockResolvedValueOnce(APPLIED)
+    confirmWithCheckbox.mockResolvedValue({ result: 'confirm', checkboxValue: false })
+
+    await makeDeploy().deployManifest()
+
+    expect(applyManifest.mock.calls[0][0]).toMatchObject({ dryRun: true, removeMissing: true })
+    const shown = confirmWithCheckbox.mock.calls[0][0]
+    expect(shown.deployPreview.removed).toEqual([{ resource: 'Deployment/web', lines: ['spec.paused'] }])
+    expect(shown).toMatchObject({ danger: true, notes: [] })
+    expect(applyManifest.mock.calls[1][0]).toMatchObject({
+      dryRun: false, removeMissing: true, confirmed: [{ documentIndex: 0, digest: 'd' }],
+    })
+  })
 })
 
 describe('useYamlDeploy — the API server\'s warnings', () => {

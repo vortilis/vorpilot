@@ -6,6 +6,8 @@
  * Single source of truth — no duplicates elsewhere.
  */
 
+export const GATEWAY_API_GROUP = 'gateway.networking.k8s.io'
+
 export const KIND_TO_RESOURCE: Record<string, string> = {
   // Core resources
   Pod: 'pods',
@@ -30,6 +32,15 @@ export const KIND_TO_RESOURCE: Record<string, string> = {
   IngressClass: 'ingressclasses',
   NetworkPolicy: 'networkpolicies',
   EndpointSlice: 'endpointslices',
+  // Gateway API: by the full key, Istio has a "gateways" too
+  GatewayClass: `${GATEWAY_API_GROUP}.gatewayclasses`,
+  Gateway: `${GATEWAY_API_GROUP}.gateways`,
+  ListenerSet: `${GATEWAY_API_GROUP}.listenersets`,
+  HTTPRoute: `${GATEWAY_API_GROUP}.httproutes`,
+  GRPCRoute: `${GATEWAY_API_GROUP}.grpcroutes`,
+  TLSRoute: `${GATEWAY_API_GROUP}.tlsroutes`,
+  TCPRoute: `${GATEWAY_API_GROUP}.tcproutes`,
+  UDPRoute: `${GATEWAY_API_GROUP}.udproutes`,
   // RBAC resources
   Role: 'roles',
   ClusterRole: 'clusterroles',

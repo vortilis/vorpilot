@@ -278,7 +278,7 @@ func (ch *CronJobHandler) patchSuspend(
 			name,
 			types.MergePatchType,
 			[]byte(patchData),
-			metav1.PatchOptions{},
+			metav1.PatchOptions{FieldManager: ActionFieldManager},
 		)
 
 	if err != nil {

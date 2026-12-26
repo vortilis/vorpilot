@@ -577,4 +577,15 @@ describe('menus and buttons inside the dialog', () => {
     expect(fireKey('Enter')).toBe(true)
     expect(onConfirm).toHaveBeenCalledOnce()
   })
+
+  test('data-own-enter: Enter presses that button in any dialog', () => {
+    capturedHandler = null
+    const onConfirm = vi.fn()
+    useDialogKeyboard({ open: ref(true), onCancel: vi.fn(), onConfirm })
+    const line = document.createElement('button')
+    line.setAttribute('data-own-enter', '')
+    focusElement(line)
+    expect(fireKey('Enter')).toBe('pass')
+    expect(onConfirm).not.toHaveBeenCalled()
+  })
 })

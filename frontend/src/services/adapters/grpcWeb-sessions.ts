@@ -23,7 +23,7 @@ import {
   mapNamespaceScope,
 } from './grpcWeb-mappers-sessions'
 import { useSubscriptionLifecycle } from '@/composables/useSubscriptionLifecycle'
-import { SERVER_CREDENTIALS_REJECTED_MESSAGE, rejectsClusterCredentials } from './logStreamErrors'
+import { SERVER_CREDENTIALS_REJECTED_MESSAGE, invalidLogRequestMessage, rejectsClusterCredentials } from './logStreamErrors'
 import type {
   PodLogsRequest,
   ControllerLogsRequest,
@@ -76,11 +76,12 @@ function isCredentialRejected(error: unknown): boolean {
 // credential — never a status code guess.
 export function logTransportErrorCode(
   error: unknown,
-): 'AUTHENTICATION_FAILED' | 'PERMISSION_DENIED' | 'POD_NOT_FOUND' | 'CLUSTER_UNAVAILABLE' | undefined {
+): 'AUTHENTICATION_FAILED' | 'PERMISSION_DENIED' | 'POD_NOT_FOUND' | 'CLUSTER_UNAVAILABLE' | 'INVALID_REQUEST' | undefined {
   if (!(error instanceof ConnectError)) return undefined
   if (error.code === Code.Unauthenticated || isCredentialRejected(error)) return 'AUTHENTICATION_FAILED'
   if (error.code === Code.PermissionDenied) return 'PERMISSION_DENIED'
   if (error.code === Code.NotFound) return isClusterGone(error) ? 'CLUSTER_UNAVAILABLE' : 'POD_NOT_FOUND'
+  if (error.code === Code.InvalidArgument) return 'INVALID_REQUEST'
   return undefined
 }
 
@@ -91,6 +92,7 @@ export function logTransportErrorCode(
 export function logTransportErrorMessage(error: unknown): string {
   if (isClusterGone(error)) return CLUSTER_GONE_LOG_MESSAGE
   if (isCredentialRejected(error)) return SERVER_CREDENTIALS_REJECTED_MESSAGE
+  if (error instanceof ConnectError && error.code === Code.InvalidArgument) return invalidLogRequestMessage(error.rawMessage)
   return error instanceof Error ? error.message : String(error)
 }
 
@@ -123,7 +125,7 @@ export function watchPodLogs(
           podName: request.podName,
           container: request.containerName ?? '',
           options: {
-            tailLines: request.tailLines ?? 0,  // 0 = use sinceSeconds instead
+            tailLines: request.tailLines ?? 0,  // 0 = all lines
             follow: request.follow ?? true,
             timestamps: request.timestamps ?? false,
             previous: request.previous ?? false,                // legacy — leave as-is
@@ -190,7 +192,7 @@ export function watchControllerLogs(
           controllerType: request.controllerType,
           controllerName: request.controllerName,
           options: {
-            tailLines: request.tailLines ?? 0,  // 0 = use sinceSeconds instead
+            tailLines: request.tailLines ?? 0,  // 0 = all lines
             follow: request.follow ?? true,
             timestamps: request.timestamps ?? false,
             includePrevious: request.includePrevious ?? false,  // (no previous-family field here today)
@@ -201,7 +203,6 @@ export function watchControllerLogs(
           podNameFilter: request.podNameFilter ?? '',
           containerFilter: request.containerFilter ?? '',
           includeTerminated: request.includeTerminated ?? false,
-          maxPods: request.maxPods ?? 50,
         },
         { signal: abortController.signal }
       )) {
@@ -524,7 +525,8 @@ export async function getApiGroups(
 
 export async function getTopology(
   client: Client<typeof DiscoveryService>,
-  request: GetTopologyRequest
+  request: GetTopologyRequest,
+  signal?: AbortSignal,
 ): Promise<GetTopologyResponse> {
   const grpcRequest = {
     resource: {
@@ -549,7 +551,7 @@ export async function getTopology(
 
   console.log('[grpcWeb] getTopology request:', JSON.stringify(grpcRequest, null, 2))
 
-  const response = await client.getTopology(grpcRequest)
+  const response = await client.getTopology(grpcRequest, { signal })
 
   console.log('[grpcWeb] getTopology response: nodes=%d, edges=%d, errors=%d',
     response.graph?.nodes.length ?? 0,
@@ -560,6 +562,9 @@ export async function getTopology(
   return {
     graph: response.graph ? mapTopologyGraph(response.graph) : null,
     errors: response.errors.map(e => mapTopologyError(e)),
+    policyCheck: response.policyCheck && {
+      failures: response.policyCheck.failures, ignored: response.policyCheck.ignored,
+    },
   }
 }
 

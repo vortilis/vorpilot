@@ -8,17 +8,13 @@
  * URL: /c/:cluster/reports/topology?resource=deployments&name=my-app&ns=default
  */
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Settings2, AlertCircle, Loader2, FileJson } from 'lucide-vue-next'
-import { Button } from '@/components/ui/button'
 import { useTopology, type TopologyResource } from './composables/useTopology'
-import type { TopologyOptions } from '@/services/adapters/types'
 import { kindToResourceType, isVirtualNode } from './utils/kindMapping'
-import TopologyCanvas from './components/TopologyCanvas.vue'
-import TopologyOptionsDialog from './components/TopologyOptionsDialog.vue'
+import TopologyExport from './components/TopologyExport.vue'
+import TopologyPane from './components/TopologyPane.vue'
 import { useTopologySelection } from './composables/useTopologySelection'
-import ManifestExportDialog from './components/ManifestExportDialog.vue'
 import ReportPageHeader from './components/ReportPageHeader.vue'
 
 const route = useRoute()
@@ -53,22 +49,11 @@ const resource = computed((): TopologyResource | null => {
 // Check if required params are present
 const hasResource = computed(() => resource.value !== null)
 
-// Options dialog visibility
-const showOptionsDialog = ref(false)
-
-// Use topology composable
-const { graph, errors, isLoading, options, fetchTopology, updateOptions } = useTopology()
+const topology = useTopology()
+const { graph, fetchTopology } = topology
 
 // Selection state for multi-select manifest export
 const selection = useTopologySelection(graph)
-
-const selectedNodes = computed(() =>
-  graph.value
-    ? graph.value.nodes.filter(n => selection.isSelected(n.id))
-    : []
-)
-
-const showManifestDialog = ref(false)
 
 // Dynamic title for the header, mirroring the previous subtitle copy.
 const headerTitle = computed(() => {
@@ -83,15 +68,6 @@ watch(resource, async (res) => {
     await fetchTopology(clusterId.value, res)
   }
 }, { immediate: true })
-
-// Handle options change from dialog
-function onOptionsConfirm(newOptions: Omit<TopologyOptions, 'timeoutSeconds' | 'maxNodes'>) {
-  showOptionsDialog.value = false
-  updateOptions(newOptions)
-  if (resource.value && clusterId.value) {
-    fetchTopology(clusterId.value, resource.value)
-  }
-}
 
 // Handle node click - navigate to resource detail page
 function onNodeClick(nodeId: string): void {
@@ -129,49 +105,16 @@ function onNodeClick(nodeId: string): void {
       :fallback-route="() => `/c/${clusterIdEncoded}`"
     >
       <template #actions>
-        <Button
-          v-if="graph"
-          variant="ghost"
-          size="icon"
-          :disabled="!selection.hasSelection.value"
-          :title="selection.hasSelection.value
-            ? `Export manifests (${selection.selectedCount.value} selected)`
-            : 'Select nodes to export manifests'"
-          @click="showManifestDialog = true"
-        >
-          <FileJson class="size-4" />
-        </Button>
-        <Button variant="ghost" size="icon" @click="showOptionsDialog = true">
-          <Settings2 class="size-4" />
-        </Button>
+        <TopologyExport v-if="graph" :cluster-id="clusterId" :graph="graph" :selection="selection" />
       </template>
     </ReportPageHeader>
 
     <!-- Main content -->
     <div class="flex-1 relative overflow-hidden">
-      <!-- Loading state -->
-      <div v-if="isLoading" class="absolute inset-0 flex items-center justify-center bg-background/80">
-        <div class="flex items-center gap-2 text-muted-foreground">
-          <Loader2 class="size-5 animate-spin" />
-          <span>Loading topology...</span>
-        </div>
-      </div>
-
-      <!-- Error state -->
-      <div v-else-if="errors.length > 0 && !graph" class="absolute inset-0 flex items-center justify-center p-4">
-        <div class="max-w-md p-4 rounded-lg border border-destructive/50 bg-destructive/10">
-          <div class="flex items-center gap-2 text-destructive font-medium mb-1">
-            <AlertCircle class="size-4" />
-            <span>Failed to load topology</span>
-          </div>
-          <p class="text-sm text-muted-foreground">
-            {{ errors[0]?.message || 'Unknown error' }}
-          </p>
-        </div>
-      </div>
+      <TopologyPane v-if="hasResource" :topology="topology" :selection="selection" @node-click="onNodeClick" />
 
       <!-- Missing params state -->
-      <div v-else-if="!hasResource" class="absolute inset-0 flex items-center justify-center p-4">
+      <div v-else class="absolute inset-0 flex items-center justify-center p-4">
         <div class="max-w-md p-4 rounded-lg border border-muted bg-muted/50 text-center">
           <p class="font-medium mb-1">Missing resource parameters</p>
           <p class="text-sm text-muted-foreground">
@@ -180,40 +123,7 @@ function onNodeClick(nodeId: string): void {
           </p>
         </div>
       </div>
-
-      <!-- Topology canvas -->
-      <TopologyCanvas
-        v-else-if="graph"
-        :graph="graph"
-        :selection="selection"
-        @node-click="onNodeClick"
-      />
-
-      <!-- Partial errors banner -->
-      <div
-        v-if="errors.length > 0 && graph"
-        class="absolute bottom-4 left-4 max-w-md p-3 rounded-lg border border-yellow-500/50 bg-yellow-500/10"
-      >
-        <div class="flex items-center gap-2 text-yellow-600 dark:text-yellow-400 text-sm">
-          <AlertCircle class="size-4" />
-          <span>{{ errors.length }} resource(s) could not be loaded</span>
-        </div>
-      </div>
     </div>
-
-    <!-- Options Dialog -->
-    <TopologyOptionsDialog
-      v-model:open="showOptionsDialog"
-      :initial-options="options"
-      @confirm="onOptionsConfirm"
-    />
-
-    <!-- Manifest dialog -->
-    <ManifestExportDialog
-      v-model:open="showManifestDialog"
-      :cluster-id="clusterId"
-      :nodes="selectedNodes"
-    />
     </div>
   </div>
 </template>

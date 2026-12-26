@@ -5,6 +5,8 @@ package matchers
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"strings"
 
 	"vortilis.com/vorpilot/internal/core/topology"
@@ -108,30 +110,7 @@ func (m *StorageMatcher) matchPVC(
 	// Find workloads using this PVC (reverse search) - only for root node (depth=0)
 	// Skip reverse search when PVC is discovered as a dependency to avoid graph explosion
 	if opts.CurrentDepth == 0 {
-		listRequests := []topology.ListRequest{
-			{Key: "deployments", ResourceType: "deployments", Namespace: node.Namespace},
-			{Key: "statefulsets", ResourceType: "statefulsets", Namespace: node.Namespace},
-			{Key: "daemonsets", ResourceType: "daemonsets", Namespace: node.Namespace},
-			{Key: "jobs", ResourceType: "jobs", Namespace: node.Namespace},
-		}
-
-		listResults, listErrors := crawler.ListResourcesMultiple(ctx, listRequests, opts.MaxConcurrent)
-		result.Errors = append(result.Errors, listErrors...)
-
-		for _, workloads := range listResults {
-			for _, workload := range workloads {
-				if m.workloadUsesPVC(workload, node.Name) {
-					result.Nodes = append(result.Nodes, workload)
-					result.Edges = append(result.Edges, &topology.Edge{
-						ID:       topology.MakeEdgeID(workload.ID, node.ID, topology.RelationUsesStorage),
-						Source:   workload.ID,
-						Target:   node.ID,
-						Relation: topology.RelationUsesStorage,
-						Style:    topology.StyleForRelation(topology.RelationUsesStorage),
-					})
-				}
-			}
-		}
+		m.appendClaimUsers(ctx, node, crawler, opts, result)
 	}
 
 	// Add summary info
@@ -140,9 +119,75 @@ func (m *StorageMatcher) matchPVC(
 	return result, nil
 }
 
+// appendClaimUsers adds what uses a claim, whether it has pods now or not: by
+// the pod templates and by the claim templates of StatefulSets. Only when none
+// of these does, the pods are asked, all of the namespace: one on its own, or
+// one of an operator's; and then the owner of the claim.
+func (m *StorageMatcher) appendClaimUsers(
+	ctx context.Context,
+	claim *topology.Node,
+	crawler topology.Crawler,
+	opts topology.BuildOptions,
+	result *topology.MatchResult,
+) {
+	usersAmong := func(resourceTypes ...string) (users []*topology.Node) {
+		requests := make([]topology.ListRequest, 0, len(resourceTypes))
+		for _, resourceType := range resourceTypes {
+			requests = append(requests, topology.ListRequest{Key: resourceType, ResourceType: resourceType, Namespace: claim.Namespace})
+		}
+		lists, errors := crawler.ListResourcesMultiple(ctx, requests, opts.MaxConcurrent)
+		result.Errors = append(result.Errors, errors...)
+		for _, request := range requests {
+			for _, workload := range lists[request.Key] {
+				if m.workloadUsesPVC(workload, claim.Name) && !runOfCronJob(crawler, workload) {
+					users = append(users, workload)
+				}
+			}
+		}
+		return users
+	}
+	users := usersAmong("deployments", "statefulsets", "daemonsets", "cronjobs", "jobs")
+	if len(users) == 0 {
+		found, errors := topology.TopOwners(ctx, crawler, usersAmong("pods"), opts.MaxConcurrent)
+		users, result.Errors = found, append(result.Errors, errors...)
+	}
+	if len(users) == 0 {
+		var owners []topology.ResourceRef
+		for _, ref := range crawler.ParseOwnerReferences(claim.Object) {
+			owners = append(owners, topology.OwnerResource(ctx, crawler, ref, claim.Namespace))
+		}
+		found, errors := crawler.GetResourcesBatch(ctx, owners, opts.MaxConcurrent)
+		users, result.Errors = slices.Collect(maps.Values(found)), append(result.Errors, errors...)
+	}
+	for _, user := range users {
+		appendRelatedNode(result, user, user.ID, claim.ID, topology.RelationUsesStorage)
+	}
+}
+
+// runOfCronJob says a Job is one of a CronJob, which is shown itself.
+func runOfCronJob(crawler topology.Crawler, workload *topology.Node) bool {
+	return workload.Kind == "Job" && slices.ContainsFunc(crawler.ParseOwnerReferences(workload.Object),
+		func(ref topology.OwnerRef) bool { return ref.Kind == "CronJob" })
+}
+
+// claimTemplateOf says the claim is one a StatefulSet makes from its templates:
+// <template>-<set>-<ordinal>. Those of pods scaled away stay, and count.
+func claimTemplateOf(set *topology.Node, claim string) bool {
+	if set.Kind != "StatefulSet" {
+		return false
+	}
+	for _, template := range objectMaps(nestedValue(set.Object, "spec", "volumeClaimTemplates")) {
+		ordinal, ok := strings.CutPrefix(claim, nestedString(template, "metadata", "name")+"-"+set.Name+"-")
+		if ok && ordinal != "" && strings.Trim(ordinal, "0123456789") == "" {
+			return true
+		}
+	}
+	return false
+}
+
 // matchPV finds relations for PersistentVolume.
 // Relations:
-// - Up: PVC bound to this PV (via claimRef)
+// - Up: PVC bound to this PV (via claimRef), and what uses it (root only)
 // - Side: StorageClass
 func (m *StorageMatcher) matchPV(
 	ctx context.Context,
@@ -197,6 +242,9 @@ func (m *StorageMatcher) matchPV(
 			var relType topology.RelationType
 			if n.Kind == "PersistentVolumeClaim" {
 				relType = topology.RelationOwns // PV is owned conceptually by PVC
+				if opts.CurrentDepth == 0 {
+					m.appendClaimUsers(ctx, n, crawler, opts, result)
+				}
 			} else {
 				relType = topology.RelationUsesStorage
 			}
@@ -246,6 +294,9 @@ func (m *StorageMatcher) getSpec(obj map[string]any) map[string]any {
 
 // workloadUsesPVC checks if workload uses the given PVC.
 func (m *StorageMatcher) workloadUsesPVC(workload *topology.Node, pvcName string) bool {
+	if claimTemplateOf(workload, pvcName) {
+		return true
+	}
 	spec := m.getWorkloadSpec(workload)
 	if spec == nil {
 		return false
@@ -280,6 +331,9 @@ func (m *StorageMatcher) getWorkloadSpec(node *topology.Node) map[string]any {
 	}
 
 	switch node.Kind {
+	case "Pod":
+		return spec
+
 	case "CronJob":
 		jobTemplate, ok := spec["jobTemplate"].(map[string]any)
 		if !ok {

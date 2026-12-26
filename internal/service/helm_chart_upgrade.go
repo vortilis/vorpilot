@@ -18,12 +18,12 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	chart "helm.sh/helm/v4/pkg/chart/v2"
-	"sigs.k8s.io/yaml"
 
 	pbv1 "vortilis.com/vorpilot/gen/go/scout/v1"
 	"vortilis.com/vorpilot/internal/core/helm"
 	"vortilis.com/vorpilot/internal/core/helm/ops"
 	"vortilis.com/vorpilot/internal/core/helm/sources"
+	"vortilis.com/vorpilot/internal/core/yamltext"
 	"vortilis.com/vorpilot/internal/k8sstatus"
 	"vortilis.com/vorpilot/internal/kubernetes"
 )
@@ -92,7 +92,7 @@ func valuesYAML(values map[string]any) (string, error) {
 	if len(values) == 0 {
 		return "", nil
 	}
-	out, err := yaml.Marshal(values)
+	out, err := yamltext.Marshal(values)
 	return string(out), err
 }
 

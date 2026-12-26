@@ -136,7 +136,7 @@ func TestRepair_UnfilteredUnsentSendsAdded(t *testing.T) {
 // With filters an unsent object is checked only when marked: an unmarked one
 // would cost decoding the whole cache.
 func TestRepair_FilteredUnsentOnlyWhenDirty(t *testing.T) {
-	filters, err := NewResourceFilters("app=web", "", "", "")
+	filters, err := NewResourceFilters("app=web", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +159,7 @@ func TestRepair_FilteredUnsentOnlyWhenDirty(t *testing.T) {
 }
 
 func TestRepair_FilterExitSendsDeleted(t *testing.T) {
-	filters, err := NewResourceFilters("app=web", "", "", "")
+	filters, err := NewResourceFilters("app=web", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}

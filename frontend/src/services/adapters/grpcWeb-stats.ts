@@ -2,12 +2,14 @@
  * grpcWeb-stats.ts — StatsService operations for GrpcWebAdapter.
  * Standalone functions delegated from the main GrpcWebAdapter class.
  * Includes: GetNodeStats (unary, kubelet proxy via API Server),
- * GetClusterUsage (unary, the cluster's metrics store) and
- * GetUsageHistory (unary, one object's usage over time).
+ * GetClusterUsage (unary, the cluster's metrics store),
+ * GetUsageHistory (unary, one object's usage over time), ListNodeGroupLabels
+ * and GetNodeGroupUsage (unary, the nodes over time by node labels).
  */
 import type { Client } from '@connectrpc/connect'
 import type { StatsService } from '@/gen/scout/v1/stats_pb.js'
 import {
+  NodePriceGap as PbNodePriceGap,
   UsageFamily as PbUsageFamily,
   UsageMetric as PbUsageMetric,
   UsageRequestsSource as PbUsageRequestsSource,
@@ -15,10 +17,14 @@ import {
   UsageTargetKind as PbUsageTargetKind,
   UsageWindow as PbUsageWindow,
 } from '@/gen/scout/v1/stats_pb.js'
-import type { GetClusterUsageResponse, GetNodeStatsResponse, GetUsageHistoryResponse, PodStats } from '@/gen/scout/v1/stats_pb.js'
 import type {
-  ClusterUsageResponse, NodeStatsResponse, PodStatsInfo, UsageFamily, UsageHistoryRequest, UsageHistoryResponse,
-  UsageMetric, UsageSeries, UsageSource, UsageTargetKind, UsageWindow,
+  GetClusterUsageResponse, GetNodeGroupUsageResponse, GetNodeStatsResponse, GetUsageHistoryResponse,
+  NodeCost as PbNodeCost, PodStats, UsageSeries as PbUsageSeries,
+} from '@/gen/scout/v1/stats_pb.js'
+import type {
+  ClusterUsageResponse, NodeCost, NodeGroupLabelsResponse, NodeGroupUsageRequest, NodeGroupUsageResponse, NodePriceGap,
+  NodeStatsResponse, PodStatsInfo,
+  UsageFamily, UsageHistoryRequest, UsageHistoryResponse, UsageMetric, UsageSeries, UsageSource, UsageTargetKind, UsageWindow,
 } from './types-stats'
 
 export async function getClusterUsage(
@@ -103,6 +109,9 @@ const METRICS: Partial<Record<PbUsageMetric, UsageMetric>> = {
   [PbUsageMetric.FS_CAPACITY]: 'fs_capacity',
   [PbUsageMetric.PVC_USED]: 'pvc_used',
   [PbUsageMetric.PVC_CAPACITY]: 'pvc_capacity',
+  [PbUsageMetric.CPU_ALLOCATABLE]: 'cpu_allocatable',
+  [PbUsageMetric.MEMORY_ALLOCATABLE]: 'memory_allocatable',
+  [PbUsageMetric.COST]: 'cost',
 }
 
 export async function getUsageHistory(
@@ -120,25 +129,100 @@ export async function getUsageHistory(
   return mapUsageHistoryResponse(resp)
 }
 
-/** Maps the proto answer to the Wails shape: gaps as null, times in ms, enums as strings. */
-export function mapUsageHistoryResponse(resp: GetUsageHistoryResponse): UsageHistoryResponse {
-  const ms = (t: { seconds: bigint; nanos: number } | undefined) =>
-    t === undefined ? undefined : Number(t.seconds) * 1000 + Math.floor(t.nanos / 1e6)
+export async function listNodeGroupLabels(
+  client: Client<typeof StatsService>,
+  clusterId: string,
+  signal?: AbortSignal
+): Promise<NodeGroupLabelsResponse> {
+  const resp = await client.listNodeGroupLabels({ clusterId }, { signal })
+  return {
+    source: usageSourceOf(resp.source),
+    reason: resp.reason,
+    nodeStateMetrics: resp.nodeStateMetrics,
+    labels: resp.labels.map(({ key, groups, inMetrics }) => ({ key, groups, inMetrics })),
+    tooLarge: resp.tooLarge,
+  }
+}
+
+export async function getNodeGroupUsage(
+  client: Client<typeof StatsService>,
+  req: NodeGroupUsageRequest,
+  signal?: AbortSignal
+): Promise<NodeGroupUsageResponse> {
+  const resp = await client.getNodeGroupUsage({
+    clusterId: req.clusterId, labelKeys: req.labelKeys, window: WINDOWS[req.window],
+  }, { signal })
+  return mapNodeGroupUsageResponse(resp)
+}
+
+export function mapNodeGroupUsageResponse(resp: GetNodeGroupUsageResponse): NodeGroupUsageResponse {
+  return {
+    source: usageSourceOf(resp.source),
+    reason: resp.reason,
+    missingLabels: [...resp.missingLabels],
+    nodeStateMetrics: resp.nodeStateMetrics,
+    startMs: ms(resp.start) ?? 0,
+    stepSeconds: Number(resp.stepSeconds),
+    points: resp.points,
+    groups: resp.groups.map(group => ({
+      values: [...group.values], nodes: group.nodes, nodesWithoutUsage: group.nodesWithoutUsage, series: mapSeries(group.series),
+      cost: mapNodeCost(group.cost), costIncompletePoints: [...group.costIncompletePoints], costGuessed: group.costGuessed,
+      pastNodesWithoutPrice: group.pastNodesWithoutPrice,
+    })),
+    groupsTotal: resp.groupsTotal,
+    labelsSinceMs: ms(resp.labelsSince),
+    labelsPending: resp.labelsPending,
+    requestsSource: resp.requestsSource === PbUsageRequestsSource.HISTORY ? 'history' : '',
+    partial: resp.partial,
+    tooLarge: resp.tooLarge,
+    clusterCost: mapNodeCost(resp.clusterCost),
+    pricesAsOf: resp.pricesAsOf,
+  }
+}
+
+const PRICE_GAPS: Partial<Record<PbNodePriceGap, NodePriceGap>> = {
+  [PbNodePriceGap.UNKNOWN_TYPE]: 'unknown_type',
+  [PbNodePriceGap.WINDOWS]: 'windows',
+  [PbNodePriceGap.BILLED_BY_POD]: 'billed_by_pod',
+  [PbNodePriceGap.LOCAL_ZONE]: 'local_zone',
+  [PbNodePriceGap.SPOT]: 'spot',
+  [PbNodePriceGap.GPU]: 'gpu',
+}
+
+function mapNodeCost(cost: PbNodeCost | undefined): NodeCost | undefined {
+  return cost && {
+    perHour: cost.perHour,
+    spotNodes: cost.spotNodes,
+    // A reason of a newer Scout still is a node without a price.
+    unpriced: cost.unpriced.map(({ reason, nodes }) => ({ reason: PRICE_GAPS[reason] ?? 'unknown_type', nodes })),
+  }
+}
+
+function ms(t: { seconds: bigint; nanos: number } | undefined): number | undefined {
+  return t === undefined ? undefined : Number(t.seconds) * 1000 + Math.floor(t.nanos / 1e6)
+}
+
+function mapSeries(all: PbUsageSeries[]): UsageSeries[] {
   const series: UsageSeries[] = []
-  for (const s of resp.series) {
+  for (const s of all) {
     const metric = METRICS[s.metric]
     if (!metric) continue // a metric of a newer Scout: not drawn
     const values: (number | null)[] = [...s.values]
     for (const gap of s.gaps) if (gap < values.length) values[gap] = null
     series.push({ metric, values })
   }
+  return series
+}
+
+/** Maps the proto answer to the Wails shape: gaps as null, times in ms, enums as strings. */
+export function mapUsageHistoryResponse(resp: GetUsageHistoryResponse): UsageHistoryResponse {
   return {
     source: usageSourceOf(resp.source),
     reason: resp.reason,
     startMs: ms(resp.start) ?? 0,
     stepSeconds: Number(resp.stepSeconds),
     points: resp.points,
-    series,
+    series: mapSeries(resp.series),
     restartsAvailable: resp.restartsAvailable,
     restarts: resp.restarts.map(r => ({ atMs: ms(r.at) ?? 0, pod: r.pod, container: r.container, oom: r.oom })),
     requestsSource: resp.requestsSource === PbUsageRequestsSource.HISTORY ? 'history'

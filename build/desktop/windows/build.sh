@@ -108,6 +108,15 @@ LDFLAGS=$(BUILD_MODE="${BUILD_MODE}" VERSION="${VERSION}" \
   UPDATE_REPO="${UPDATE_REPO}" \
   "$WORK/build/ldflags.sh")
 
+# --- Version of the exe's properties, the installer and the uninstall entry ---
+# Wails takes it from wails.json, which holds a placeholder. Windows wants X.Y.Z
+# there, so a test build's suffix (X.Y.Z-debug.1) is left out.
+PRODUCT_VERSION="${VERSION%%-*}" node -e '
+  const fs = require("fs")
+  const project = JSON.parse(fs.readFileSync("wails.json", "utf8"))
+  project.info.productVersion = process.env.PRODUCT_VERSION
+  fs.writeFileSync("wails.json", JSON.stringify(project, null, 2))'
+
 # --- Wails Windows cross-compile + NSIS packaging ---
 # -nsis: wails generates wails_tools.nsh from wails.json, then invokes
 #   makensis on build/windows/installer/project.nsi. Single command
@@ -161,21 +170,19 @@ cp "$NSIS_EXE" /out/vorpilot-windows-amd64-setup.exe
 # OutFile "..\..\bin\…", resolved relative to the .nsi. Flatten this and the
 # repack writes somewhere unexpected or fails.
 #
-# tmp/MicrosoftEdgeWebview2Setup.exe is embedded into the installer by
-# wails.webview2runtime and is gitignored (wails //go:embed's it and rewrites it
-# every -nsis build). Without it the repack dies on
-# "File: failed opening file".
+# webview2/ holds the bootstrapper project.nsi packs (scripts/webview2-setup).
+# The tmp/ copy that wails writes at every -nsis build is not used.
 #
 # The leading dot keeps the directory out of every publish glob (*.exe and
 # friends) and out of plain `ls`.
 NSIS_SRC=/out/.nsis-amd64/build/windows
 echo "--- exporting rendered NSIS sources to $NSIS_SRC ---"
 rm -rf /out/.nsis-amd64
-mkdir -p "$NSIS_SRC/installer/tmp"
+mkdir -p "$NSIS_SRC/installer/webview2"
 cp "${WORK}/build/windows/icon.ico"                                   "$NSIS_SRC/icon.ico"
 cp "${WORK}/build/windows/installer/project.nsi"                      "$NSIS_SRC/installer/project.nsi"
 cp "${WORK}/build/windows/installer/wails_tools.nsh"                  "$NSIS_SRC/installer/wails_tools.nsh"
-cp "${WORK}/build/windows/installer/tmp/MicrosoftEdgeWebview2Setup.exe" "$NSIS_SRC/installer/tmp/"
+cp "${WORK}/build/windows/installer/webview2/MicrosoftEdgeWebview2Setup.exe" "$NSIS_SRC/installer/webview2/"
 
 # Fail loudly here rather than in the repack: an unrendered .nsh means wails
 # changed how it generates the installer, and the resulting makensis error would

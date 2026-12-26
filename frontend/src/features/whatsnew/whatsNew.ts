@@ -28,9 +28,13 @@ export interface Digest {
   moreCount: number
 }
 
-/** Numeric X.Y.Z of a version, an optional leading v and a pre-release suffix allowed; null otherwise. */
+/**
+ * Numeric X.Y.Z of a version, an optional leading v and a pre-release suffix
+ * allowed; null otherwise. Build metadata (X.Y.Z+build, a test build made after
+ * the release X.Y.Z) is allowed and, as SemVer says, does not count.
+ */
 export function parseVersion(version: string): { parts: [number, number, number]; pre: boolean } | null {
-  const m = /^v?(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?$/.exec(version.trim())
+  const m = /^v?(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.exec(version.trim())
   if (!m) return null
   return { parts: [Number(m[1]), Number(m[2]), Number(m[3])], pre: m[4] !== undefined }
 }

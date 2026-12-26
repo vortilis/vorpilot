@@ -5,9 +5,14 @@
 // - stop() / resume() for the user's pause; suspend() / resumeSuspended() for
 //   a system pause (hidden KeepAlive tab) that continues where it left off
 // - failed: the stream ended for good; resume() is the user's retry
-// - a reopened stream with a time range continues from the last line, but
-//   never before the range: what it skips is marked by a gap line
-// - Buffer limit (maxLines) to prevent memory leaks
+// - a reopened stream (an outage, a hidden tab, a sleep) continues from the
+//   last line (lib/logReplay.ts), but never before the selected time range and
+//   with no more lines than the buffer holds: what it skips is marked by a gap
+//   line
+// - lines that come in a burst when a stream opens are shown in the order of
+//   their time (lib/logBuffer.ts), live ones in the order they arrive
+// - Buffer limit (maxLines) to prevent memory leaks; a higher one reads the log
+//   again when older lines may exist
 // - Post-buffer filter (substring or regex) with dual-ring-buffer design
 //   so the per-batch hot path stays O(pending) instead of O(buffer)
 // - Automatic cleanup on unmount
@@ -32,10 +37,13 @@
 //                       filter is off so memory + reactivity overhead are
 //                       identical to the un-filtered baseline).
 
-import { ref, onUnmounted } from 'vue'
+import { ref, toRaw, onUnmounted } from 'vue'
 import { useScoutClient } from '@/services/scoutClient'
 import { useSubscriptionLifecycle } from '@/composables/useSubscriptionLifecycle'
 import { onIdentityChange } from '@/composables/useIdentityChange'
+import { compareTimestamps, createLogReplay } from '@/lib/logReplay'
+import { createCatchUp, sortByTime } from '@/lib/logBuffer'
+import { createLogReload } from '@/lib/logReload'
 import { stripAnsi } from '@/lib/parseAnsi'
 import { formatLogTimestamp } from '@/lib/format-utils'
 import type { LogEntry, PodLogsRequest, ControllerLogsRequest, PodLifecycleInfo } from '@/services/adapters/types'
@@ -44,6 +52,15 @@ export interface UseResourceLogsOptions {
   maxLines?: number  // Buffer limit (default: 1000)
   onPodChange?: (info: PodLifecycleInfo) => void  // Callback for POD_ADDED/POD_REMOVED
 }
+
+/** How long after a wake a refused credential is retried (refusalsRetryUntil). */
+const WAKE_REFUSAL_RETRY_MS = 60_000
+
+/** How much this browser's clock and a node's may differ unnoticed. */
+const CLOCK_DIFFERENCE_MS = 60_000
+
+/** Lines this much older than the last shown one are worth drawing the view anew. */
+const MERGE_BEHIND_MS = 2_000
 
 /** Escape a substring so it can be fed to RegExp as a literal pattern. */
 function escapeRegex(s: string): string {
@@ -60,6 +77,8 @@ export function useResourceLogs(options: UseResourceLogsOptions = {}) {
   let filteredBuffer: LogEntry[] = []
 
   const logs = ref<LogEntry[]>([])
+  /** The buffer is full, whatever the filter: the log may have older lines. */
+  const olderMayExist = ref(false)
   const status = ref<'idle' | 'streaming' | 'reconnecting' | 'paused' | 'error'>('idle')
   const error = ref<string | null>(null)
   // The stream ended for good (a refused cluster or credential, a missing pod):
@@ -75,6 +94,8 @@ export function useResourceLogs(options: UseResourceLogsOptions = {}) {
    *     and logs switches back to rawBuffer view)
    *   - subscribePod / subscribeController (full reset to empty buffers)
    *   - clear()
+   *   - setMaxLines (the oldest lines dropped)
+   *   - mergePending (late or reloaded lines put among the shown ones)
    *
    * LogsTerminal's delta watcher cannot detect this on its own: its
    * lastWritten cursor remains valid against the NEW logs array, so it
@@ -105,88 +126,45 @@ export function useResourceLogs(options: UseResourceLogsOptions = {}) {
   let gapPending = false
   // When the stream stopped delivering (Date.now()): a pause, a hidden tab, the
   // first end of an outage. Failed retries keep it; the next delivered entry
-  // clears it (retryRequest).
+  // clears it (continuedRequest).
   let stoppedAt: number | null = null
+  // Until then (Date.now()) a refused credential is retried like an outage, not
+  // final: right after sleep the token may not be renewed yet, or the VPN not up.
+  let refusalsRetryUntil = 0
+  let refusalRetries = 0
   let disposed = false
   // True only while a live stream is stopped by suspend(). A user pause never
   // sets it, so resumeSuspended() cannot override the user's choice.
   let suspended = false
 
-  type ReplayBoundary = { timestamp: string; countsAtTimestamp: Map<string, number> }
-  // Keep the accepted high-water mark even when Clear hides the visible buffer.
-  // Only suppress lines while replaying after an explicit reconnect signal.
-  const highWatermarks = new Map<string, ReplayBoundary>()
-  let replayBoundaries: Map<string, ReplayBoundary> | null = null
-  let retryCursorTime: string | undefined
+  // The stream has ended and nothing more can come: every container of the pod
+  // has finished, or the request was one-shot.
+  let streamEnded = false
 
-  function sourceKey(entry: LogEntry): string {
-    return `${entry.podName ?? lastPodRequest?.podName ?? ''}\u0000${entry.containerName ?? ''}\u0000${entry.stream ?? ''}`
-  }
-
-  function lineKey(entry: LogEntry): string {
-    return `${entry.fromPrevious ? 'previous' : 'current'}\u0000${entry.message}`
-  }
-
-  function compareTimestamps(left: string, right: string): number {
-    const leftMs = Date.parse(left)
-    const rightMs = Date.parse(right)
-    if (!Number.isFinite(leftMs) || !Number.isFinite(rightMs)) return left.localeCompare(right)
-    if (leftMs !== rightMs) return leftMs - rightMs
-    const nanos = (value: string) => Number((/\.(\d+)/.exec(value)?.[1] ?? '').padEnd(9, '0').slice(0, 9))
-    return nanos(left) - nanos(right)
-  }
-
-  function prepareReplayBoundary(source?: string): void {
-    flushLogs()
-    const clone = (boundary: ReplayBoundary): ReplayBoundary => ({
-      timestamp: boundary.timestamp,
-      countsAtTimestamp: new Map(boundary.countsAtTimestamp),
-    })
-    if (source !== undefined) {
-      replayBoundaries ??= new Map()
-      const boundary = highWatermarks.get(source)
-      if (boundary) replayBoundaries.set(source, clone(boundary))
-      else replayBoundaries.delete(source)
-      return
-    }
-    replayBoundaries = new Map([...highWatermarks].map(([key, boundary]) => [key, clone(boundary)]))
-    const boundaries = new Map<string, string>()
-    // Filtered matches may outlive the raw ring. Include them so a replay does
-    // not duplicate lines that remain visible only in the filtered view. A gap
-    // line is ours, not a source's: it moves no cursor.
-    for (const entry of new Set([...rawBuffer, ...filteredBuffer])) {
-      if (!entry.timestamp || entry.gap) continue
-      const source = sourceKey(entry)
-      const boundary = boundaries.get(source)
-      if (!boundary || compareTimestamps(entry.timestamp, boundary) > 0) {
-        boundaries.set(source, entry.timestamp)
-      }
-    }
-    // A global ring can evict a quiet sibling while a noisy source keeps
-    // advancing. Its retained high-water is still needed to avoid a gap.
-    for (const [key, boundary] of highWatermarks) {
-      const current = boundaries.get(key)
-      if (!current || compareTimestamps(boundary.timestamp, current) > 0) {
-        boundaries.set(key, boundary.timestamp)
-      }
-    }
-    const timestamps = [...boundaries.values()]
-    const earliest = timestamps.length ? Math.min(...timestamps.map(Date.parse)) : NaN
-    retryCursorTime = Number.isFinite(earliest) ? new Date(Math.max(0, earliest - 1)).toISOString() : undefined
-  }
-
-  function retrySinceTime(): string | undefined {
-    return rawBuffer.some(entry => !entry.timestamp) ? undefined : retryCursorTime
-  }
+  // Where every source was read to. Clear hides the lines and keeps this.
+  const replay = createLogReplay(
+    () => lastPodRequest?.podName ?? '',
+    () => Math.max(64, Math.min(2048, maxLines * 2)),
+  )
+  const catchUp = createCatchUp()
+  // The burst being held back has history of a container: what of it is older
+  // than the shown lines goes among them.
+  let mergeCatchUp = false
+  let newestAt = -Infinity // the time of the newest line that has arrived
+  // The line that says a reopened stream did not continue where the last one
+  // stopped: at most one for a reopen.
+  let reopenGap: LogEntry | null = null
+  // After reload(): which of the lines shown before it the new ones replace.
+  let reloaded: ReturnType<typeof createLogReload> | null = null
+  let clearedUntil: string | null = null // the time up to which its lines are not shown (clear)
 
   /**
    * The request a reopened stream sends: from the cursor, but never before the
-   * request's time range (sinceSeconds). A tab hidden for an hour, or an outage
-   * as long, would otherwise load all of it — Scout bounds a follow stream by
-   * time only. A cursor older than the range sends the range itself, which
-   * Scout measures on its own clock (the replay boundaries drop what is shown
-   * already); a sinceTime from this browser's clock would lose lines to a
-   * clock ahead of the cluster's.
+   * request's time range (sinceSeconds), and no more lines than the view holds.
+   * A cursor older than the range sends the range itself, which the cluster
+   * measures on its own clock (what is shown already is dropped); a sinceTime
+   * from this browser's clock would lose lines to a clock ahead of the
+   * cluster's.
    *
    * The cursor is the oldest source's, so a quiet container can put it before
    * the range while the stream never stopped: only a stream that stopped
@@ -195,95 +173,49 @@ export function useResourceLogs(options: UseResourceLogsOptions = {}) {
    * shown, since all of them came before the stop. A retry that fails again
    * adds no second one.
    */
-  function retryRequest<T extends PodLogsRequest | ControllerLogsRequest>(request: T, sinceTime: string): T {
+  function continuedRequest<T extends PodLogsRequest | ControllerLogsRequest>(request: T): T {
+    reopenGap = null
+    const sinceTime = replay.cursor()
     const range = request.sinceSeconds ?? 0
     const rangeStart = Date.now() - range * 1000
-    if (range <= 0 || Date.parse(sinceTime) >= rangeStart) {
-      return { ...request, sinceTime, sinceSeconds: undefined, tailLines: undefined }
+    if (!sinceTime || range <= 0 || Date.parse(sinceTime) >= rangeStart) {
+      replay.reopen()
+      return sinceTime
+        ? { ...request, sinceTime, sinceSeconds: undefined, tailLines: maxLines }
+        : { ...request, tailLines: maxLines }
     }
+    replay.reopen(rangeStart + CLOCK_DIFFERENCE_MS)
     if (stoppedAt !== null && stoppedAt < rangeStart && !gapPending) {
       gapPending = true
-      pendingLogs.push({
-        timestamp: new Date(rangeStart).toISOString(), gap: true,
-        message: `··· lines older than the selected ${rangeLabel(range)} range were skipped ···`,
-      })
-      if (!flushTimeout) flushTimeout = setTimeout(flushLogs, BATCH_INTERVAL)
+      pendingLogs.push(gapLine(
+        `lines older than the selected ${rangeLabel(range)} range were skipped`, new Date(rangeStart).toISOString()))
+      flushLogs()
     }
-    return { ...request, sinceTime: undefined, tailLines: undefined }
+    return { ...request, sinceTime: undefined, tailLines: maxLines }
   }
 
   function rangeLabel(seconds: number): string {
     return seconds % 3600 === 0 ? `${seconds / 3600}h` : `${Math.round(seconds / 60)}m`
   }
 
+  function gapLine(message: string, timestamp?: string, podName?: string, containerName?: string): LogEntry {
+    return { timestamp, podName, containerName, gap: true, message: `··· ${message} ···` }
+  }
+
+  /** `next` is the first line a source has after the gap: the gap goes before it. */
+  function addReopenGap(next: LogEntry): void {
+    if (reopenGap) {
+      const place = pendingLogs.indexOf(reopenGap)
+      if (place < 0 || compareTimestamps(next.timestamp!, reopenGap.timestamp!) >= 0) return
+      pendingLogs.splice(place, 1)
+    }
+    reopenGap = gapLine('some lines may be missing here', next.timestamp)
+    pendingLogs.push(reopenGap)
+  }
+
   /** A gap line stays visible whatever the filter: it explains what is missing. */
   function matchesFilter(entry: LogEntry, re: RegExp): boolean {
     return entry.gap === true || re.test(entry.message)
-  }
-
-  function isReplay(entry: LogEntry): boolean {
-    if (!entry.timestamp || !replayBoundaries) return false
-    const source = sourceKey(entry)
-    const boundary = replayBoundaries.get(source)
-    if (!boundary) return false
-    const order = compareTimestamps(entry.timestamp, boundary.timestamp)
-    if (order < 0) return true
-    if (order > 0) {
-      // The reopened Kubernetes stream is expected to be monotonic for this
-      // source. Retain its floor so late buffered replay cannot move backward;
-      // equal-timestamp live duplicates remain allowed after catch-up.
-      boundary.timestamp = entry.timestamp
-      boundary.countsAtTimestamp.clear()
-      return false
-    }
-    const key = lineKey(entry)
-    const remaining = boundary.countsAtTimestamp.get(key) ?? 0
-    if (remaining === 0) return false
-    boundary.countsAtTimestamp.set(key, remaining - 1)
-    return true
-  }
-
-  function recordAcceptedEntry(entry: LogEntry): void {
-    if (!entry.timestamp) return
-    const source = sourceKey(entry)
-    const key = lineKey(entry)
-    let boundary = highWatermarks.get(source)
-    if (!boundary) {
-      boundary = { timestamp: entry.timestamp, countsAtTimestamp: new Map([[key, 1]]) }
-    } else {
-      const order = compareTimestamps(entry.timestamp, boundary.timestamp)
-      if (order > 0) {
-        boundary.timestamp = entry.timestamp
-        boundary.countsAtTimestamp.clear()
-      }
-      if (order >= 0) {
-        boundary.countsAtTimestamp.set(key, (boundary.countsAtTimestamp.get(key) ?? 0) + 1)
-      }
-    }
-    highWatermarks.delete(source)
-    highWatermarks.set(source, boundary)
-    // Bounds matter for long-lived controller streams with high Pod churn.
-    while (boundary.countsAtTimestamp.size > 64) {
-      boundary.countsAtTimestamp.delete(boundary.countsAtTimestamp.keys().next().value!)
-    }
-    const sourceLimit = Math.max(64, Math.min(2048, maxLines * 2))
-    while (highWatermarks.size > sourceLimit) {
-      const evicted = highWatermarks.keys().next().value!
-      highWatermarks.delete(evicted)
-      replayBoundaries?.delete(evicted)
-    }
-  }
-
-  function dropPodSources(podName: string): void {
-    const prefix = `${podName}\u0000`
-    for (const source of highWatermarks.keys()) {
-      if (source.startsWith(prefix)) highWatermarks.delete(source)
-    }
-    if (replayBoundaries) {
-      for (const source of replayBoundaries.keys()) {
-        if (source.startsWith(prefix)) replayBoundaries.delete(source)
-      }
-    }
   }
 
   function cancelRetry(): void {
@@ -355,7 +287,33 @@ export function useResourceLogs(options: UseResourceLogsOptions = {}) {
   // ── Flush hot path ───────────────────────────────────────────────────────
 
   function flushLogs() {
+    if (flushTimeout) clearTimeout(flushTimeout)
+    flushTimeout = null
     if (pendingLogs.length === 0) return
+    let replaced = false
+    if (reloaded?.note(pendingLogs)) {
+      for (const next of reloaded.afterGap(pendingLogs, rawBuffer)) {
+        pendingLogs.splice(pendingLogs.indexOf(next), 0,
+          gapLine('some lines may be missing here', next.timestamp, next.podName, next.containerName))
+      }
+      const { length } = rawBuffer
+      rawBuffer = reloaded.keep(rawBuffer)
+      filteredBuffer = reloaded.keep(filteredBuffer)
+      replaced = rawBuffer.length < length
+    }
+    if (catchUp.isOpen()) {
+      pendingLogs = sortByTime(pendingLogs)
+      const late = replaced || (mergeCatchUp && isOlderThanShown(pendingLogs[0]))
+      // The history of a large controller takes longer than one window: the
+      // next lines are held back and put in order as well.
+      const more = mergeCatchUp && catchUp.isFull(Date.now()) && pendingLogs.some(replay.isHistory) &&
+        (late || pendingLogs.length >= maxLines / 2)
+      catchUp.end()
+      if (more) catchUp.begin()
+      mergeCatchUp = more
+      if (late) return mergePending()
+    }
+    if (replaced) return mergePending()
 
     // Always extend rawBuffer + ring trim. Reassign rather than push so any
     // future raw-watching consumer would notice; cheap when matched-pending
@@ -393,7 +351,54 @@ export function useResourceLogs(options: UseResourceLogsOptions = {}) {
     }
 
     pendingLogs = []
-    flushTimeout = null
+    noteFull()
+  }
+
+  function noteFull(): void {
+    olderMayExist.value = rawBuffer.length >= maxLines
+  }
+
+  function isOlderThanShown(entry: LogEntry): boolean {
+    const last = rawBuffer[rawBuffer.length - 1]
+    return !!entry.timestamp && !!last?.timestamp &&
+      Date.parse(entry.timestamp) < Date.parse(last.timestamp) - MERGE_BEHIND_MS
+  }
+
+  /**
+   * Puts the pending lines among the shown ones by time and draws the view anew
+   * if that changes it. Appended, the late history of one container would stand
+   * below newer lines and push them out of the buffer.
+   */
+  function mergePending(): void {
+    const re = compiledFilter
+    const before = logs.value
+    rawBuffer = sortByTime(rawBuffer.concat(pendingLogs)).slice(-maxLines)
+    if (re) {
+      const matched = pendingLogs.filter(entry => matchesFilter(entry, re))
+      filteredBuffer = sortByTime(filteredBuffer.concat(matched)).slice(-maxLines)
+    }
+    pendingLogs = []
+    noteFull()
+    const after = re ? filteredBuffer : rawBuffer
+    logs.value = after
+    if (after.length !== before.length || after.some((entry, i) => entry !== toRaw(before[i]))) replayKey.value++
+  }
+
+  /**
+   * Shows the pending lines soon. While the stream catches up they wait for a
+   * pause, to be sorted together; live ones are batched as they come. A hidden
+   * browser tab runs its timers rarely, so both limits are kept here as well.
+   */
+  function scheduleFlush() {
+    if (catchUp.isOpen()) {
+      const delay = catchUp.delay(Date.now())
+      if (delay === 0) return flushLogs()
+      if (flushTimeout) clearTimeout(flushTimeout)
+      flushTimeout = setTimeout(flushLogs, delay)
+      return
+    }
+    if (pendingLogs.length >= maxLines) return flushLogs()
+    flushTimeout ??= setTimeout(flushLogs, BATCH_INTERVAL)
   }
 
   function cancelFlush() {
@@ -404,11 +409,41 @@ export function useResourceLogs(options: UseResourceLogsOptions = {}) {
     pendingLogs = []
   }
 
+  /**
+   * Fewer lines: the oldest go. More: when the buffer was full there may be
+   * older lines, and the stream is opened anew to get them. What is shown stays
+   * until they are here.
+   */
   function setMaxLines(limit: number) {
+    if (limit === maxLines) return
+    // An answer to the change before this one may still be on its way.
+    const wasFull = olderMayExist.value || isReloading()
+    const before = logs.value.length
     maxLines = limit
     if (rawBuffer.length > maxLines) rawBuffer = rawBuffer.slice(-maxLines)
     if (filteredBuffer.length > maxLines) filteredBuffer = filteredBuffer.slice(-maxLines)
     logs.value = compiledFilter ? filteredBuffer : rawBuffer
+    if (logs.value.length < before) replayKey.value++
+    // Until the new lines are here the footer tells of the old, full buffer.
+    if (wasFull && rawBuffer.length < maxLines) reload()
+    else noteFull()
+  }
+
+  const isReloading = () => reloaded !== null && catchUp.isOpen()
+
+  /** Reads the log again from its tail. The lines shown stay until theirs come. */
+  function reload() {
+    if (!lastPodRequest && !lastControllerRequest) return
+    suspended = false
+    closeStream()
+    cancelFlush()
+    replay.clear()
+    gapPending = false
+    stoppedAt = null
+    clearedUntil = null
+    resetStreamState()
+    reloaded = createLogReload([...rawBuffer, ...filteredBuffer], lastPodRequest?.podName ?? '')
+    startStream(subscriptionGen, false)
   }
 
   /**
@@ -439,30 +474,41 @@ export function useResourceLogs(options: UseResourceLogsOptions = {}) {
    * Unlike resume() which calls subscribePod/subscribeController
    * (which reset both buffers), this only re-subscribes the underlying
    * stream, preserving all buffered logs (raw + filtered).
-   *
-   * Captures the retained boundary so replayed lines from the new stream
-   * are not appended twice.
    */
   function softResume() {
-    if (status.value !== 'paused') return
+    if (status.value === 'paused') continueStream()
+  }
 
+  /** Reopens the stream at the last line shown; what is shown stays. */
+  function continueStream() {
+    closeStream()
+    resetStreamState()
+    if (lastPodRequest || lastControllerRequest) startStream(subscriptionGen, true)
+  }
+
+  function closeStream() {
     cancelRetry()
     subscriptionGen++
+    unsubscribe?.()
+    unsubscribe = null
+  }
+
+  function resetStreamState() {
     retryAttempts = 0
     failed.value = false
     retryablePodClose = false
     completedPodContainer = false
-    prepareReplayBoundary()
+    streamEnded = false
     status.value = 'streaming'
     error.value = null
-    if (lastPodRequest || lastControllerRequest) startStream(subscriptionGen, true)
   }
 
   // Internal: handle incoming log entry
   function onLogEntry(entry: LogEntry) {
     // Handle special events
     if (entry.eventType === 'RECONNECTED') {
-      prepareReplayBoundary(sourceKey(entry))
+      replay.reopenSource(entry)
+      catchUp.begin()
       error.value = null
       status.value = 'streaming'
       retryAttempts = 0
@@ -470,40 +516,46 @@ export function useResourceLogs(options: UseResourceLogsOptions = {}) {
       return
     }
 
+    if (entry.eventType === 'CLOSED' && entry.errorCode === 'CONTAINER_TERMINATED') {
+      // A cleanly terminated container is NOT an error — its log legitimately
+      // ends (Job done, pod Failed/Succeeded, crashed-and-exited). The others
+      // of the pod or the controller go on; when this was the last one, the
+      // stream ends right after it (onStreamEnd).
+      if (lastPodRequest) completedPodContainer = true
+      if (!retryablePodClose && !failed.value) error.value = null
+      return
+    }
+
     if (entry.eventType === 'ERROR' || entry.eventType === 'CLOSED') {
-      // Flush buffered lines BEFORE any state change. A terminated
-      // pod delivers all its logs in one burst immediately followed by CLOSED;
-      // if logs.value is still empty when the status flips, <LogsTerminal>
-      // unmounts (LogsPanel v-if) and the remount skips replay (attach() sees
-      // the retained-but-empty xterm instance → isReconnect=true) → 0 lines.
-      // Flushing synchronously keeps logs.length>0 so the terminal stays
-      // mounted and its delta-watcher writes the lines.
-      flushLogs()
+      flushLogs() // before the status change, see onStreamEnd
+
+      if (Date.now() < refusalsRetryUntil && isFollowing() &&
+        (entry.errorCode === 'AUTHENTICATION_FAILED' || entry.errorCode === 'PERMISSION_DENIED')) {
+        // Close it now: until the retry the refused stream could still deliver
+        // (other containers of the pod) and overwrite the state shown.
+        cancelRetry()
+        const gen = ++subscriptionGen
+        unsubscribe?.()
+        unsubscribe = null
+        error.value = entry.errorMessage ?? 'Stream closed'
+        // A count of its own: lines of the other pods clear retryAttempts, and
+        // one refused pod would then reopen the stream every second.
+        retryAttempts = refusalRetries++
+        onStreamEnd(gen)
+        return
+      }
 
       if (entry.eventType === 'CLOSED') {
         const code = entry.errorCode
         if (code === 'AUTHENTICATION_FAILED' || code === 'PERMISSION_DENIED' ||
           (lastPodRequest && (code === 'POD_NOT_FOUND' || code === 'POD_DELETED' || code === 'CONTAINER_NOT_FOUND'))) {
           failed.value = true
-        } else if (lastPodRequest && code === 'CONTAINER_TERMINATED') {
-          completedPodContainer = true
         } else if (lastPodRequest) {
           retryablePodClose = true
         }
-        // A cleanly terminated container is NOT an error — its stream
-        // legitimately ends (Job done, pod Failed/Succeeded, crashed-and-exited).
-        // Only a genuine failure close (pod deleted mid-stream, timeout, auth…)
-        // is surfaced as a panel error.
-        if (code === 'CONTAINER_TERMINATED') {
-          if (!retryablePodClose && !failed.value) error.value = null
-          // Single-pod: the only stream ended → idle (no error bar).
-          // Controller: this is one pod of many; siblings may still be
-          // streaming, so leave the panel status untouched.
-          if (lastPodRequest !== null && !retryablePodClose && !failed.value) status.value = 'idle'
-        } else {
-          error.value = entry.errorMessage ?? 'Stream closed'
-          status.value = 'error'
-        }
+        // A genuine failure close (pod deleted mid-stream, timeout, auth…).
+        error.value = entry.errorMessage ?? 'Stream closed'
+        status.value = 'error'
       } else {
         // ERROR (transient/permanent): surface the message but do not flip the
         // panel status — only CLOSED is terminal (matches prior behaviour).
@@ -511,6 +563,7 @@ export function useResourceLogs(options: UseResourceLogsOptions = {}) {
         // CLUSTER_UNAVAILABLE from the transport is Scout refusing the
         // cluster itself (hidden or gone) — retrying cannot help.
         if (entry.errorCode === 'AUTHENTICATION_FAILED' || entry.errorCode === 'PERMISSION_DENIED' ||
+          entry.errorCode === 'INVALID_REQUEST' ||
           (entry.errorCode === 'CLUSTER_UNAVAILABLE' && entry.transportError) ||
           ((entry.errorCode === 'POD_NOT_FOUND' || entry.errorCode === 'CONTAINER_NOT_FOUND') &&
             (lastPodRequest !== null || entry.transportError))) {
@@ -521,7 +574,7 @@ export function useResourceLogs(options: UseResourceLogsOptions = {}) {
       return
     }
 
-    // The stream delivers again (retryRequest).
+    // The stream delivers again (continuedRequest).
     stoppedAt = null
     if (status.value === 'reconnecting') {
       // Even a deduplicated replay proves the replacement stream is delivering.
@@ -531,9 +584,8 @@ export function useResourceLogs(options: UseResourceLogsOptions = {}) {
     }
 
     if (entry.eventType === 'POD_ADDED' || entry.eventType === 'POD_REMOVED') {
-      if (entry.eventType === 'POD_REMOVED' && entry.podLifecycle?.podName) {
-        dropPodSources(entry.podLifecycle.podName)
-      }
+      if (entry.eventType === 'POD_ADDED') catchUp.begin()
+      else if (entry.podLifecycle?.podName) replay.dropPod(entry.podLifecycle.podName)
       if (entry.podLifecycle) {
         options.onPodChange?.(entry.podLifecycle)
       }
@@ -547,34 +599,60 @@ export function useResourceLogs(options: UseResourceLogsOptions = {}) {
       return
     }
 
-    if (isReplay(entry)) return
-    recordAcceptedEntry(entry)
+    if (entry.eventType === 'GAP') {
+      // Scout says where lines are missing. It is no line of the container's:
+      // it moves no cursor.
+      pendingLogs.push(gapLine(entry.message, entry.timestamp, entry.podName, entry.containerName))
+      scheduleFlush()
+      return
+    }
+
+    if (replay.isRepeated(entry)) return
+    if (replay.startsAfterGap(entry)) addReopenGap(entry)
+    const writtenAt = Date.parse(entry.timestamp ?? '')
+    if (replay.isFirstOfSource(entry) || (writtenAt < newestAt - MERGE_BEHIND_MS && replay.isHistory(entry))) {
+      // A slow node, or a large controller: its history comes when the others
+      // are live already, and in pieces, with pauses longer than a catch-up.
+      catchUp.begin()
+      mergeCatchUp = true
+    }
+    if (writtenAt > newestAt) newestAt = writtenAt
+    replay.record(entry)
     retryAttempts = 0
     gapPending = false
+    if (clearedUntil && entry.timestamp && compareTimestamps(entry.timestamp, clearedUntil) <= 0) return
 
-    // Add to pending batch (will be flushed every BATCH_INTERVAL ms).
     // The whole entry is pushed, so entry.fromPrevious passes
     // through untouched to formatLog. Previous-dump multiplicity is preserved
     // on the initial stream; replay suppression starts only after reconnect.
     pendingLogs.push(entry)
+    scheduleFlush()
+  }
 
-    // Schedule flush if not already scheduled
-    if (!flushTimeout) {
-      flushTimeout = setTimeout(flushLogs, BATCH_INTERVAL)
-    }
+  /** The request streams until it is stopped: its end is an outage to retry. */
+  function isFollowing(): boolean {
+    const request = lastPodRequest ?? lastControllerRequest
+    return !!request && request.follow !== false && (request.timeoutSeconds ?? 0) <= 0
   }
 
   function onStreamEnd(gen: number, reason: 'error' | 'closed' = 'error'): void {
     if (disposed || gen !== subscriptionGen || status.value === 'paused' || failed.value) return
-    if (lastPodRequest && !retryablePodClose && completedPodContainer && reason === 'closed') return
-    const request = lastPodRequest ?? lastControllerRequest
-    if (!request || request.follow === false || (request.timeoutSeconds ?? 0) > 0) {
+    const finished = lastPodRequest && !retryablePodClose && completedPodContainer && reason === 'closed'
+    if (finished || !isFollowing()) {
+      // Buffered lines go BEFORE the status change. A terminated pod delivers
+      // all its logs in one burst immediately followed by its end; if logs.value
+      // is still empty when the status flips, <LogsTerminal> unmounts (LogsPanel
+      // v-if) and "No logs" shows for a moment. With logs.length>0 the terminal
+      // stays mounted and its delta-watcher writes the lines.
+      flushLogs()
+      streamEnded = true
       status.value = 'idle'
       return
     }
     if (retryTimer) return
 
-    stoppedAt ??= Date.now()
+    flushLogs()
+    stoppedAt ??= Date.now() - lifecycle.overdueMs()
     status.value = 'reconnecting'
     error.value ??= 'Log stream ended; reconnecting…'
     const baseDelay = Math.min(1000 * 2 ** Math.min(retryAttempts, 5), 30_000)
@@ -583,7 +661,6 @@ export function useResourceLogs(options: UseResourceLogsOptions = {}) {
     retryTimer = setTimeout(() => {
       retryTimer = null
       if (disposed || gen !== subscriptionGen || status.value === 'paused') return
-      prepareReplayBoundary()
       unsubscribe?.()
       unsubscribe = null
       subscriptionGen++
@@ -594,19 +671,26 @@ export function useResourceLogs(options: UseResourceLogsOptions = {}) {
     }, delay)
   }
 
+  /**
+   * Opens the stream: from the last line shown (retry), or from the beginning.
+   * Every open asks for the last maxLines lines of each container: the view
+   * holds no more, and any of them may turn out to be the newest ones.
+   */
   function startStream(gen: number, retry: boolean): void {
-    const sinceTime = retry ? retrySinceTime() : undefined
+    const next = <T extends PodLogsRequest | ControllerLogsRequest>(request: T): T =>
+      retry ? continuedRequest(request) : { ...request, tailLines: maxLines }
     const onEntry = (entry: LogEntry) => {
       if (!disposed && gen === subscriptionGen && status.value !== 'paused') onLogEntry(entry)
     }
     const onEnd = (reason: 'error' | 'closed') => onStreamEnd(gen, reason)
     try {
-      if (lastPodRequest) {
-        const request = retry && sinceTime ? retryRequest(lastPodRequest, sinceTime) : lastPodRequest
-        unsubscribe = client.watchPodLogs?.(request, onEntry, onEnd) ?? null
-      } else if (lastControllerRequest) {
-        const request = retry && sinceTime ? retryRequest(lastControllerRequest, sinceTime) : lastControllerRequest
-        unsubscribe = client.watchControllerLogs?.(request, onEntry, onEnd) ?? null
+      const podRequest = lastPodRequest && next(lastPodRequest)
+      const controllerRequest = lastControllerRequest && next(lastControllerRequest)
+      catchUp.begin()
+      if (podRequest) {
+        unsubscribe = client.watchPodLogs?.(podRequest, onEntry, onEnd) ?? null
+      } else if (controllerRequest) {
+        unsubscribe = client.watchControllerLogs?.(controllerRequest, onEntry, onEnd) ?? null
       }
       if (!unsubscribe) {
         failed.value = true
@@ -623,68 +707,49 @@ export function useResourceLogs(options: UseResourceLogsOptions = {}) {
     rawBuffer = []
     filteredBuffer = []
     logs.value = []
+    olderMayExist.value = false
     gapPending = false
+    reloaded = null
     if (!preserveCursor) {
-      highWatermarks.clear()
-      replayBoundaries = null
-      retryCursorTime = undefined
+      clearedUntil = null
+      newestAt = -Infinity
+      replay.clear()
       stoppedAt = null
     }
     replayKey.value++
   }
 
   function subscribePod(request: PodLogsRequest) {
-    suspended = false
-    cancelRetry()
-    subscriptionGen++
-    if (unsubscribe) unsubscribe()
-    unsubscribe = null
-    cancelFlush()  // Clear pending batch on new subscription
-    resetBuffers()
-    retryAttempts = 0
-    failed.value = false
-    retryablePodClose = false
-    completedPodContainer = false
-    status.value = 'streaming'
-    error.value = null
-    lastPodRequest = { ...request }
-    lastControllerRequest = null
-    startStream(subscriptionGen, false)
+    subscribeAnew({ ...request }, null)
   }
 
   function subscribeController(request: ControllerLogsRequest) {
+    subscribeAnew(null, { ...request })
+  }
+
+  function subscribeAnew(podRequest: PodLogsRequest | null, controllerRequest: ControllerLogsRequest | null) {
     suspended = false
-    cancelRetry()
-    subscriptionGen++
-    if (unsubscribe) unsubscribe()
-    unsubscribe = null
+    closeStream()
     cancelFlush()  // Clear pending batch on new subscription
     resetBuffers()
-    retryAttempts = 0
-    failed.value = false
-    retryablePodClose = false
-    completedPodContainer = false
-    status.value = 'streaming'
-    error.value = null
-    lastControllerRequest = { ...request }
-    lastPodRequest = null
+    resetStreamState()
+    refusalsRetryUntil = 0
+    lastPodRequest = podRequest
+    lastControllerRequest = controllerRequest
     startStream(subscriptionGen, false)
   }
 
   function clear() {
+    // A reload under way would bring the cleared lines back.
+    if (isReloading()) clearedUntil = sortByTime(rawBuffer.concat(pendingLogs)).at(-1)?.timestamp ?? null
     cancelFlush()
     resetBuffers(true)
   }
 
   function halt() {
-    cancelRetry()
     // An outage under way keeps its earlier stop.
-    stoppedAt ??= Date.now()
-    subscriptionGen++
-    if (unsubscribe) {
-      unsubscribe()
-      unsubscribe = null
-    }
+    stoppedAt ??= Date.now() - lifecycle.overdueMs()
+    closeStream()
     flushLogs()  // Flush remaining logs before stopping
     status.value = 'paused'
   }
@@ -703,18 +768,19 @@ export function useResourceLogs(options: UseResourceLogsOptions = {}) {
   /**
    * System pause for a view that is hidden but kept alive (KeepAlive tab
    * switch). Only a live stream is suspended: a user pause, a finished or
-   * fatally failed stream, and an idle view are left as they are. A controller
-   * stream shows one pod's CLOSED as 'error' while its other pods keep
-   * streaming, so 'error' without a fatal close still has a live subscription
-   * to close: that status is set only while the stream continues, and its end
-   * moves the view on to 'reconnecting' or 'idle' (onStreamEnd).
+   * fatally failed stream, and an idle view are left as they are. The status
+   * alone does not tell: a controller stream shows one pod's CLOSED as 'error'
+   * while its other pods keep streaming.
    */
   function suspend() {
-    const live = status.value === 'streaming' || status.value === 'reconnecting' ||
-      (status.value === 'error' && !failed.value)
-    if (!live) return
+    if (status.value === 'paused' || failed.value || !hasStream()) return
     halt()
     suspended = true
+  }
+
+  /** There is a stream, or a failed one, and more lines may still come. */
+  function hasStream(): boolean {
+    return (lastPodRequest !== null || lastControllerRequest !== null) && !streamEnded
   }
 
   /**
@@ -728,19 +794,27 @@ export function useResourceLogs(options: UseResourceLogsOptions = {}) {
     softResume()
   }
 
-  // Layer 4 of the subscription lifecycle: on App Nap / clock-skew the Wails backend
-  // reaper may have already cancelled our subscription — force-resubscribe to
-  // the last request so the stream is freshly established post-hibernation.
+  // Layer 4 of the subscription lifecycle: after sleep or App Nap the stream may
+  // be dead without a word (its connection, or the Wails backend's reaper). It
+  // is reopened at the last line, and what was read before the sleep stays. A
+  // failed stream gets another chance: the sleep may have been the reason.
   const lifecycle = useSubscriptionLifecycle()
-  const stopSkewListener = lifecycle.onClockSkew(() => {
-    console.log('[useResourceLogs] clock skew detected — forcing resubscribe')
-    if (status.value === 'paused') return
-    if (lastPodRequest) subscribePod(lastPodRequest)
-    else if (lastControllerRequest) subscribeController(lastControllerRequest)
+  const stopSkewListener = lifecycle.onClockSkew((sleptMs) => {
+    if (status.value !== 'paused' && hasStream()) {
+      console.log('[useResourceLogs] clock skew detected — reopening the stream at the last line')
+      flushLogs()
+      stoppedAt ??= Date.now() - sleptMs
+      continueStream()
+    }
+    // For a paused view too: a hidden tab may be shown, and its stream
+    // reopened, within the minute.
+    refusalsRetryUntil = Date.now() + WAKE_REFUSAL_RETRY_MS
+    refusalRetries = 0
   })
 
-  // The session's groups changed: the open stream still runs
-  // under the old ones, so reopen it like after clock skew. A user pause and a
+  // The session's groups changed: the open stream still runs under the old
+  // ones. It is opened anew and the view cleared: the new groups may not be
+  // allowed to see what is shown. A user pause and a
   // suspended (hidden) view stay as they are; resuming opens a fresh stream.
   const stopIdentityListener = onIdentityChange(() => {
     if (status.value === 'paused') return
@@ -751,20 +825,15 @@ export function useResourceLogs(options: UseResourceLogsOptions = {}) {
 
   onUnmounted(() => {
     disposed = true
-    subscriptionGen++
-    cancelRetry()
+    closeStream()
     flushLogs()    // Flush remaining logs before unmount
-    cancelFlush()  // Clear pending batch timer
     stopSkewListener()
     stopIdentityListener()
-    if (unsubscribe) {
-      unsubscribe()
-      unsubscribe = null
-    }
   })
 
   return {
     logs,              // Displayed view (raw OR filtered, depending on filter state)
+    olderMayExist,
     replayKey,         // Bumps on structural rebuilds -- consumers must clear+replay
     status,
     error,

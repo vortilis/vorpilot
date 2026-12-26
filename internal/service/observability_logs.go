@@ -22,12 +22,10 @@ package service
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/types/known/timestamppb"
 	k8s "k8s.io/client-go/kubernetes"
 
 	pbv1 "vortilis.com/vorpilot/gen/go/scout/v1"
@@ -95,6 +93,7 @@ func (s *ObservabilityService) WatchPodLogs(
 	// Build the streaming config (uses streamCtx, which carries the timeout)
 	config := s.buildStreamConfig(req, client, streamCtx)
 	config.ClientForAttempt = s.logsClientForCluster(req.ClusterId)
+	config.PodClient = s.podClientForCluster(req.ClusterId)
 
 	// Start streaming
 	logStream, err := s.podLogger.StreamLogs(streamCtx, config)
@@ -108,7 +107,9 @@ func (s *ObservabilityService) WatchPodLogs(
 	}
 	defer logStream.Close()
 
-	return s.forwardPodLogs(streamCtx, req, stream, logStream)
+	return forwardWithin(stream, logSendTimeout, func(sender *logSender) error {
+		return s.forwardPodLogs(streamCtx, req, sender, logStream)
+	})
 }
 
 // logStreamFailure is a log stream's startup failure with its k8sstatus code.
@@ -155,7 +156,7 @@ func logStreamContext(ctx context.Context, options *pbv1.LogOptions) (context.Co
 func (s *ObservabilityService) forwardPodLogs(
 	streamCtx context.Context,
 	req *pbv1.PodLogsRequest,
-	stream pbv1.ObservabilityService_WatchPodLogsServer,
+	stream *logSender,
 	logStream *logs.LogStream,
 ) error {
 	for {
@@ -169,7 +170,7 @@ func (s *ObservabilityService) forwardPodLogs(
 
 		case line, ok := <-logStream.Output:
 			if !ok {
-				return nil
+				return streamCtx.Err() // nil when the logs have ended by themselves
 			}
 			if err := stream.Send(s.logLineToProtobuf(line)); err != nil {
 				s.logger.TypedWithFields(logpkg.LogTypeKubernetes, map[string]any{
@@ -179,27 +180,12 @@ func (s *ObservabilityService) forwardPodLogs(
 				}).Error("Failed to send log entry")
 				return status.Errorf(codes.Internal, "failed to send log entry: %v", err)
 			}
-
-		case err := <-logStream.Error:
-			s.logger.TypedWithFields(logpkg.LogTypeKubernetes, map[string]any{
-				"cluster": req.ClusterId,
-				"pod":     req.PodName,
-				"error":   err.Error(),
-			}).Error("Log stream error")
-			if sendErr := stream.Send(podLogErrorEntry(req, err)); sendErr != nil {
-				return status.Errorf(codes.Internal, "failed to send error: %v", sendErr)
+			if line.EventType == logs.EventTypeClosed && line.ErrorCode == logs.ErrorCodeTimeout {
+				// One container was given up while the cluster did not answer. The
+				// others may go on for days, and the client opens a stream again
+				// only after its end.
+				return status.Error(codes.Unavailable, line.ErrorMessage)
 			}
-
-		case <-logStream.Done:
-			// Done closes together with Output after producers exit. Both cases can
-			// be ready while ERROR/CLOSED is still buffered; drain Output before
-			// returning so the client observes the terminal event.
-			for line := range logStream.Output {
-				if err := stream.Send(s.logLineToProtobuf(line)); err != nil {
-					return status.Errorf(codes.Internal, "failed to send log entry: %v", err)
-				}
-			}
-			return nil
 		}
 	}
 }
@@ -207,7 +193,7 @@ func (s *ObservabilityService) forwardPodLogs(
 func (s *ObservabilityService) drainPodLogs(
 	streamCtx context.Context,
 	req *pbv1.PodLogsRequest,
-	stream pbv1.ObservabilityService_WatchPodLogsServer,
+	stream *logSender,
 	logStream *logs.LogStream,
 ) error {
 	drained := 0
@@ -237,13 +223,6 @@ func (s *ObservabilityService) drainPodLogs(
 			}).Info("Drain complete, no more pending events")
 			return streamCtx.Err()
 		}
-	}
-}
-
-func podLogErrorEntry(req *pbv1.PodLogsRequest, err error) *pbv1.LogEntry {
-	return &pbv1.LogEntry{
-		Timestamp: timestamppb.Now(), PodName: req.PodName, Namespace: req.Namespace,
-		StreamClosed: true, ErrorMessage: err.Error(),
 	}
 }
 
@@ -278,6 +257,7 @@ func (s *ObservabilityService) WatchControllerLogs(
 	config := s.buildControllerStreamConfig(req, client, streamCtx)
 	config.ClientForAttempt = s.logsClientForCluster(req.ClusterId)
 	config.LogOptions.ClientForAttempt = config.ClientForAttempt
+	config.LogOptions.PodClient = s.podClientForCluster(req.ClusterId)
 
 	multiStream, err := s.controllerLogger.StreamLogs(streamCtx, config)
 	if err != nil {
@@ -289,13 +269,15 @@ func (s *ObservabilityService) WatchControllerLogs(
 		return logStreamFailure(err, "start controller log stream", req.ClusterId)
 	}
 	defer multiStream.Close()
-	return s.forwardControllerLogs(streamCtx, req, stream, multiStream)
+	return forwardWithin(stream, logSendTimeout, func(sender *logSender) error {
+		return s.forwardControllerLogs(streamCtx, req, sender, multiStream)
+	})
 }
 
 func (s *ObservabilityService) forwardControllerLogs(
 	streamCtx context.Context,
 	req *pbv1.ControllerLogsRequest,
-	stream pbv1.ObservabilityService_WatchControllerLogsServer,
+	stream *logSender,
 	multiStream *logs.MultiLogStream,
 ) error {
 	for {
@@ -309,39 +291,20 @@ func (s *ObservabilityService) forwardControllerLogs(
 
 		case line, ok := <-multiStream.Output:
 			if !ok {
-				return nil
+				return streamCtx.Err() // nil when the logs have ended by themselves
 			}
 			if err := s.sendControllerLogLine(stream, line, req.ClusterId); err != nil {
 				return err
 			}
 
 		case err := <-multiStream.Error:
-			if errors.Is(err, logs.ErrPodWatcherTerminal) {
-				return logStreamFailure(err, "watch controller pods", req.ClusterId)
-			}
-			s.logger.TypedWithFields(logpkg.LogTypeKubernetes, map[string]any{
-				"cluster":    req.ClusterId,
-				"controller": req.ControllerName,
-				"error":      err.Error(),
-			}).Warn("Controller log stream error")
-
-			// Do not abort the stream, just log the error
-			// Keep receiving logs from the other pods
-
-		case <-multiStream.Done:
-			// Stop closes Output before Done; do not lose buffered terminal events.
-			for line := range multiStream.Output {
-				if err := s.sendControllerLogLine(stream, line, req.ClusterId); err != nil {
-					return err
-				}
-			}
-			return nil
+			return logStreamFailure(err, "watch controller pods", req.ClusterId)
 		}
 	}
 }
 
 func (s *ObservabilityService) sendControllerLogLine(
-	stream pbv1.ObservabilityService_WatchControllerLogsServer,
+	stream *logSender,
 	line *logs.LogLine,
 	clusterID string,
 ) error {
@@ -367,6 +330,14 @@ func (s *ObservabilityService) sendControllerLogLine(
 func (s *ObservabilityService) logsClientForCluster(clusterID string) func(context.Context) (k8s.Interface, error) {
 	return func(ctx context.Context) (k8s.Interface, error) {
 		return s.clusterManager.GetCallerClientNoTimeout(ctx, clusterID)
+	}
+}
+
+// podClientForCluster is for the short requests of a pod: with a timeout the
+// connection is shared, without one every client opens its own.
+func (s *ObservabilityService) podClientForCluster(clusterID string) func(context.Context) (k8s.Interface, error) {
+	return func(ctx context.Context) (k8s.Interface, error) {
+		return s.clusterManager.GetCallerClientWithTimeout(ctx, clusterID, 10*time.Second)
 	}
 }
 
@@ -407,14 +378,12 @@ func (s *ObservabilityService) buildStreamConfig(
 		PodName:             req.PodName,
 		Container:           req.Container,
 		Follow:              true,
-		Timestamps:          true,
 		Context:             ctx,
 	}
 
 	if req.Options != nil {
 		config.TailLines = int64(req.Options.TailLines)
 		config.Follow = req.Options.Follow
-		config.Timestamps = req.Options.Timestamps
 		config.Previous = req.Options.Previous
 		config.IncludePrevious = req.Options.IncludePrevious // smart-previous lane (pod entry point)
 
@@ -448,14 +417,12 @@ func (s *ObservabilityService) buildControllerStreamConfig(
 		ClusterID:           req.ClusterId,
 		Namespace:           req.Namespace,
 		Follow:              true,
-		Timestamps:          true,
 		Context:             ctx,
 	}
 
 	if req.Options != nil {
 		logOptions.TailLines = int64(req.Options.TailLines)
 		logOptions.Follow = req.Options.Follow
-		logOptions.Timestamps = req.Options.Timestamps
 		logOptions.Previous = req.Options.Previous
 		logOptions.IncludePrevious = req.Options.IncludePrevious // smart-previous lane (controller entry point)
 
@@ -473,11 +440,6 @@ func (s *ObservabilityService) buildControllerStreamConfig(
 		}
 	}
 
-	maxPods := req.MaxPods
-	if maxPods == 0 {
-		maxPods = 50 // Default limit
-	}
-
 	config := logs.ControllerStreamConfig{
 		Client:              client,
 		CredentialMayRotate: logOptions.CredentialMayRotate,
@@ -489,7 +451,6 @@ func (s *ObservabilityService) buildControllerStreamConfig(
 		PodNameFilter:       req.PodNameFilter,
 		ContainerFilter:     req.ContainerFilter,
 		IncludeTerminated:   req.IncludeTerminated,
-		MaxPods:             maxPods,
 		Context:             ctx,
 		// PodWatcherResyncPeriod: 0 = use default 30s
 		// TODO: Pass from s.config.Lifecycle.ControllerLogs.PodWatcherResyncPeriod when config is added to ObservabilityService

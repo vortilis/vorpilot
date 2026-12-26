@@ -59,13 +59,18 @@ function docKeyOf(r: Pick<ResourceApplyResult, 'kind' | 'namespace' | 'name'>): 
   return `${r.kind}/${r.namespace ?? ''}/${r.name}`
 }
 
-/** The warnings of one apply's results; none → NO_WARNINGS */
-export function applyWarnings(results: ResourceApplyResult[] | undefined): ApplyWarnings {
-  if (!results?.length) return NO_WARNINGS
+/** Names a document of the results: "Kind/name", plus " in ns" when they span namespaces. */
+export function resourceNamer(results: ResourceApplyResult[]): (r: ResourceApplyResult) => string {
   // A cluster-scoped document (a Namespace, a CRD) is in no namespace: it does
   // not make the namespaced ones span several.
   const namespaces = new Set(results.map((r) => r.namespace ?? '').filter(Boolean))
-  const withNamespace = namespaces.size > 1
+  return (r) => (namespaces.size > 1 && r.namespace ? `${r.kind}/${r.name} in ${r.namespace}` : `${r.kind}/${r.name}`)
+}
+
+/** The warnings of one apply's results; none → NO_WARNINGS */
+export function applyWarnings(results: ResourceApplyResult[] | undefined): ApplyWarnings {
+  if (!results?.length) return NO_WARNINGS
+  const nameOf = resourceNamer(results)
   const rows: WarningRow[] = []
   const omitted: OmittedRow[] = []
   for (const r of results) {
@@ -73,7 +78,7 @@ export function applyWarnings(results: ResourceApplyResult[] | undefined): Apply
     const count = r.warningsOmitted ?? 0
     if (texts.length === 0 && count === 0) continue
     const docKey = docKeyOf(r)
-    const resource = withNamespace && r.namespace ? `${r.kind}/${r.name} in ${r.namespace}` : `${r.kind}/${r.name}`
+    const resource = nameOf(r)
     for (const text of texts) rows.push({ key: `${docKey}/${text}`, docKey, resource, text })
     if (count > 0) omitted.push({ docKey, resource, count, total: texts.length + count })
   }

@@ -433,8 +433,10 @@ impersonatedGroups:
     - group: oncall
       name: vorpilot-pod-exec
       rules:
-        - {apiGroups: [""], resources: [pods], verbs: [get, list]}
+        - {apiGroups: [""], resources: [pods], verbs: [get, list, watch]}
         - {apiGroups: [""], resources: [pods/exec], verbs: [get, create]}
+        # Debug containers: neither edit nor admin includes this one.
+        - {apiGroups: [""], resources: [pods/ephemeralcontainers], verbs: [patch]}
 ```
 
 A terminal and port-forward need `get` and `create` on their subresource
@@ -456,6 +458,13 @@ helm upgrade --install vorpilot-rbac-bootstrap vorpilot/vorpilot-rbac-bootstrap 
 - Prefer exec per namespace: whoever may exec into a pod acts with its
   ServiceAccount, and the node debug pod VorPilot deploys runs as
   `cluster-admin`.
+- `pods/ephemeralcontainers` lets a group run any image inside a pod, as root
+  unless the namespace's Pod Security level forbids it, and read the files of
+  its applications. Leave it out if the group should not have that.
+- The Debug dialog offers the image `busybox:1.37`. If the clusters cannot
+  pull from Docker Hub, name an image of your registry, with `/bin/sh` and
+  `sleep` in it, in the hub's values:
+  `scout.extraEnv: [{name: SCOUT_DEBUG_IMAGE, value: registry.example.com/tools/busybox:1.37}]`.
 
 **Bind the hub's groups on this cluster** in "Connect a cluster" is the short
 form for the simplest case: the hub's admin groups (`scout.config.adminGroups`)

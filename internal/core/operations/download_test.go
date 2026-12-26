@@ -76,7 +76,7 @@ func TestMapDownloadError(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	baseHandler := NewOperationHandler(nil, nil, "", logger)
+	baseHandler := NewOperationHandler(nil, nil, logger)
 	handler := NewFileCopyHandler(baseHandler, logger, nil, nil)
 
 	tests := []struct {
@@ -176,7 +176,7 @@ func TestMapDownloadError_CaseSensitivity(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	baseHandler := NewOperationHandler(nil, nil, "", logger)
+	baseHandler := NewOperationHandler(nil, nil, logger)
 	handler := NewFileCopyHandler(baseHandler, logger, nil, nil)
 
 	tests := []struct {
@@ -218,7 +218,7 @@ func TestMapDownloadError_ErrorPriority(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	baseHandler := NewOperationHandler(nil, nil, "", logger)
+	baseHandler := NewOperationHandler(nil, nil, logger)
 	handler := NewFileCopyHandler(baseHandler, logger, nil, nil)
 
 	// stderr error should take priority over error message
@@ -241,7 +241,7 @@ func TestMapDownloadError_MultiplePatterns(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	baseHandler := NewOperationHandler(nil, nil, "", logger)
+	baseHandler := NewOperationHandler(nil, nil, logger)
 	handler := NewFileCopyHandler(baseHandler, logger, nil, nil)
 
 	// First matching pattern should win
@@ -271,7 +271,7 @@ func TestPrepareTarCommand_EdgeCases(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	baseHandler := NewOperationHandler(nil, nil, "", logger)
+	baseHandler := NewOperationHandler(nil, nil, logger)
 	handler := NewFileCopyHandler(baseHandler, logger, nil, nil)
 
 	tests := []struct {
@@ -344,7 +344,7 @@ func TestPrepareTarCommand_CommandStructure(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	baseHandler := NewOperationHandler(nil, nil, "", logger)
+	baseHandler := NewOperationHandler(nil, nil, logger)
 	handler := NewFileCopyHandler(baseHandler, logger, nil, nil)
 
 	cmd, err := handler.prepareTarCommand("/var/log/app.log")
@@ -372,7 +372,7 @@ func TestStreamTarToFile_Success(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	baseHandler := NewOperationHandler(nil, nil, "", logger)
+	baseHandler := NewOperationHandler(nil, nil, logger)
 	handler := NewFileCopyHandler(baseHandler, logger, nil, nil)
 
 	// Create tar with test content
@@ -419,7 +419,7 @@ func TestStreamTarToFile_LargeFile_ProgressMessages(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	baseHandler := NewOperationHandler(nil, nil, "", logger)
+	baseHandler := NewOperationHandler(nil, nil, logger)
 	handler := NewFileCopyHandler(baseHandler, logger, nil, nil)
 
 	// Create 3MB file (should trigger at least 2 progress messages at 1MB intervals)
@@ -486,7 +486,7 @@ func TestStreamTarToFile_EmptyTar(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	baseHandler := NewOperationHandler(nil, nil, "", logger)
+	baseHandler := NewOperationHandler(nil, nil, logger)
 	handler := NewFileCopyHandler(baseHandler, logger, nil, nil)
 
 	// Create empty tar (just EOF)
@@ -508,7 +508,7 @@ func TestStreamTarToFile_NonRegularFile(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	baseHandler := NewOperationHandler(nil, nil, "", logger)
+	baseHandler := NewOperationHandler(nil, nil, logger)
 	handler := NewFileCopyHandler(baseHandler, logger, nil, nil)
 
 	// Create tar with directory entry
@@ -536,7 +536,7 @@ func TestStreamTarToFile_UnwritablePath(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	baseHandler := NewOperationHandler(nil, nil, "", logger)
+	baseHandler := NewOperationHandler(nil, nil, logger)
 	handler := NewFileCopyHandler(baseHandler, logger, nil, nil)
 
 	content := []byte("test")
@@ -556,7 +556,7 @@ func TestStreamTarToFile_ContextCancellation(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	baseHandler := NewOperationHandler(nil, nil, "", logger)
+	baseHandler := NewOperationHandler(nil, nil, logger)
 	handler := NewFileCopyHandler(baseHandler, logger, nil, nil)
 
 	// Create 3MB file (enough to trigger progress check)
@@ -599,7 +599,7 @@ func newLocalDownloadHandler(t *testing.T) *FileCopyHandler {
 	t.Helper()
 	logger, err := logpkg.New(&logpkg.Config{Level: logpkg.LevelInfo, Format: "text", Output: "stdout"})
 	require.NoError(t, err)
-	return NewFileCopyHandler(NewOperationHandler(nil, nil, "", logger), logger, nil, nil)
+	return NewFileCopyHandler(NewOperationHandler(nil, nil, logger), logger, nil, nil)
 }
 
 // The client cancels after the file was opened (the download is cancelled
@@ -673,7 +673,7 @@ func TestExecuteDownload_LocalPathRefusedBeforeExec(t *testing.T) {
 		{AllowLocalTargetPath: false},
 	}
 	for _, downloadCfg := range configs {
-		baseHandler := NewOperationHandler(nil, nil, "", logger)
+		baseHandler := NewOperationHandler(nil, nil, logger)
 		handler := NewFileCopyHandler(baseHandler, logger, nil, downloadCfg)
 
 		err := handler.executeDownload(
@@ -694,7 +694,7 @@ func TestExecuteDownload_LocalPath_Allowed(t *testing.T) {
 
 	// handler with AllowLocalTargetPath=true
 	downloadCfg := &config.DownloadConfig{AllowLocalTargetPath: true}
-	baseHandler := NewOperationHandler(nil, nil, "", logger)
+	baseHandler := NewOperationHandler(nil, nil, logger)
 	handler := NewFileCopyHandler(baseHandler, logger, nil, downloadCfg)
 
 	content := []byte("allowed download")
@@ -729,7 +729,7 @@ func TestPrepareTarCommand_FilenameExtraction(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	baseHandler := NewOperationHandler(nil, nil, "", logger)
+	baseHandler := NewOperationHandler(nil, nil, logger)
 	handler := NewFileCopyHandler(baseHandler, logger, nil, nil)
 
 	tests := []struct {

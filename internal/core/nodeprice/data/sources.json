@@ -1,0 +1,30 @@
+{
+ "aws": {
+  "commit": "ec225b69b43b9b7b4e7a43750dbdf0635a5607e4",
+  "date": "2026-10-06",
+  "gpus": 0,
+  "onDemand": 24053,
+  "regions": 36,
+  "source": "opencost/opencost",
+  "spot": 20297
+ },
+ "azure": {
+  "commit": "ec225b69b43b9b7b4e7a43750dbdf0635a5607e4",
+  "date": "2026-10-06",
+  "gpus": 0,
+  "onDemand": 78377,
+  "regions": 78,
+  "source": "opencost/opencost",
+  "spot": 75456
+ },
+ "gcp": {
+  "commit": "d7ee6913cf2dc8daad5998f2ed7a90539011a644",
+  "date": "2026-12-17",
+  "gpuDate": "2026-10-06",
+  "gpus": 128,
+  "onDemand": 20717,
+  "regions": 43,
+  "source": "Cyclenerd/google-cloud-pricing-cost-calculator",
+  "spot": 20593
+ }
+}

@@ -4,7 +4,8 @@
  * disposed in destroy(), after the diff editor (disposing them first lets the
  * editor's pending diff computation touch a disposed model). Covers every way
  * out of diff mode: destroy, toggleDiff, switching to view, and the auto-exit
- * when nothing is unsaved. Monaco is a mock; only ownership is under test.
+ * when nothing is unsaved. Also: a reload replaces the editor's container, and
+ * the editor moves to the new one. Monaco is a mock; only ownership is under test.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { computed, effectScope, nextTick, ref } from 'vue'
@@ -52,9 +53,11 @@ function setup() {
   const unsaved = ref(true)
   const onEditRequest = vi.fn()
   const scope = effectScope()
+  const container = ref<HTMLElement | null>(document.createElement('div'))
+  const edited = ref('a: 2')
   const editor = scope.run(() => useMonacoEditor({
-    containerRef: ref(document.createElement('div')),
-    editedManifest: ref('a: 2'),
+    containerRef: container,
+    editedManifest: edited,
     originalManifest: ref('a: 1'),
     mode: () => mode.value,
     hasUnsavedChanges: computed(() => unsaved.value),
@@ -62,7 +65,7 @@ function setup() {
     onSave: () => {},
     onEditRequest,
   }))!
-  return { editor, mode, unsaved, scope, onEditRequest }
+  return { editor, mode, unsaved, scope, onEditRequest, container, edited }
 }
 
 const modelDisposals = () => calls.order.filter(c => c.startsWith('dispose:model'))
@@ -108,6 +111,72 @@ describe('useMonacoEditor — keyboard input', () => {
   it('leaves other keys and combinations alone in view mode', () => {
     expect(pressInEditor('view', { code: 'KeyC' }).onEditRequest).not.toHaveBeenCalled()
     expect(pressInEditor('view', { metaKey: true }).onEditRequest).not.toHaveBeenCalled()
+  })
+})
+
+describe('useMonacoEditor — a reload replaces the container', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    calls.order = []
+    calls.models = 0
+    vi.mocked(monaco.editor.create).mockClear()
+    vi.mocked(monaco.editor.createDiffEditor).mockClear()
+  })
+
+  async function reload(context: ReturnType<typeof setup>) {
+    context.container.value = null
+    await nextTick()
+    context.edited.value = 'a: 3'
+    const next = document.createElement('div')
+    context.container.value = next
+    await nextTick()
+    return next
+  }
+
+  it('the editor moves to the new one, with the text loaded', async () => {
+    const context = setup()
+    context.editor.create()
+    const next = await reload(context)
+    expect(calls.order).toEqual(['dispose:editor'])
+    expect(monaco.editor.create).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(monaco.editor.create).mock.calls[1][0]).toBe(next)
+    expect(vi.mocked(monaco.editor.create).mock.calls[1][1]).toMatchObject({ value: 'a: 3' })
+  })
+
+  it('so does the diff', async () => {
+    const context = setup()
+    context.editor.toggleDiff()
+    await reload(context)
+    expect(monaco.editor.createDiffEditor).toHaveBeenCalledTimes(2)
+    expect(modelDisposals()).toHaveLength(2)
+  })
+
+  it('one asked for while the first load failed appears after Retry', async () => {
+    const context = setup()
+    context.container.value = null
+    await nextTick()
+    context.editor.create()
+    expect(monaco.editor.create).not.toHaveBeenCalled()
+    await reload(context)
+    expect(monaco.editor.create).toHaveBeenCalledTimes(1)
+  })
+
+  it('one already made in the new container is not made again', async () => {
+    const context = setup()
+    context.container.value = document.createElement('div')
+    context.editor.create()
+    await nextTick()
+    expect(monaco.editor.create).toHaveBeenCalledTimes(1)
+    expect(calls.order).toEqual([])
+  })
+
+  it('none appears before create() or after destroy()', async () => {
+    const context = setup()
+    await reload(context)
+    context.editor.create()
+    context.editor.destroy()
+    await reload(context)
+    expect(monaco.editor.create).toHaveBeenCalledTimes(1)
   })
 })
 

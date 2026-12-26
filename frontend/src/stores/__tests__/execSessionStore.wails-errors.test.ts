@@ -89,9 +89,8 @@ describe('Wails exec error events', () => {
     await store.destroySession('tab-cut')
   })
 
-  test('a detached tab follows its session end and gets a new session when reopened', async () => {
+  test('an ended session is not used again: the reopened tab gets a new one', async () => {
     const { store } = await connectedSession('tab-detached', '/bin/sh', 'old-session')
-    store.detach('tab-detached') // collapsed bottom panel: no callbacks
     handlers['scout:exec:output']({ sessionId: 'old-session', output: { exit: { exitCode: 0, signal: '', reason: 'COMPLETED', message: '' } } })
     expect(store.getSession('tab-detached')).toMatchObject({ status: 'closed' })
 

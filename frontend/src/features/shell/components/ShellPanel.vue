@@ -108,9 +108,9 @@
  * - Terminal instance: managed by xtermStore (survives unmount)
  *
  * On dock position change:
- * 1. Component unmounts → xterm detached (not destroyed)
+ * 1. Component unmounts → xterm detached (not destroyed), output still goes into it
  * 2. Component remounts → xterm re-attached to new container
- * 3. Terminal content preserved, fit() adjusts to new size
+ * 3. The panel has slid open → fit() adjusts to the new size, if it is another
  * 4. SIGWINCH sent to PTY → TUI apps redraw
  *
  * Shell selection:
@@ -121,7 +121,7 @@
  * - Picking a shell (re)starts the session as it (a live PTY can't hot-swap),
  *   with a confirm while running. The shell that actually starts is persisted.
  */
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { RotateCcw, Terminal, ChevronDown, Check } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import {
@@ -217,9 +217,21 @@ onMounted(async () => {
 
 onUnmounted(() => {
   isMounted.value = false
-  // Detach terminal and session - both stay alive for reconnect
+  // Terminal and session both stay alive for reconnect, and the session goes on
+  // writing into the terminal: a program that only sends what changed would find
+  // its screen stale after the panel was collapsed. Destroying the session (the
+  // tab is closed) ends that.
   xtermStore.detach(props.tabId)
-  sessionStore.detach(props.tabId)
+})
+
+// The terminal reports each change of its size, but a session takes none while
+// it starts. So the size is sent again once it runs.
+function sendSize() {
+  const size = xtermStore.getSize(props.tabId)
+  if (size) void sessionStore.resize(props.tabId, size.rows, size.cols)
+}
+watch(status, (now) => {
+  if (now === 'running') sendSize()
 })
 
 // === Actions ===
@@ -273,10 +285,10 @@ async function initSession() {
       shell
     )
 
-    // Guard: component may have unmounted during async ensureSession
+    // Guard: component may have unmounted during async ensureSession. The
+    // terminal may already be in the panel it moved to.
     if (!isMounted.value) {
       console.log(`[ShellPanel] Unmounted during init, skipping: ${props.tabId}`)
-      sessionStore.detach(props.tabId)
       return
     }
 
@@ -286,10 +298,10 @@ async function initSession() {
     // a pick that fails to launch never sticks.
     settingsStore.setDefaultShell(selectedShell.value)
 
-    // If reconnecting, send SIGWINCH to redraw TUI apps
+    // For a session found running; the watch on its status sees the others.
     if (isReconnect) {
       console.log(`[ShellPanel] Reconnected terminal: ${props.tabId}`)
-      sessionStore.resize(props.tabId, size.rows, size.cols)
+      sendSize()
     }
   } catch (err) {
     xtermStore.write(props.tabId, `\r\n[Failed to start shell: ${err}]\r\n`)
@@ -299,6 +311,9 @@ async function initSession() {
 async function restart() {
   // Destroy both PTY session and terminal
   await sessionStore.destroySession(props.tabId)
+  // Moved to the other side meanwhile: the terminal under this tab, and the new
+  // session in it, are the new panel's by then.
+  if (!isMounted.value) return
   xtermStore.destroy(props.tabId)
   // Reinitialize
   await initSession()

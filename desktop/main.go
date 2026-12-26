@@ -136,6 +136,10 @@ func main() {
 	// updaterBinding.
 	updaterBinding := updater.NewBinding(updater.NewForApp(updateRepo, version), version)
 
+	// The updater replaces only the .exe; Windows' list of installed apps gets
+	// the new version here, at the first start after it.
+	updater.RefreshInstalledVersion(version)
+
 	// B6 — last Go statement before control leaves for Wails. Everything after
 	// this is window creation and WebView2 bring-up, which is where Windows
 	// differs from mac and Linux; C1 − B6 is that interval.

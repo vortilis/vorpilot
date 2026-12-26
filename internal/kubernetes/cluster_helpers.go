@@ -88,6 +88,7 @@ func (c *Cluster) Clone() *Cluster {
 		Reason:             c.Reason,
 		hasProxy:           c.hasProxy,           // preserve the cached proxy flag through Clone
 		unreachableOverlay: c.unreachableOverlay, // preserve the connectivity overlay through Clone (guards against Clone dropping it)
+		checks:             c.checks,
 	}
 }
 
@@ -121,6 +122,7 @@ func cloneClusters(clusters map[string]*Cluster) map[string]*Cluster {
 //   - ErrorMessage: error from last failed health check
 //   - Reason: machine-readable status reason — kept coherent with
 //     the preserved Status (else a reload would surface UNHEALTHY with no reason)
+//   - checks: how the passes check it, for /debug/clusters
 func preserveHealthData(newCluster, oldCluster *Cluster) {
 	if newCluster == nil || oldCluster == nil {
 		return
@@ -131,6 +133,7 @@ func preserveHealthData(newCluster, oldCluster *Cluster) {
 	newCluster.LastCheck = oldCluster.LastCheck
 	newCluster.ErrorMessage = oldCluster.ErrorMessage
 	newCluster.Reason = oldCluster.Reason
+	newCluster.checks = oldCluster.checks
 }
 
 // effectiveStatus returns the VISIBLE cluster status, applying the connectivity

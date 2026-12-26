@@ -33,6 +33,7 @@ type LogEntry struct {
 	ErrorCode        string            `json:"errorCode,omitempty"`
 	ReconnectAttempt int32             `json:"reconnectAttempt,omitempty"`
 	LinesMissed      int64             `json:"linesMissed,omitempty"`
+	Resumed          bool              `json:"resumed,omitempty"` // RECONNECTED: only lines not sent before follow
 	PodLifecycle     *PodLifecycleInfo `json:"podLifecycle,omitempty"`
 }
 
@@ -53,9 +54,10 @@ type WatchPodLogsRequest struct {
 	TailLines       int32  `json:"tailLines"`
 	Follow          bool   `json:"follow"`
 	Timestamps      bool   `json:"timestamps"`
-	Previous        bool   `json:"previous"`            // legacy proto field 7 — independent of IncludePrevious
-	IncludePrevious bool   `json:"includePrevious"`     // smart previous-instance dump (proto field 9)
-	SinceTime       string `json:"sinceTime,omitempty"` // ISO timestamp (now - X minutes)
+	Previous        bool   `json:"previous"`               // legacy proto field 7 — independent of IncludePrevious
+	IncludePrevious bool   `json:"includePrevious"`        // smart previous-instance dump (proto field 9)
+	SinceTime       string `json:"sinceTime,omitempty"`    // ISO timestamp: where a reopened stream goes on
+	SinceSeconds    int64  `json:"sinceSeconds,omitempty"` // the selected time range, measured on the cluster's clock
 	TimeoutSeconds  int32  `json:"timeoutSeconds,omitempty"`
 	// subId-scoped lifecycle. Both fields mandatory — adapter
 	// generates the UUID per call via useSubscriptionLifecycle.register().
@@ -146,9 +148,9 @@ type WatchControllerLogsRequest struct {
 	PodNameFilter     string `json:"podNameFilter,omitempty"`
 	ContainerFilter   string `json:"containerFilter,omitempty"`
 	IncludeTerminated bool   `json:"includeTerminated"`
-	IncludePrevious   bool   `json:"includePrevious"` // smart previous-instance dump (proto field 9)
-	MaxPods           int32  `json:"maxPods"`
-	SinceTime         string `json:"sinceTime,omitempty"` // ISO timestamp (now - X minutes)
+	IncludePrevious   bool   `json:"includePrevious"`     // smart previous-instance dump (proto field 9)
+	SinceTime         string `json:"sinceTime,omitempty"` // see WatchPodLogsRequest
+	SinceSeconds      int64  `json:"sinceSeconds,omitempty"`
 	TimeoutSeconds    int32  `json:"timeoutSeconds,omitempty"`
 	// subId-scoped lifecycle. See WatchPodLogsRequest comment.
 	SubscriptionID  string `json:"subscriptionId"`
@@ -190,7 +192,6 @@ func (b *ScoutBackend) WatchControllerLogs(req WatchControllerLogsRequest) error
 			PodNameFilter:     req.PodNameFilter,
 			ContainerFilter:   req.ContainerFilter,
 			IncludeTerminated: req.IncludeTerminated,
-			MaxPods:           req.MaxPods,
 		})
 		if err != nil {
 			if ctx.Err() == nil {
@@ -232,6 +233,7 @@ func podLogOptions(req WatchPodLogsRequest) *scoutv1.LogOptions {
 	options := &scoutv1.LogOptions{
 		TailLines: req.TailLines, Follow: req.Follow, Timestamps: req.Timestamps,
 		Previous: req.Previous, IncludePrevious: req.IncludePrevious, TimeoutSeconds: req.TimeoutSeconds,
+		SinceSeconds: req.SinceSeconds,
 	}
 	if t, err := time.Parse(time.RFC3339Nano, req.SinceTime); err == nil {
 		options.SinceTime = timestamppb.New(t)
@@ -243,6 +245,7 @@ func controllerLogOptions(req WatchControllerLogsRequest) *scoutv1.LogOptions {
 	options := &scoutv1.LogOptions{
 		TailLines: req.TailLines, Follow: req.Follow, Timestamps: req.Timestamps,
 		IncludePrevious: req.IncludePrevious, TimeoutSeconds: req.TimeoutSeconds,
+		SinceSeconds: req.SinceSeconds,
 	}
 	if t, err := time.Parse(time.RFC3339Nano, req.SinceTime); err == nil {
 		options.SinceTime = timestamppb.New(t)
@@ -283,6 +286,7 @@ func mapLogEntry(entry *scoutv1.LogEntry) LogEntry {
 		ErrorCode:        mapErrorCode(entry.ErrorCode),
 		ReconnectAttempt: entry.ReconnectAttempt,
 		LinesMissed:      entry.LinesMissed,
+		Resumed:          entry.Resumed,
 		PodLifecycle:     mapPodLifecycle(entry.PodLifecycle),
 	}
 }
@@ -304,6 +308,8 @@ func mapLogEventType(eventType scoutv1.LogEntry_EventType) string {
 		return "POD_REMOVED"
 	case scoutv1.LogEntry_EVENT_TYPE_CONTROLLER_DELETED:
 		return "CONTROLLER_DELETED"
+	case scoutv1.LogEntry_EVENT_TYPE_GAP:
+		return "GAP"
 	default:
 		return "LOG"
 	}

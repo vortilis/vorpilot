@@ -3,10 +3,12 @@
  *
  * Registers a keyboard layer when dialog is open.
  * Handles Escape (cancel) and Enter (confirm from any element, including text inputs;
- * with enterOnFocusedButton: 'click', Enter on a focused plain button presses it).
+ * with enterOnFocusedButton: 'click', Enter on a focused plain button presses it, and
+ * always on an element with data-own-enter).
  * A menu open inside the dialog gets every key.
  * Arrow keys are passed through to input elements that own them (cursor movement,
- * number inc/dec, radio group navigation), and blocked everywhere else.
+ * number inc/dec, radio group navigation, tabs), and blocked everywhere else; left and
+ * right go to onArrow when the dialog has it.
  * Tab is passed through for browser focus-trap handling.
  * All other keys are blocked to prevent table/global action leaking.
  *
@@ -115,6 +117,8 @@ export function useDialogKeyboard(options: DialogKeyboardOptions) {
       if (options.enterOnFocusedButton === 'click' && focused?.tagName === 'BUTTON' && !focused.getAttribute('role')) {
         return 'pass' // the browser presses the focused button
       }
+      // A line that opens to show more: Enter there must not run the action
+      if (focused?.hasAttribute('data-own-enter')) return 'pass'
       options.onConfirm()
       return true
     }
@@ -155,6 +159,10 @@ export function useDialogKeyboard(options: DialogKeyboardOptions) {
       if (isArrowKeyTarget()) {
         return false // pass through: cursor movement, number inc/dec, radio/select navigation
       }
+      // Tabs move by them; 'pass' keeps them from the page all the same.
+      if (focused?.getAttribute('role') === 'tab') return 'pass'
+      if (key === 'ArrowLeft') options.onArrow?.('previous')
+      if (key === 'ArrowRight') options.onArrow?.('next')
       return true // block: prevent leaking to table layer
     }
 

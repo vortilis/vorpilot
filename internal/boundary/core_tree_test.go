@@ -49,9 +49,6 @@ var maintainerOnly = []string{
 	".claude",
 	".env.example",
 	"scripts/audit",
-	"scripts/lint-changes.py",
-	"scripts/install-git-hooks.sh",
-	"scripts/pre-commit",
 }
 
 // overlayLinks are the only links a working tree of the core may hold: an

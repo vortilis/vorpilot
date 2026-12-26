@@ -2,7 +2,8 @@
 // client: WatchExecOutput streams the command's own exit code as one
 // ExitEvent with no ErrorEvent before it, and a lost status as one
 // non-recoverable ErrorEvent; an exit is classified as a deleted pod only when
-// the pod is gone, not when reading it failed; a closing session's exit reads
+// the pod is gone, not when reading it failed; a kill in a debug container
+// names the container's end, not memory; a closing session's exit reads
 // no pod, and a terminal Scout closed says why (SESSION_CLOSED).
 package service
 
@@ -208,6 +209,28 @@ func TestIdleSpan(t *testing.T) {
 		0:                "a while",
 	} {
 		assert.Equal(t, want, idleSpan(ttl), "ttl %s", ttl)
+	}
+}
+
+// A debug container that ends kills its terminals; that is not an
+// out-of-memory kill, whatever state the kubelet has reported so far.
+func TestClassifyExitReason_KilledInADebugContainer(t *testing.T) {
+	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "x", Namespace: "default"}, Spec: corev1.PodSpec{
+		Containers:          []corev1.Container{{Name: "app"}},
+		EphemeralContainers: []corev1.EphemeralContainer{{EphemeralContainerCommon: corev1.EphemeralContainerCommon{Name: "debugger-a"}}},
+	}}
+	for container, want := range map[string]string{
+		"debugger-a": "the debug container may have ended",
+		"app":        "likely OOMKilled",
+	} {
+		es, err := session.NewExecSession(context.Background(), &session.ExecConfig{
+			ClusterName: "c", Namespace: "default", PodName: "x", Container: container, Command: []string{"sh"},
+			Clientset: fake.NewSimpleClientset(pod), RestConfig: &rest.Config{Host: "https://localhost:6443"}, SkipExecutorSetup: true,
+		})
+		require.NoError(t, err)
+		reason, message := (&SessionService{}).classifyExitReason(137, es, context.Background())
+		assert.Equal(t, pbv1.ExitReason_EXIT_REASON_SIGNAL, reason, container)
+		assert.Contains(t, message, want, container)
 	}
 }
 

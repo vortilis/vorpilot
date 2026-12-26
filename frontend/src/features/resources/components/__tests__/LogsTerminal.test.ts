@@ -13,15 +13,19 @@
  *
  * Coverage targets:
  * - mount calls attach() + replays existing logs (isReconnect=false branch)
- * - mount on reconnect (isReconnect=true) does NOT replay
+ * - mount on a terminal that is there already clears it and replays
  * - onUnmounted triggers detach()
  * - prop change (logs grows) writes the delta only
  * - prop change (logs shrinks → pod/filter switch) triggers clear + replay
  * - wrapLines prop change calls setWordWrap
  * - exposed clear() resets the identity cursor
+ *
+ * What the lines look like in the terminal, and where the reader stays, is in
+ * LogsTerminal.xterm.test.ts, with xterm's own buffer.
  */
 import { describe, test, expect, beforeEach, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
+import { defineComponent, h, KeepAlive, ref } from 'vue'
 import { setActivePinia, createPinia } from 'pinia'
 import type { LogEntry } from '@/services/adapters/types'
 
@@ -48,12 +52,26 @@ interface MockStore {
   serialize: ReturnType<typeof vi.fn>
   getTerminal: ReturnType<typeof vi.fn>
   copySelection: ReturnType<typeof vi.fn>
+  sizes: Record<string, { cols: number; limit: number }>
+  setColumns: ReturnType<typeof vi.fn>
+  setScrollback: ReturnType<typeof vi.fn>
+  refit: ReturnType<typeof vi.fn>
+  whenWritten: ReturnType<typeof vi.fn>
+  linesHeld: ReturnType<typeof vi.fn>
+  linesFromTop: ReturnType<typeof vi.fn>
+  scrollToLine: ReturnType<typeof vi.fn>
 }
 
 let mockStore: MockStore
 
 vi.mock('@/stores/xtermLogsStore', () => ({
   useXtermLogsStore: () => mockStore,
+}))
+
+const density = ref(2)
+vi.mock('@vueuse/core', async (original) => ({
+  ...await original<typeof import('@vueuse/core')>(),
+  useDevicePixelRatio: () => ({ pixelRatio: density }),
 }))
 
 // Avoid touching the real formatLog module — we don't care about formatting
@@ -96,6 +114,14 @@ function freshMockStore(opts: { isReconnect?: boolean } = {}): MockStore {
     serialize: vi.fn(() => 'serialized'),
     getTerminal: vi.fn(() => ({ getSelection: () => 'selected line' })),
     copySelection: vi.fn(async () => {}),
+    sizes: { 'tab-1': { cols: 80, limit: 1000 } },
+    setColumns: vi.fn(),
+    setScrollback: vi.fn(),
+    refit: vi.fn(),
+    whenWritten: vi.fn(),
+    linesHeld: vi.fn(() => 0),
+    linesFromTop: vi.fn(() => null),
+    scrollToLine: vi.fn(),
   }
 }
 
@@ -152,17 +178,51 @@ describe('LogsTerminal', () => {
     wrapper.unmount()
   })
 
-  test('onMounted with isReconnect=true does NOT replay logs', async () => {
+  test('a terminal kept from an earlier mount is cleared and written anew', async () => {
+    // A collapsed bottom panel unmounts the component and keeps the terminal,
+    // with the lines of a stream that is over.
     mockStore = freshMockStore({ isReconnect: true })
     const logs = [makeEntry('line-1'), makeEntry('line-2')]
     const wrapper = mount(LogsTerminal, { props: defaultProps({ logs }) })
     await flushPromises()
 
     expect(mockStore.attach).toHaveBeenCalledTimes(1)
-    // Reconnect path: replayAll() skipped — scrollback survives in xterm.
-    expect(mockStore.write).not.toHaveBeenCalled()
-    // setWordWrap still applied (applyOptions runs on every mount).
+    expect(mockStore.clear).toHaveBeenCalledTimes(1)
+    expect(mockStore.write).toHaveBeenCalledWith('tab-1', 'line-1\r\nline-2\r\n')
     expect(mockStore.setWordWrap).toHaveBeenCalledWith('tab-1', false)
+
+    wrapper.unmount()
+  })
+
+  test('a screen of another density: the terminal is fitted again', async () => {
+    const wrapper = mount(LogsTerminal, { props: defaultProps() })
+    await flushPromises()
+    vi.useFakeTimers()
+    density.value = 1
+    await flushPromises()
+    vi.advanceTimersByTime(150)
+    vi.useRealTimers()
+    expect(mockStore.refit).toHaveBeenCalledWith('tab-1')
+    wrapper.unmount()
+  })
+
+  test('a tab shown again gets its terminal attached again', async () => {
+    const shown = ref(true)
+    const wrapper = mount(defineComponent({
+      setup: () => () => h(KeepAlive, () => (shown.value ? h(LogsTerminal, defaultProps()) : null)),
+    }))
+    await flushPromises()
+    expect(mockStore.attach).toHaveBeenCalledTimes(1)
+
+    shown.value = false
+    await flushPromises()
+    expect(mockStore.detach).toHaveBeenCalledTimes(1)
+    mockStore.clear.mockClear()
+
+    shown.value = true
+    await flushPromises()
+    expect(mockStore.attach).toHaveBeenCalledTimes(2)
+    expect(mockStore.clear).not.toHaveBeenCalled() // the scrollback is intact
 
     wrapper.unmount()
   })
@@ -213,6 +273,7 @@ describe('LogsTerminal', () => {
 
     expect(mockStore.write).toHaveBeenCalledTimes(1) // initial replay
     mockStore.write.mockClear()
+    mockStore.clear.mockClear()
 
     // Simulate a flushLogs step that appends 2 new entries and trims the
     // oldest two to keep length at 3 -- length is unchanged (3 == 3) but the

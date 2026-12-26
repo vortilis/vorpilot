@@ -31,6 +31,7 @@ import BulkProgressDialog, { type ItemProgress } from '@/components/BulkProgress
 import ScaleDialog from '@/components/ScaleDialog.vue'
 import ResumeWorkloadsDialog from '@/components/ResumeWorkloadsDialog.vue'
 import AffinityDialog from '@/features/resources/affinity/AffinityDialog.vue'
+import DebugContainerDialog from '@/features/resources/debugContainer/DebugContainerDialog.vue'
 import { RESUME_WORKLOADS_DIALOG } from '@/services/resourceActions-suspend'
 import SetImageDialog from '@/components/SetImageDialog.vue'
 import SetEnvDialog from '@/components/SetEnvDialog.vue'
@@ -56,6 +57,7 @@ import {
 } from '@/composables/namespace'
 import type { DrainOptions } from '@/services/adapters/types'
 import type { ResourceRef } from '@/composables/keyboard/types'
+import type { DeployPreviewView } from '@/lib/deployPreview'
 import { kubectlTargetOf } from '@/lib/kubectlEquivalent'
 import { COMPARE_WITH_DIALOG, type CompareSide } from '@/lib/resourceCompare'
 import CompareWithDialog from './CompareWithDialog.vue'
@@ -237,6 +239,18 @@ async function handleSetImageConfirm(containerName: string, image: string): Prom
   await runWithBulkProgress(`Updating image for ${resource.name}`, [resource], (signal) =>
     workloadAction.executeSetImage([resource], containerName, image, onWorkloadUpdate, signal))
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Debug Container Dialog (runs and resolves itself; mounted per opening)
+// ─────────────────────────────────────────────────────────────────────────────
+
+const debugContext = computed(() =>
+  store.getCustomDialog<{ resource: ResourceRef; container?: string }>('action.debug')?.context
+)
+const debugDialogKey = computed(() => {
+  const { resource, container } = debugContext.value ?? {}
+  return [resource?.clusterId, resource?.namespace, resource?.name, container].join('\u0000')
+})
 
 // ─────────────────────────────────────────────────────────────────────────────
 // SetEnv Dialog
@@ -647,6 +661,7 @@ router.afterEach(() => {
   store.closeCustomDialog('action.setImage')
   store.closeCustomDialog('action.setEnv')
   store.closeCustomDialog('action.affinity')
+  store.closeCustomDialog('action.debug')
   store.closeCustomDialog('action.label')
   store.closeCustomDialog('action.delete')
   store.closeCustomDialog('action.portForward')
@@ -677,6 +692,7 @@ router.afterEach(() => {
     :checked="store.checkboxState"
     :kubectl-commands="store.confirmState.kubectlCommands ? [...store.confirmState.kubectlCommands] : undefined"
     :cluster-warnings="store.confirmState.clusterWarnings ? [...store.confirmState.clusterWarnings] : undefined"
+    :deploy-preview="(store.confirmState.deployPreview as DeployPreviewView | undefined)"
     @update:checked="store.setCheckboxState"
     @confirm="handleConfirm"
     @secondary="handleConfirmSecondary"
@@ -721,6 +737,12 @@ router.afterEach(() => {
   <!-- Resume Workloads Dialog (reads and resolves its own store entry) -->
   <ResumeWorkloadsDialog />
   <AffinityDialog />
+  <DebugContainerDialog
+    v-if="debugContext"
+    :key="debugDialogKey"
+    :resource="debugContext.resource"
+    :container="debugContext.container"
+  />
 
   <!-- SetImage Dialog -->
   <SetImageDialog

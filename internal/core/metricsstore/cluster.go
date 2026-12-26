@@ -45,6 +45,8 @@ type Cluster interface {
 	Nodes(ctx context.Context) (*nodeIndex, error)
 	// WorkloadReader finds an object's pods for its history (workloads.go).
 	WorkloadReader
+	// NodeLabelReader reads the nodes' labels and sizes (node_labels.go).
+	NodeLabelReader
 }
 
 // kubeCluster reads through one cluster's clientset.
@@ -114,23 +116,41 @@ func (k *kubeCluster) ListCustom(ctx context.Context, path string, limit int64) 
 
 func (k *kubeCluster) Nodes(ctx context.Context) (*nodeIndex, error) {
 	index := &nodeIndex{names: make(map[string]bool), byAddress: make(map[string]string)}
+	err := k.eachNode(ctx, func(node *corev1.Node) {
+		index.names[node.Name] = true
+		for _, address := range node.Status.Addresses {
+			if address.Address != "" {
+				index.byAddress[address.Address] = node.Name
+			}
+		}
+	})
+	if err != nil {
+		return nil, err
+	}
+	return index, nil
+}
+
+func (k *kubeCluster) NodeFacts(ctx context.Context) (map[string]NodeFacts, error) {
+	facts := make(map[string]NodeFacts)
+	if err := k.eachNode(ctx, func(node *corev1.Node) { facts[node.Name] = newNodeFacts(node) }); err != nil {
+		return nil, err
+	}
+	return facts, nil
+}
+
+// eachNode visits every node, page by page.
+func (k *kubeCluster) eachNode(ctx context.Context, visit func(*corev1.Node)) error {
 	options := metav1.ListOptions{Limit: nodeListPage}
 	for {
 		list, err := k.client.CoreV1().Nodes().List(ctx, options)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		for i := range list.Items {
-			node := &list.Items[i]
-			index.names[node.Name] = true
-			for _, address := range node.Status.Addresses {
-				if address.Address != "" {
-					index.byAddress[address.Address] = node.Name
-				}
-			}
+			visit(&list.Items[i])
 		}
 		if list.Continue == "" {
-			return index, nil
+			return nil
 		}
 		options.Continue = list.Continue
 	}

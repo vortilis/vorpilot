@@ -232,6 +232,16 @@ for case_eg in "" "--set gateway.envoyGateway.enabled=false"; do
     { echo "✗ headers: the internal Envoy keeps header names with an underscore ($case_eg)"; fail=1; }
 done
 
+# A test build's version (X.Y.Z+build): Kubernetes takes no "+" in a label.
+build_dir="$(mktemp -d)"
+helm package "$CHART" --version 0.1.0+build-1 --app-version 0.1.0+build-1 -d "$build_dir" >/dev/null
+labels="$(helm template vpce "$build_dir/vpce-0.1.0+build-1.tgz" -n "$NAMESPACE" -f "$CI/minimal-values.yaml" \
+  --set scout.image.tag=t --set frontend.image.tag=t | grep -E '^ +(app\.kubernetes\.io/version|helm\.sh/chart): ')"
+rm -rf "$build_dir"
+if [ -z "$labels" ] || grep -qF '+' <<<"$labels"; then
+  echo "✗ a version with build metadata gives labels Kubernetes refuses: $labels"; fail=1
+fi
+
 # Kubernetes: the oldest a supported Envoy Gateway line runs on.
 if out="$(helm template vpce "$CHART" -n "$NAMESPACE" -f "$CI/minimal-values.yaml" --kube-version 1.32.9 2>&1)"; then
   echo "✗ the chart renders for Kubernetes 1.32"; fail=1

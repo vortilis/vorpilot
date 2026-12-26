@@ -33,7 +33,7 @@ import (
 // invalid selectors (test setup error).
 func makeFilters(t *testing.T, labelSel, fieldSel string) *ResourceFilters {
 	t.Helper()
-	rf, err := NewResourceFilters(labelSel, fieldSel, "", "")
+	rf, err := NewResourceFilters(labelSel, fieldSel, "")
 	if err != nil {
 		t.Fatalf("NewResourceFilters(%q, %q) error: %v", labelSel, fieldSel, err)
 	}

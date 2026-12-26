@@ -28,119 +28,49 @@ var (
 	errCredentialUnavailable = clusteraccess.Mark(clusteraccess.ErrUnavailable, "remote access credential is unavailable")
 )
 
-func requireReconnectBeforeLog(t *testing.T, output <-chan *LogLine) *LogLine {
-	t.Helper()
-	timer := time.NewTimer(4 * time.Second)
-	defer timer.Stop()
-	sawReconnect := false
-	for {
-		select {
-		case line, ok := <-output:
-			require.True(t, ok, "pod log stream closed before recovery")
-			if line.EventType == EventTypeReconnected {
-				sawReconnect = true
-				continue
-			}
-			if line.EventType != EventTypeLog {
-				continue
-			}
-			require.True(t, sawReconnect, "live log arrived before RECONNECTED")
-			return line
-		case <-timer.C:
-			t.Fatal("pod log stream did not recover with the current client")
-			return nil
-		}
+// The client of the first attempts is stale: its log requests are refused. The
+// stream takes a current one for every attempt and goes on with it.
+func TestPodLoggerStreamRecoversWithTheCurrentClient(t *testing.T) {
+	tests := []struct {
+		name      string
+		refusal   int
+		mayRotate bool
+	}{
+		{"an unavailable credential", http.StatusServiceUnavailable, false},
+		{"a 401 of a credential that rotates", http.StatusUnauthorized, true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			stale := newFakeKubelet(t, appPod())
+			stale.start("web-1", "app")
+			stale.refuse(test.refusal, test.refusal, test.refusal)
+			fresh := newFakeKubelet(t, appPod())
+			fresh.write(fresh.start("web-1", "app"), at(0, 0), "one")
+			var acquired atomic.Int32
+			lines := watchPod(t, stale, fastLogger(), func(c *StreamConfig) {
+				c.CredentialMayRotate = test.mayRotate
+				c.ClientForAttempt = func(context.Context) (kubernetes.Interface, error) {
+					if acquired.Add(1) <= 2 {
+						return stale, nil
+					}
+					return fresh, nil
+				}
+			})
+			lines.settled("one")
+			require.Len(t, stale.sentRequests(), 1)
+			require.Equal(t, EventTypeReconnected, lines.all()[0].EventType, "the client is told before the first line")
+		})
 	}
 }
 
-func TestPodLoggerReconnectUsesCurrentClient(t *testing.T) {
-	stale := fake.NewSimpleClientset()
-	freshPod := testPod()
-	freshPod.Status.ContainerStatuses = []corev1.ContainerStatus{{
-		Name: "app", State: corev1.ContainerState{Running: &corev1.ContainerStateRunning{}},
-	}}
-	fresh := fake.NewSimpleClientset(freshPod)
-	stream := newStream(stale, false)
-	var acquired atomic.Int32
-	stream.Config.ClientForAttempt = func(context.Context) (kubernetes.Interface, error) {
-		acquired.Add(1)
-		return fresh, nil
-	}
+func TestARefusedCredentialIsTerminal(t *testing.T) {
+	k := newFakeKubelet(t, appPod())
+	k.start("web-1", "app")
+	k.refuse(http.StatusUnauthorized)
+	watchPod(t, k, fastLogger()).requireClosed(ErrorCodeAuthenticationFailed)
+
 	pl := NewPodLogger(testLogsConfig(), nil)
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-
-	ok, _, code := pl.attemptReconnect(ctx, stream, freshPod, "app")
-	require.True(t, ok)
-	require.Equal(t, ErrorCodeUnspecified, code)
-	require.Positive(t, acquired.Load())
-}
-
-func TestPodLoggerStreamRecoversAfterAccessClientRollover(t *testing.T) {
-	pod := testPod()
-	pod.Spec.Containers = []corev1.Container{{Name: "app"}}
-	pod.Status.ContainerStatuses = []corev1.ContainerStatus{{
-		Name: "app", State: corev1.ContainerState{Running: &corev1.ContainerStateRunning{}},
-	}}
-	stale := &errLogClient{
-		Interface:  fake.NewSimpleClientset(pod),
-		statusCode: http.StatusServiceUnavailable,
-		body:       "remote access credential is unavailable",
-	}
-	fresh := fake.NewSimpleClientset(pod)
-	var acquired atomic.Int32
-	provider := func(context.Context) (kubernetes.Interface, error) {
-		if acquired.Add(1) <= 2 {
-			return stale, nil
-		}
-		return fresh, nil
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	pl := NewPodLogger(testLogsConfig(), nil)
-	stream, err := pl.StreamLogs(ctx, StreamConfig{
-		Client: stale, ClientForAttempt: provider,
-		ClusterID: "remote", Namespace: "default", PodName: pod.Name, Container: "app",
-		Follow: true, Context: ctx,
-	})
-	require.NoError(t, err)
-	defer stream.Close()
-	require.Contains(t, requireReconnectBeforeLog(t, stream.Output).Message, "fake logs")
-	require.GreaterOrEqual(t, acquired.Load(), int32(4))
-}
-
-func TestPodLoggerRotating401RecoversButDirect401IsTerminal(t *testing.T) {
-	pod := testPod()
-	pod.Spec.Containers = []corev1.Container{{Name: "app"}}
-	pod.Status.ContainerStatuses = []corev1.ContainerStatus{{
-		Name: "app", State: corev1.ContainerState{Running: &corev1.ContainerStateRunning{}},
-	}}
-	stale := &errLogClient{Interface: fake.NewSimpleClientset(pod), statusCode: http.StatusUnauthorized, body: "Unauthorized"}
-	fresh := fake.NewSimpleClientset(pod)
-	var acquired atomic.Int32
-	provider := func(context.Context) (kubernetes.Interface, error) {
-		if acquired.Add(1) <= 2 {
-			return stale, nil
-		}
-		return fresh, nil
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	pl := NewPodLogger(testLogsConfig(), nil)
-	stream, err := pl.StreamLogs(ctx, StreamConfig{
-		Client: stale, ClientForAttempt: provider, CredentialMayRotate: true,
-		ClusterID: "remote-test", Namespace: "default", PodName: pod.Name, Container: "app",
-		Follow: true, Context: ctx,
-	})
-	require.NoError(t, err)
-	defer stream.Close()
-	requireReconnectBeforeLog(t, stream.Output)
-	require.GreaterOrEqual(t, acquired.Load(), int32(4))
-
-	code, permanent := pl.classifyStreamError(ctx, StreamConfig{CredentialMayRotate: false}, "app", errors.New("Unauthorized"))
-	require.Equal(t, ErrorCodeAuthenticationFailed, code)
-	require.True(t, permanent)
-	code, permanent = pl.classifyStreamError(ctx, StreamConfig{CredentialMayRotate: true}, "app", errCredentialRevoked)
+	code, permanent := pl.classifyStreamError(StreamConfig{CredentialMayRotate: true}, errCredentialRevoked)
 	require.Equal(t, ErrorCodeAuthenticationFailed, code)
 	require.True(t, permanent)
 }
@@ -217,7 +147,7 @@ func TestPodWatcherStopWaitsForDispatchedCallbacks(t *testing.T) {
 	pw := &PodWatcher{ctx: ctx, cancel: cancel}
 	started := make(chan struct{})
 	release := make(chan struct{})
-	pw.runCallback(func() {
+	go pw.runCallback(func() {
 		close(started)
 		<-release
 	})

@@ -94,6 +94,19 @@ export const resourceActionHotkeys: readonly HotkeyDefinition[] = [
     showInToolbar: true,
   },
   {
+    id: 'action.debug',
+    keys: ['KeyG'],
+    modifiers: { shift: true },
+    label: 'Debug',
+    description: 'Add a debug container to pod and open a terminal in it',
+    context: 'resource-action',
+    category: 'Actions',
+    icon: 'Bug',
+    resourceTypes: ['pods'],
+    supportsBulk: false,
+    showInToolbar: true,
+  },
+  {
     id: 'action.describe',
     keys: [], // No hotkey registration — Enter (table.open) already navigates to detail
     label: 'Describe',

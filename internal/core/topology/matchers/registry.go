@@ -13,6 +13,7 @@ func NewDefaultRegistry() *topology.MatcherRegistry {
 	registry.Register(NewWorkloadMatcher())
 	registry.Register(NewServiceMatcher())
 	registry.Register(NewIngressMatcher())
+	registry.Register(NewGatewayMatcher())
 	registry.Register(NewEndpointSliceMatcher())
 	registry.Register(NewConfigMatcher())
 	registry.Register(NewStorageMatcher())

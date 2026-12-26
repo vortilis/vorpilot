@@ -1,6 +1,6 @@
-// actions.go — the Wails bridge of ActionService's manifest operations
-// (GetManifest, ApplyManifest, PatchResource): it calls the in-process Scout and
-// turns the proto responses into the maps the frontend's ScoutClientAdapter
+// actions.go — the Wails bridge of ActionService's unary operations
+// (GetManifest, ApplyManifest, PatchResource, AddDebugContainer): it calls the
+// in-process Scout and turns the proto responses into the maps the frontend's ScoutClientAdapter
 // reads. Optional fields of an apply result (reason, fieldErrors, the API
 // server's warnings) are set only when present, so the frontend sees undefined
 // for "none" on both transports — the gRPC-Web adapter maps proto3 zero values
@@ -147,6 +147,12 @@ func (b *ScoutBackend) GetManifest(
 	}, nil
 }
 
+// ConfirmedPreview is the preview of one document the user agreed to.
+type ConfirmedPreview struct {
+	DocumentIndex int32  `json:"documentIndex"`
+	Digest        string `json:"digest"`
+}
+
 // ApplyManifest applies YAML/JSON manifest to cluster
 //
 // Parameters:
@@ -154,9 +160,12 @@ func (b *ScoutBackend) GetManifest(
 //   - manifest: YAML/JSON manifest string (supports multi-doc YAML)
 //   - dryRun: Validate only, don't apply (default: false)
 //   - force: Force apply, resolve field conflicts (default: false)
-//   - fieldManager: SSA field manager name (empty = Scout default from env/config)
 //   - mode: apply strategy "SERVER_SIDE_APPLY" (default, also ""), "UPDATE" (full PUT)
 //     or "CREATE" (create only); anything else is an error
+//   - fromExport: the manifest was read in export mode; "UPDATE" and removeMissing keep what
+//     that mode hides
+//   - removeMissing: remove what we wrote before and the manifest no longer has
+//   - confirmed: the previews of the dry-run the user agreed to
 //
 // Returns: map with "success" (bool), "status" (string), "message" (string), "resourceVersion" (string),
 // and "conflicts" ([]map of fieldPath/manager) on a force=false SSA conflict.
@@ -165,8 +174,10 @@ func (b *ScoutBackend) ApplyManifest(
 	manifest string,
 	dryRun bool,
 	force bool,
-	fieldManager string,
 	mode string,
+	fromExport bool,
+	removeMissing bool,
+	confirmed []ConfirmedPreview,
 ) (map[string]interface{}, error) {
 	ctx := context.Background()
 
@@ -174,13 +185,19 @@ func (b *ScoutBackend) ApplyManifest(
 	if err != nil {
 		return nil, err
 	}
+	previews := make([]*scoutv1.ConfirmedPreview, 0, len(confirmed))
+	for _, preview := range confirmed {
+		previews = append(previews, &scoutv1.ConfirmedPreview{DocumentIndex: preview.DocumentIndex, Digest: preview.Digest})
+	}
 	resp, err := b.actionClient.ApplyManifest(ctx, &scoutv1.ApplyManifestRequest{
-		ClusterId:    clusterId,
-		Manifest:     manifest,
-		DryRun:       dryRun,
-		Force:        force,
-		FieldManager: fieldManager, // pass-through: empty = Scout resolves from env/default
-		Mode:         applyMode,
+		ClusterId:     clusterId,
+		Manifest:      manifest,
+		DryRun:        dryRun,
+		Force:         force,
+		Mode:          applyMode,
+		FromExport:    fromExport,
+		RemoveMissing: removeMissing,
+		Confirmed:     previews,
 	})
 	if err != nil {
 		return nil, err
@@ -245,7 +262,44 @@ func mapApplyResult(r *scoutv1.ResourceApplyResult) map[string]interface{} {
 	if r.WarningsOmitted > 0 {
 		result["warningsOmitted"] = r.WarningsOmitted
 	}
+	// What the object loses and keeps, of a removeMissing apply.
+	if r.Preview != nil {
+		result["preview"] = mapDeployPreview(r.Preview)
+	}
 	return result
+}
+
+// mapDeployPreview maps a document's preview for the Wails bridge. Every list
+// is there, empty or not; replicas only when they change.
+func mapDeployPreview(p *scoutv1.DeployPreview) map[string]interface{} {
+	lists := make([]map[string]interface{}, 0, len(p.ChangedLists))
+	for _, l := range p.ChangedLists {
+		lists = append(lists, map[string]interface{}{"path": l.Path, "from": l.From, "to": l.To})
+	}
+	kept := make([]map[string]interface{}, 0, len(p.KeptFields))
+	for _, k := range p.KeptFields {
+		kept = append(kept, map[string]interface{}{"manager": k.Manager, "count": k.Count, "paths": orEmpty(k.Paths)})
+	}
+	preview := map[string]interface{}{
+		"digest":            p.Digest,
+		"removedFields":     orEmpty(p.RemovedFields),
+		"removedOmitted":    p.RemovedOmitted,
+		"changedLists":      lists,
+		"keptFields":        kept,
+		"overriddenFields":  orEmpty(p.OverriddenFields),
+		"overriddenOmitted": p.OverriddenOmitted,
+	}
+	if p.Replicas != nil {
+		preview["replicas"] = map[string]interface{}{"from": p.Replicas.From, "to": p.Replicas.To}
+	}
+	return preview
+}
+
+func orEmpty(paths []string) []string {
+	if paths == nil {
+		return []string{}
+	}
+	return paths
 }
 
 // PatchResource applies a minimal RFC-7386 merge / RFC-6902 JSON patch to a single resource.
@@ -258,13 +312,11 @@ func mapApplyResult(r *scoutv1.ResourceApplyResult) map[string]interface{} {
 //   - patchType: "MERGE" (default) or "JSON"
 //   - patch: minimal patch body (NEVER a full object)
 //   - dryRun: validate only
-//   - fieldManager: SSA field manager name (empty = Scout default)
 func (b *ScoutBackend) PatchResource(
 	clusterId, namespace, resourceType, name string,
 	patchType string,
 	patch string,
 	dryRun bool,
-	fieldManager string,
 ) (map[string]interface{}, error) {
 	ctx := context.Background()
 
@@ -275,10 +327,9 @@ func (b *ScoutBackend) PatchResource(
 			ResourceType: resourceType,
 			Name:         name,
 		},
-		PatchType:    mapPatchType(patchType),
-		Patch:        []byte(patch),
-		DryRun:       dryRun,
-		FieldManager: fieldManager,
+		PatchType: mapPatchType(patchType),
+		Patch:     []byte(patch),
+		DryRun:    dryRun,
 	})
 	if err != nil {
 		return nil, err
@@ -291,5 +342,58 @@ func (b *ScoutBackend) PatchResource(
 	return map[string]interface{}{
 		"object":          object,
 		"resourceVersion": resp.ResourceVersion,
+	}, nil
+}
+
+// debugProfiles are the frontend's names of the debug container profiles.
+var debugProfiles = map[string]scoutv1.DebugProfile{
+	"automatic":    scoutv1.DebugProfile_DEBUG_PROFILE_AUTOMATIC,
+	"general":      scoutv1.DebugProfile_DEBUG_PROFILE_GENERAL,
+	"baseline":     scoutv1.DebugProfile_DEBUG_PROFILE_BASELINE,
+	"restricted":   scoutv1.DebugProfile_DEBUG_PROFILE_RESTRICTED,
+	"networkAdmin": scoutv1.DebugProfile_DEBUG_PROFILE_NETWORK_ADMIN,
+}
+
+// debugProfileName is the frontend's name of a profile; "" for one it does not
+// know.
+func debugProfileName(profile scoutv1.DebugProfile) string {
+	for name, p := range debugProfiles {
+		if p == profile {
+			return name
+		}
+	}
+	return ""
+}
+
+// AddDebugContainer adds an ephemeral debug container to a running pod.
+// Returns {containerName, podUid, appliedProfile} once the API server accepted
+// it. The raw gRPC error is returned as is: the frontend reads its text.
+func (b *ScoutBackend) AddDebugContainer(
+	clusterId, namespace, podName string,
+	image, targetContainer, profile string,
+	lifetimeSeconds int32,
+) (map[string]interface{}, error) {
+	// An unknown name is refused, never replaced by a profile with other
+	// permissions.
+	requested, known := debugProfiles[profile]
+	if !known {
+		return nil, fmt.Errorf("unknown debug profile %q", profile)
+	}
+	resp, err := b.actionClient.AddDebugContainer(context.Background(), &scoutv1.AddDebugContainerRequest{
+		ClusterId:       clusterId,
+		Namespace:       namespace,
+		PodName:         podName,
+		Image:           image,
+		TargetContainer: targetContainer,
+		Profile:         requested,
+		LifetimeSeconds: lifetimeSeconds,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return map[string]interface{}{
+		"containerName":  resp.ContainerName,
+		"podUid":         resp.PodUid,
+		"appliedProfile": debugProfileName(resp.AppliedProfile),
 	}, nil
 }

@@ -406,6 +406,7 @@ var remoteMechanicsAllowed = map[string][]string{
 	"internal/app/extension_test.go": {"scout.v1.AgentEnrollmentAdminService"},
 	// AKS names a node's pool in these labels (the upgrade check reads them).
 	"internal/core/upgrade/platform.go": {`"kubernetes.azure.com/agentpool"`, `"agentpool"`},
+	"internal/core/nodeprice/pool.go":   {`"kubernetes.azure.com/agentpool"`, `"agentpool"`},
 	// EKS add-ons and images AWS names with the word (the upgrade check
 	// recognises them).
 	"internal/core/upgrade/components.go": {

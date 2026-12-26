@@ -14,6 +14,7 @@ import {
   StopWatchResourceEvents,
   GetApiGroups,
   GetTopology,
+  CancelTopology,
   GetAllPermissions,
   GetPermissionsSummary,
   CheckCreateAccess,
@@ -42,7 +43,7 @@ import {
 } from '../../../wailsjs/go/backend/ScoutBackend'
 import { useSubscriptionLifecycle } from '@/composables/useSubscriptionLifecycle'
 import { cancelListenersLater } from './wails-listeners'
-import { DESKTOP_CREDENTIALS_REJECTED_MESSAGE, rejectsClusterCredentials } from './logStreamErrors'
+import { DESKTOP_CREDENTIALS_REJECTED_MESSAGE, invalidLogRequestMessage, rejectsClusterCredentials } from './logStreamErrors'
 import type {
   ApiGroupsResponse,
   CanPortForwardResult,
@@ -93,7 +94,8 @@ export function logWailsErrorEntry(error: { error: string; code?: string }): Log
   const rejected = error.code === 'FailedPrecondition' && rejectsClusterCredentials(error.error)
   return {
     eventType: 'ERROR', transportError: true, message: '',
-    errorMessage: rejected ? DESKTOP_CREDENTIALS_REJECTED_MESSAGE : error.error,
+    errorMessage: rejected ? DESKTOP_CREDENTIALS_REJECTED_MESSAGE
+      : error.code === 'InvalidArgument' ? invalidLogRequestMessage(error.error) : error.error,
     errorCode: rejected ? 'AUTHENTICATION_FAILED' : logWailsErrorCode(error.code),
   }
 }
@@ -102,6 +104,7 @@ function logWailsErrorCode(code?: string): LogEntry['errorCode'] | undefined {
   if (code === 'Unauthenticated') return 'AUTHENTICATION_FAILED'
   if (code === 'PermissionDenied') return 'PERMISSION_DENIED'
   if (code === 'NotFound') return 'POD_NOT_FOUND'
+  if (code === 'InvalidArgument') return 'INVALID_REQUEST'
   return undefined
 }
 
@@ -145,25 +148,20 @@ export function watchPodLogs(request: PodLogsRequest, callback: LogEntryCallback
   const cancelEvent = EventsOn(channelName, eventHandler)
   const cancelError = EventsOn(`${channelName}:error`, errorHandler)
 
-  // Calculate sinceTime from sinceSeconds (if provided)
-  let sinceTime: string | undefined = request.sinceTime
-  if (!sinceTime && request.sinceSeconds && request.sinceSeconds > 0) {
-    const since = new Date(Date.now() - request.sinceSeconds * 1000)
-    sinceTime = since.toISOString()
-  }
-
   // Start backend stream
   WatchPodLogs({
     clusterId: request.clusterId,
     namespace: request.namespace,
     podName: request.podName,
     containerName: request.containerName ?? '',
-    tailLines: request.tailLines ?? 0,  // 0 = use sinceSeconds instead
+    tailLines: request.tailLines ?? 0,  // 0 = all lines
     follow: request.follow ?? true,
     timestamps: request.timestamps ?? false,
     previous: request.previous ?? false,                // legacy — leave as-is
     includePrevious: request.includePrevious ?? false,
-    sinceTime: sinceTime ?? '',
+    sinceTime: request.sinceTime ?? '',
+    // Measured on the cluster's clock, not on this computer's.
+    sinceSeconds: request.sinceTime ? 0 : request.sinceSeconds ?? 0,
     timeoutSeconds: request.timeoutSeconds ?? 0,
     subscriptionId: subId,
     clientSessionId: lifecycle.clientSessionId,
@@ -221,28 +219,21 @@ export function watchControllerLogs(request: ControllerLogsRequest, callback: Lo
   const cancelEvent = EventsOn(channelName, eventHandler)
   const cancelError = EventsOn(`${channelName}:error`, errorHandler)
 
-  // Calculate sinceTime from sinceSeconds (if provided)
-  let sinceTime: string | undefined = request.sinceTime
-  if (!sinceTime && request.sinceSeconds && request.sinceSeconds > 0) {
-    const since = new Date(Date.now() - request.sinceSeconds * 1000)
-    sinceTime = since.toISOString()
-  }
-
   // Start backend stream
   WatchControllerLogs({
     clusterId: request.clusterId,
     namespace: request.namespace,
     controllerType: request.controllerType,
     controllerName: request.controllerName,
-    tailLines: request.tailLines ?? 0,  // 0 = use sinceSeconds instead
+    tailLines: request.tailLines ?? 0,  // 0 = all lines
     follow: request.follow ?? true,
     timestamps: request.timestamps ?? false,
     podNameFilter: request.podNameFilter ?? '',
     containerFilter: request.containerFilter ?? '',
     includeTerminated: request.includeTerminated ?? false,
     includePrevious: request.includePrevious ?? false,
-    maxPods: request.maxPods ?? 50,
-    sinceTime: sinceTime ?? '',
+    sinceTime: request.sinceTime ?? '',
+    sinceSeconds: request.sinceTime ? 0 : request.sinceSeconds ?? 0,  // see watchPodLogs
     timeoutSeconds: request.timeoutSeconds ?? 0,
     subscriptionId: subId,
     clientSessionId: lifecycle.clientSessionId,
@@ -380,13 +371,18 @@ export async function getApiGroups(clusterId: string): Promise<ApiGroupsResponse
 // DiscoveryService - Topology
 // ============================================================
 
-export async function getTopology(request: GetTopologyRequest): Promise<GetTopologyResponse> {
+export async function getTopology(request: GetTopologyRequest, signal?: AbortSignal): Promise<GetTopologyResponse> {
   console.log('[WailsAdapter] getTopology:', request.resourceType, request.namespace, request.name)
+
+  const requestId = crypto.randomUUID()
+  const cancel = () => { void CancelTopology(requestId) }
+  signal?.addEventListener('abort', cancel, { once: true })
 
   // Use type assertion - Wails generates classes with convertValues,
   // but we pass plain objects that work the same way
-   
+
   const resp = await GetTopology({
+    requestId,
     clusterId: request.clusterId,
     namespace: request.namespace,
     resourceType: request.resourceType,
@@ -404,7 +400,7 @@ export async function getTopology(request: GetTopologyRequest): Promise<GetTopol
       maxNodes: request.options.maxNodes ?? 100,
     } : undefined,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Wails-generated types expect class instances
-  } as any)
+  } as any).finally(() => signal?.removeEventListener('abort', cancel))
 
   console.log('[WailsAdapter] getTopology result: nodes=%d, edges=%d, errors=%d',
     resp.graph?.nodes?.length ?? 0,
@@ -417,6 +413,7 @@ export async function getTopology(request: GetTopologyRequest): Promise<GetTopol
   return {
     graph: resp.graph as GetTopologyResponse['graph'],
     errors: (resp.errors ?? []) as GetTopologyResponse['errors'],
+    policyCheck: resp.policyCheck,
   }
 }
 

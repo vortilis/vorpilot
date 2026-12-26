@@ -22,7 +22,7 @@ func TestNewOperationHandler(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	handler := NewOperationHandler(nil, nil, "", logger)
+	handler := NewOperationHandler(nil, nil, logger)
 	assert.NotNil(t, handler)
 	assert.NotNil(t, handler.logger)
 }

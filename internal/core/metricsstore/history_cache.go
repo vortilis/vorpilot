@@ -75,6 +75,10 @@ type historyCache struct {
 	slots map[string]*clusterSlots
 	// podSetBuilds: one build per object at a time; its own lock.
 	podSetBuilds singleflight.Group
+	// nodeLabels: the nodes' labels per cluster, reused for NodeLabelsTTL and
+	// dropped with the cluster; nodeLabelBuilds as podSetBuilds.
+	nodeLabels      map[string]*nodeLabelsEntry
+	nodeLabelBuilds singleflight.Group
 }
 
 func newHistoryCache(entries, podSets int) *historyCache {
@@ -83,6 +87,7 @@ func newHistoryCache(entries, podSets int) *historyCache {
 	return &historyCache{
 		results: results, podSets: sets,
 		flights: make(map[historyKey]*historyFlight), slots: make(map[string]*clusterSlots),
+		nodeLabels: make(map[string]*nodeLabelsEntry),
 	}
 }
 
@@ -96,7 +101,7 @@ func (c *historyCache) slotsLocked(cluster string, size int) *clusterSlots {
 	return slots
 }
 
-// dropCluster forgets a cluster's histories, pod sets and slots. A flight of
+// dropCluster forgets a cluster's histories, pod sets, node labels and slots. A flight of
 // it still running keeps its own slots and publishes nothing (its key
 // generation is gone).
 func (c *historyCache) dropCluster(cluster string) {
@@ -113,6 +118,26 @@ func (c *historyCache) dropCluster(cluster string) {
 		}
 	}
 	delete(c.slots, cluster)
+	delete(c.nodeLabels, cluster)
+}
+
+// addNewestLocked keeps history as the only result of key's object and window:
+// nobody asks for an earlier end again, and one that took longer than a step to
+// compute does not replace a later one. Other histories leave with the LRU; a
+// node-groups result is tens of them in size. c.mu held.
+func (c *historyCache) addNewestLocked(key historyKey, history *History) {
+	for _, other := range c.results.Keys() {
+		same := other
+		same.end = key.end
+		if same != key {
+			continue
+		}
+		if other.end > key.end {
+			return
+		}
+		c.results.Remove(other)
+	}
+	c.results.Add(key, history)
 }
 
 // clear forgets everything (Close).
@@ -122,6 +147,7 @@ func (c *historyCache) clear() {
 	c.results.Purge()
 	c.podSets.Purge()
 	c.slots = make(map[string]*clusterSlots)
+	c.nodeLabels = make(map[string]*nodeLabelsEntry)
 }
 
 // countCluster is the number of cached histories of a cluster (debug).

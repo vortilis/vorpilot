@@ -150,8 +150,8 @@ func TestBuildStreamConfig_IncludePreviousDefaultsFalse(t *testing.T) {
 		t.Error("IncludePrevious must default to false when Options is nil (opt-in gate)")
 	}
 	// Defaults from the nil-Options branch.
-	if !cfg.Follow || !cfg.Timestamps {
-		t.Errorf("nil-Options defaults wrong: Follow=%v Timestamps=%v", cfg.Follow, cfg.Timestamps)
+	if !cfg.Follow {
+		t.Error("a request without options must follow the log")
 	}
 }
 
@@ -170,7 +170,6 @@ func TestBuildControllerStreamConfig_IncludePreviousPropagates(t *testing.T) {
 			Timestamps:      true,
 			IncludePrevious: true,
 		},
-		MaxPods: 0, // exercise the default-limit branch
 	}
 
 	cfg := s.buildControllerStreamConfig(req, client, context.Background())
@@ -180,9 +179,6 @@ func TestBuildControllerStreamConfig_IncludePreviousPropagates(t *testing.T) {
 	}
 	if cfg.ControllerType != "Deployment" || cfg.ControllerName != "web" {
 		t.Errorf("controller identity not copied: %+v", cfg)
-	}
-	if cfg.MaxPods != 50 {
-		t.Errorf("MaxPods default should be 50 when req.MaxPods=0, got %d", cfg.MaxPods)
 	}
 }
 
@@ -194,14 +190,10 @@ func TestBuildControllerStreamConfig_IncludePreviousDefaultsFalse(t *testing.T) 
 		Namespace:      "ns",
 		ControllerType: "StatefulSet",
 		ControllerName: "db",
-		MaxPods:        7,
 	}
 
 	cfg := s.buildControllerStreamConfig(req, client, context.Background())
 	if cfg.LogOptions.IncludePrevious {
 		t.Error("controller IncludePrevious must default to false when Options is nil")
-	}
-	if cfg.MaxPods != 7 {
-		t.Errorf("explicit MaxPods should be preserved, got %d", cfg.MaxPods)
 	}
 }

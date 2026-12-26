@@ -6,9 +6,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"sync"
 
-	"golang.org/x/sync/errgroup"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/client-go/dynamic"
@@ -16,6 +14,10 @@ import (
 	"vortilis.com/vorpilot/internal/kubernetes"
 	logpkg "vortilis.com/vorpilot/pkg/logger"
 )
+
+// GatewayAPIGroup is the group of the Gateway API. Its types go by their full
+// name everywhere here: Istio has a "gateways" of its own.
+const GatewayAPIGroup = "gateway.networking.k8s.io"
 
 // ResourceCrawler provides K8s API access for topology building.
 // It wraps ClusterManager and dynamicClient for resource fetching and parsing.
@@ -122,11 +124,45 @@ func (c *ResourceCrawler) ListResources(
 	return nodes, nil
 }
 
+// Serves says whether the cluster has the resource type.
+func (c *ResourceCrawler) Serves(ctx context.Context, resourceType string) bool {
+	return c.clusterManager.ServesType(ctx, c.clusterID, resourceType)
+}
+
+// ResourceTypeOf asks the cluster's discovery for the plural of a kind.
+func (c *ResourceCrawler) ResourceTypeOf(ctx context.Context, group, kind string) (string, error) {
+	plural, err := c.clusterManager.ResolveKindContext(ctx, c.clusterID, group, kind)
+	if err != nil {
+		return "", fmt.Errorf("failed to find the type of %s in %s: %w", kind, group, err)
+	}
+	return group + "." + plural, nil
+}
+
+// HasAny lists at most one object of a type the cluster serves.
+func (c *ResourceCrawler) HasAny(ctx context.Context, resourceType string) (bool, error) {
+	dynamicClient, err := c.getDynamicClient(ctx)
+	if err != nil {
+		return false, err
+	}
+	gvr, err := c.clusterManager.ParseGVRContext(ctx, c.clusterID, resourceType)
+	if err != nil {
+		return false, fmt.Errorf("failed to parse resource type %q: %w", resourceType, err)
+	}
+	list, err := dynamicClient.Resource(gvr).List(ctx, metav1.ListOptions{Limit: 1})
+	if err != nil {
+		return false, fmt.Errorf("failed to list resources %s: %w", resourceType, err)
+	}
+	return len(list.Items) > 0, nil
+}
+
 // ResourceRef identifies a resource for batch operations.
 type ResourceRef struct {
 	ResourceType string
 	Namespace    string
 	Name         string
+	// Kind to call it by when it cannot be read; needed only when the type does
+	// not tell: an operator's.
+	Kind string
 }
 
 // GetResourcesBatch fetches multiple resources in parallel.
@@ -136,53 +172,7 @@ func (c *ResourceCrawler) GetResourcesBatch(
 	requests []ResourceRef,
 	maxConcurrent int,
 ) (map[string]*Node, []PartialError) {
-	if len(requests) == 0 {
-		return make(map[string]*Node), nil
-	}
-
-	results := make(map[string]*Node)
-	var resultsMu sync.Mutex
-	var errors []PartialError
-	var errorsMu sync.Mutex
-
-	// Use errgroup with semaphore for concurrency control
-	g, ctx := errgroup.WithContext(ctx)
-	sem := make(chan struct{}, maxConcurrent)
-
-	for _, req := range requests {
-		req := req // capture loop variable
-		g.Go(func() error {
-			// Acquire semaphore
-			select {
-			case sem <- struct{}{}:
-				defer func() { <-sem }()
-			case <-ctx.Done():
-				return ctx.Err()
-			}
-
-			node, err := c.GetResource(ctx, req.ResourceType, req.Namespace, req.Name)
-			if err != nil {
-				errorsMu.Lock()
-				errors = append(errors, PartialError{
-					ResourceID: MakeNodeID(c.ResourceTypeToKind(req.ResourceType), req.Namespace, req.Name),
-					Message:    err.Error(),
-					Code:       classifyError(err),
-				})
-				errorsMu.Unlock()
-				return nil // Don't fail the whole batch
-			}
-
-			resultsMu.Lock()
-			results[node.ID] = node
-			resultsMu.Unlock()
-			return nil
-		})
-	}
-
-	// Wait for all goroutines
-	_ = g.Wait() // Errors are collected in errors slice
-
-	return results, errors
+	return getAll(ctx, c, requests, maxConcurrent)
 }
 
 // ListRequest describes a List operation for parallel execution.
@@ -200,53 +190,7 @@ func (c *ResourceCrawler) ListResourcesMultiple(
 	requests []ListRequest,
 	maxConcurrent int,
 ) (map[string][]*Node, []PartialError) {
-	if len(requests) == 0 {
-		return make(map[string][]*Node), nil
-	}
-
-	results := make(map[string][]*Node)
-	var resultsMu sync.Mutex
-	var errors []PartialError
-	var errorsMu sync.Mutex
-
-	// Use errgroup with semaphore for concurrency control
-	g, ctx := errgroup.WithContext(ctx)
-	sem := make(chan struct{}, maxConcurrent)
-
-	for _, req := range requests {
-		req := req // capture loop variable
-		g.Go(func() error {
-			// Acquire semaphore
-			select {
-			case sem <- struct{}{}:
-				defer func() { <-sem }()
-			case <-ctx.Done():
-				return ctx.Err()
-			}
-
-			nodes, err := c.ListResources(ctx, req.ResourceType, req.Namespace, req.LabelSelector)
-			if err != nil {
-				errorsMu.Lock()
-				errors = append(errors, PartialError{
-					ResourceID: fmt.Sprintf("%s/%s", req.ResourceType, req.Namespace),
-					Message:    err.Error(),
-					Code:       classifyError(err),
-				})
-				errorsMu.Unlock()
-				return nil // Don't fail the whole batch
-			}
-
-			resultsMu.Lock()
-			results[req.Key] = nodes
-			resultsMu.Unlock()
-			return nil
-		})
-	}
-
-	// Wait for all goroutines
-	_ = g.Wait() // Errors are collected in errors slice
-
-	return results, errors
+	return listAll(ctx, c, requests, maxConcurrent)
 }
 
 // OwnerRef represents parsed ownerReference.
@@ -418,6 +362,14 @@ func (c *ResourceCrawler) KindToResourceType(kind string) string {
 		"Ingress":       "ingresses",
 		"IngressClass":  "ingressclasses",
 		"NetworkPolicy": "networkpolicies",
+		"GatewayClass":  GatewayAPIGroup + ".gatewayclasses",
+		"Gateway":       GatewayAPIGroup + ".gateways",
+		"ListenerSet":   GatewayAPIGroup + ".listenersets",
+		"HTTPRoute":     GatewayAPIGroup + ".httproutes",
+		"GRPCRoute":     GatewayAPIGroup + ".grpcroutes",
+		"TLSRoute":      GatewayAPIGroup + ".tlsroutes",
+		"TCPRoute":      GatewayAPIGroup + ".tcproutes",
+		"UDPRoute":      GatewayAPIGroup + ".udproutes",
 		// RBAC resources
 		"Role":               "roles",
 		"ClusterRole":        "clusterroles",
@@ -479,6 +431,15 @@ func (c *ResourceCrawler) ResourceTypeToKind(resourceType string) string {
 		"ingresses":       "Ingress",
 		"ingressclasses":  "IngressClass",
 		"networkpolicies": "NetworkPolicy",
+
+		GatewayAPIGroup + ".gatewayclasses": "GatewayClass",
+		GatewayAPIGroup + ".gateways":       "Gateway",
+		GatewayAPIGroup + ".listenersets":   "ListenerSet",
+		GatewayAPIGroup + ".httproutes":     "HTTPRoute",
+		GatewayAPIGroup + ".grpcroutes":     "GRPCRoute",
+		GatewayAPIGroup + ".tlsroutes":      "TLSRoute",
+		GatewayAPIGroup + ".tcproutes":      "TCPRoute",
+		GatewayAPIGroup + ".udproutes":      "UDPRoute",
 		// RBAC resources
 		"roles":               "Role",
 		"clusterroles":        "ClusterRole",
@@ -547,7 +508,7 @@ func (c *ResourceCrawler) unstructuredToNode(obj *unstructured.Unstructured, res
 		Namespace:  obj.GetNamespace(),
 		APIGroup:   apiGroup,
 		APIVersion: apiVersion,
-		Group:      kindToNodeGroup(kind),
+		Group:      NodeGroupOf(kind),
 		Status:     StatusUnknown, // Will be determined by matchers
 		Summary:    make(map[string]string),
 		Object:     obj.Object,
@@ -565,14 +526,16 @@ func parseAPIVersion(apiVersion string) (group, version string) {
 	return "", apiVersion
 }
 
-// kindToNodeGroup returns NodeGroup for a given kind.
-func kindToNodeGroup(kind string) NodeGroup {
+// NodeGroupOf returns the visual group of a kind.
+func NodeGroupOf(kind string) NodeGroup {
 	switch kind {
 	case "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet",
 		"Pod", "Job", "CronJob":
 		return GroupWorkload
 	case "Service", "Ingress", "IngressClass", "NetworkPolicy",
 		"Endpoints", "EndpointSlice",
+		"GatewayClass", "Gateway", "ListenerSet",
+		"HTTPRoute", "GRPCRoute", "TLSRoute", "TCPRoute", "UDPRoute",
 		"ValidatingWebhookConfiguration", "MutatingWebhookConfiguration":
 		return GroupNetwork
 	case "ConfigMap", "Secret":
@@ -608,7 +571,7 @@ func classifyError(err error) ErrorCode {
 
 	errStr := err.Error()
 	switch {
-	case strings.Contains(errStr, "not found"):
+	case strings.Contains(errStr, "not found") || strings.Contains(errStr, "could not find the requested resource"):
 		return ErrorNotFound
 	case strings.Contains(errStr, "forbidden") || strings.Contains(errStr, "403"):
 		return ErrorForbidden

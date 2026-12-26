@@ -241,18 +241,30 @@ func (cm *ClusterManager) KickInitialValidation() (kicked bool, count int) {
 	return true, count
 }
 
-// logWorkerDuration records how long ONE cluster's work item took inside a
-// validation pass. Shared by all four dispatch arms — the full-validation
-// worker and the three auth-free reachability arms — because instrumenting only
-// the full arm would leave the picture half-drawn: on a large kubeconfig a large
-// share of clusters is routed to a reachability bucket, and those dials ride the
-// same semaphore and the same hard timeout.
+// recordWorkItem records that ONE cluster's work item of a validation pass is
+// done: on the cluster, for /debug/clusters, and in the log, with how long it
+// took. dialed: the item was settled by a dial of the API server alone (a
+// reachability arm skips the dial for a proxied host). Shared by all four
+// dispatch arms — the full-validation worker and the three auth-free
+// reachability arms — because instrumenting only the full arm would leave the
+// picture half-drawn: on a large kubeconfig a large share of clusters is routed
+// to a reachability bucket, and those dials ride the same semaphore and the same
+// hard timeout.
 //
 // bucket names the arm ("full" / "reach" / "unverified_reach" / "healthy_reach",
 // and "exec_gate" for a full item the exec launch gate settled with its dial)
 // so a slow pass can be attributed without re-reading the dispatch code. Debug —
 // one line per cluster per pass.
-func (cm *ClusterManager) logWorkerDuration(clusterID, bucket string, d time.Duration, err error) {
+func (cm *ClusterManager) recordWorkItem(clusterID, bucket string, dialed bool, d time.Duration, err error) {
+	now := time.Now()
+	cm.clustersMutex.Lock()
+	if cluster, exists := cm.clusters[clusterID]; exists {
+		cluster.checks.bucket, cluster.checks.at = bucket, now
+		if dialed {
+			cluster.checks.dialed = now
+		}
+	}
+	cm.clustersMutex.Unlock()
 	cm.logger.TypedWithFields(logpkg.LogTypeKubernetes, map[string]any{
 		"cluster_id":  clusterID,
 		"bucket":      bucket,
@@ -367,14 +379,14 @@ func (d *validationDispatcher) runFullValidation(id string) {
 	// An unreachable exec cluster takes the verdict the failed GET would give,
 	// without launching its plugin (exec_launch_gate.go).
 	if gateErr := d.manager.execLaunchGate(id); gateErr != nil {
-		d.manager.logWorkerDuration(id, "exec_gate", time.Since(workerStart), gateErr)
+		d.manager.recordWorkItem(id, "exec_gate", true, time.Since(workerStart), gateErr)
 		d.manager.processValidationResultGen(id, gateErr, false, d.gen)
 		return
 	}
 	validationCtx, cancel := context.WithTimeout(d.ctx, d.manager.managerConfig.ValidationTimeout)
 	defer cancel()
 	err := validateFn(validationCtx, id)
-	d.manager.logWorkerDuration(id, "full", time.Since(workerStart), err)
+	d.manager.recordWorkItem(id, "full", false, time.Since(workerStart), err)
 	d.manager.processValidationResultGen(id, err, false, d.gen)
 	if err == nil {
 		d.manager.updateDiscoveryCache(d.ctx, id)
@@ -384,7 +396,7 @@ func (d *validationDispatcher) runFullValidation(id string) {
 func (d *validationDispatcher) runNeedsAuthReachability(id string) {
 	workerStart := time.Now()
 	reachable, skip, dialErr := d.manager.probeReachability(id)
-	d.manager.logWorkerDuration(id, "reach", time.Since(workerStart), dialErr)
+	d.manager.recordWorkItem(id, "reach", !skip, time.Since(workerStart), dialErr)
 	if skip || !d.manager.IsNeedsAuth(id) {
 		return
 	}
@@ -404,7 +416,7 @@ func (d *validationDispatcher) runNeedsAuthReachability(id string) {
 func (d *validationDispatcher) runOverlayReachability(id, bucket, logMessage string) {
 	workerStart := time.Now()
 	reachable, skip, dialErr := d.manager.probeReachability(id)
-	d.manager.logWorkerDuration(id, bucket, time.Since(workerStart), dialErr)
+	d.manager.recordWorkItem(id, bucket, !skip, time.Since(workerStart), dialErr)
 	if skip {
 		return
 	}

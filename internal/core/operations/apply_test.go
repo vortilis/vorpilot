@@ -14,6 +14,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	k8stesting "k8s.io/client-go/testing"
+	"sigs.k8s.io/yaml"
 
 	scoutv1 "vortilis.com/vorpilot/gen/go/scout/v1"
 )
@@ -122,41 +123,13 @@ func kindObject(apiVersion, kind string) *unstructured.Unstructured {
 	return obj
 }
 
-// TestDefaultFieldManager tests default field manager constant
-func TestDefaultFieldManager(t *testing.T) {
-	if DefaultFieldManager != "kubectl-client-side-apply" {
-		t.Errorf("Expected default field manager 'kubectl-client-side-apply', got %s", DefaultFieldManager)
+// The owner of a manifest's fields: the request's, or the name kubectl writes under.
+func TestResolveFieldManager(t *testing.T) {
+	if got := resolveFieldManager("custom"); got != "custom" {
+		t.Errorf("named in the request: %q", got)
 	}
-}
-
-// TestFieldManagerPriorityChain tests the fallback: request > config > default
-func TestFieldManagerPriorityChain(t *testing.T) {
-	tests := []struct {
-		name       string
-		reqFM      string
-		configFM   string
-		expectedFM string
-	}{
-		{"request takes priority", "custom-manager", "from-env", "custom-manager"},
-		{"config fallback", "", "from-env", "from-env"},
-		{"default fallback", "", "", DefaultFieldManager},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			handler := &OperationHandler{fieldManager: tt.configFM}
-			// Simulate the fallback chain from ApplyManifest
-			fieldManager := tt.reqFM
-			if fieldManager == "" {
-				fieldManager = handler.fieldManager
-			}
-			if fieldManager == "" {
-				fieldManager = DefaultFieldManager
-			}
-			if fieldManager != tt.expectedFM {
-				t.Errorf("Expected field manager %q, got %q", tt.expectedFM, fieldManager)
-			}
-		})
+	if got := resolveFieldManager(""); got != "kubectl-client-side-apply" {
+		t.Errorf("not named: %q", got)
 	}
 }
 
@@ -484,6 +457,50 @@ func TestSharedGVRHelper_namespacedVsClusterScoped(t *testing.T) {
 	})
 }
 
+// A control character in a text of an object: the manifest shows it, and the
+// body of a server-side apply is YAML the API server reads, without the
+// managedFields of a manifest read in full.
+func TestControlCharacters_ShownAndApplied(t *testing.T) {
+	const text = "a \u0090 b \u0085 c \uFFFE"
+	handler := createTestHandler()
+	pod := createTestPod("p", "default", nil)
+	pod.SetAnnotations(map[string]string{"note": text})
+	pod.SetManagedFields([]metav1.ManagedFieldsEntry{{Manager: "kubectl", Operation: "Update"}})
+
+	note := func(manifest string) string {
+		t.Helper()
+		var read metav1.PartialObjectMetadata
+		if err := yaml.Unmarshal([]byte(manifest), &read); err != nil {
+			t.Fatalf("not readable as YAML: %v\n%s", err, manifest)
+		}
+		return read.Annotations["note"]
+	}
+
+	shown, err := handler.serializeToYAML(pod)
+	if err != nil {
+		t.Fatalf("serializeToYAML: %v", err)
+	}
+	if got := note(shown); got != text {
+		t.Errorf("the manifest shows %q", got)
+	}
+
+	var body string
+	client := newFakeDynamicClient(pod)
+	client.PrependReactor("patch", "pods", func(action k8stesting.Action) (bool, runtime.Object, error) {
+		body = string(action.(k8stesting.PatchAction).GetPatch())
+		return true, pod, nil
+	})
+	if _, err := handler.applyResource(context.Background(), "test-cluster", client, pod, "scout", false, false, scoutv1.ApplyMode_SERVER_SIDE_APPLY, false); err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	if got := note(body); got != text {
+		t.Errorf("the API server reads %q", got)
+	}
+	if strings.Contains(body, "managedFields") {
+		t.Errorf("the API server refuses an apply with managedFields: %s", body)
+	}
+}
+
 // updateTestPod builds a pod carrying server-managed metadata (managedFields,
 // uid, creationTimestamp) plus a resourceVersion — i.e. a non-export GetManifest
 // shape that the UPDATE branch must sanitize.
@@ -506,7 +523,7 @@ func TestApplyResource_updateBranch_sanitizesServerMetadata(t *testing.T) {
 	seed := updateTestPod("up-pod", "default", "1001")
 	client := newFakeDynamicClient(seed)
 
-	_, err := handler.applyResource(context.Background(), "test-cluster", client, pod, "scout", false, false, scoutv1.ApplyMode_UPDATE)
+	_, err := handler.applyResource(context.Background(), "test-cluster", client, pod, "scout", false, false, scoutv1.ApplyMode_UPDATE, false)
 	if err != nil {
 		t.Fatalf("UPDATE applyResource failed: %v", err)
 	}
@@ -538,7 +555,7 @@ func TestApplyResource_updateBranch_missingResourceVersion(t *testing.T) {
 		return false, nil, nil
 	})
 
-	_, err := handler.applyResource(context.Background(), "test-cluster", client, pod, "scout", false, false, scoutv1.ApplyMode_UPDATE)
+	_, err := handler.applyResource(context.Background(), "test-cluster", client, pod, "scout", false, false, scoutv1.ApplyMode_UPDATE, false)
 	if err == nil || !strings.Contains(err.Error(), "invalid argument") {
 		t.Fatalf("expected 'invalid argument' for missing resourceVersion, got: %v", err)
 	}
@@ -560,7 +577,7 @@ func TestApplyResource_updateBranch_conflict(t *testing.T) {
 			schema.GroupResource{Resource: "pods"}, "conflict-pod", nil)
 	})
 
-	_, err := handler.applyResource(context.Background(), "test-cluster", client, pod, "scout", false, false, scoutv1.ApplyMode_UPDATE)
+	_, err := handler.applyResource(context.Background(), "test-cluster", client, pod, "scout", false, false, scoutv1.ApplyMode_UPDATE, false)
 	if err == nil || !strings.Contains(err.Error(), "conflict") {
 		t.Fatalf("expected 'conflict' error on optimistic-lock failure, got: %v", err)
 	}

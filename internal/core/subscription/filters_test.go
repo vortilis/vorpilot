@@ -11,7 +11,7 @@ import (
 
 func TestNewResourceFilters(t *testing.T) {
 	t.Run("ValidLabelSelector", func(t *testing.T) {
-		filters, err := NewResourceFilters("app=test,version!=v1", "", "default", "")
+		filters, err := NewResourceFilters("app=test,version!=v1", "", "default")
 		if err != nil {
 			t.Fatalf("Expected no error, got: %v", err)
 		}
@@ -21,14 +21,14 @@ func TestNewResourceFilters(t *testing.T) {
 	})
 
 	t.Run("InvalidLabelSelector", func(t *testing.T) {
-		_, err := NewResourceFilters("invalid-selector-[[]", "", "default", "")
+		_, err := NewResourceFilters("invalid-selector-[[]", "", "default")
 		if err == nil {
 			t.Error("Expected error for invalid label selector")
 		}
 	})
 
 	t.Run("ValidFieldSelector", func(t *testing.T) {
-		filters, err := NewResourceFilters("", "metadata.name=test,status.phase!=Failed", "default", "")
+		filters, err := NewResourceFilters("", "metadata.name=test,status.phase!=Failed", "default")
 		if err != nil {
 			t.Fatalf("Expected no error, got: %v", err)
 		}
@@ -38,7 +38,7 @@ func TestNewResourceFilters(t *testing.T) {
 	})
 
 	t.Run("InvalidFieldSelector", func(t *testing.T) {
-		_, err := NewResourceFilters("", "invalid field rule", "default", "")
+		_, err := NewResourceFilters("", "invalid field rule", "default")
 		if err == nil {
 			t.Error("Expected error for invalid field selector")
 		}
@@ -74,7 +74,7 @@ func TestResourceFilters_MatchesEvent(t *testing.T) {
 	}
 
 	t.Run("MatchingLabelSelector", func(t *testing.T) {
-		filters, err := NewResourceFilters("app=test", "", "", "")
+		filters, err := NewResourceFilters("app=test", "", "")
 		if err != nil {
 			t.Fatalf("Failed to create filters: %v", err)
 		}
@@ -85,7 +85,7 @@ func TestResourceFilters_MatchesEvent(t *testing.T) {
 	})
 
 	t.Run("NonMatchingLabelSelector", func(t *testing.T) {
-		filters, err := NewResourceFilters("app=different", "", "", "")
+		filters, err := NewResourceFilters("app=different", "", "")
 		if err != nil {
 			t.Fatalf("Failed to create filters: %v", err)
 		}
@@ -96,7 +96,7 @@ func TestResourceFilters_MatchesEvent(t *testing.T) {
 	})
 
 	t.Run("MatchingFieldSelector", func(t *testing.T) {
-		filters, err := NewResourceFilters("", "metadata.name=test-pod", "", "")
+		filters, err := NewResourceFilters("", "metadata.name=test-pod", "")
 		if err != nil {
 			t.Fatalf("Failed to create filters: %v", err)
 		}
@@ -107,7 +107,7 @@ func TestResourceFilters_MatchesEvent(t *testing.T) {
 	})
 
 	t.Run("NonMatchingFieldSelector", func(t *testing.T) {
-		filters, err := NewResourceFilters("", "metadata.name=other-pod", "", "")
+		filters, err := NewResourceFilters("", "metadata.name=other-pod", "")
 		if err != nil {
 			t.Fatalf("Failed to create filters: %v", err)
 		}
@@ -118,7 +118,7 @@ func TestResourceFilters_MatchesEvent(t *testing.T) {
 	})
 
 	t.Run("NamespaceFiltering", func(t *testing.T) {
-		filters, err := NewResourceFilters("", "", "default", "")
+		filters, err := NewResourceFilters("", "", "default")
 		if err != nil {
 			t.Fatalf("Failed to create filters: %v", err)
 		}
@@ -128,7 +128,7 @@ func TestResourceFilters_MatchesEvent(t *testing.T) {
 		}
 
 		// Test non-matching namespace
-		filters, err = NewResourceFilters("", "", "production", "")
+		filters, err = NewResourceFilters("", "", "production")
 		if err != nil {
 			t.Fatalf("Failed to create filters: %v", err)
 		}
@@ -139,7 +139,7 @@ func TestResourceFilters_MatchesEvent(t *testing.T) {
 	})
 
 	t.Run("CombinedFilters", func(t *testing.T) {
-		filters, err := NewResourceFilters("app=test", "status.phase=Running", "default", "")
+		filters, err := NewResourceFilters("app=test", "status.phase=Running", "default")
 		if err != nil {
 			t.Fatalf("Failed to create filters: %v", err)
 		}
@@ -328,7 +328,7 @@ func TestFilterExpressionBuilder(t *testing.T) {
 }
 
 func TestBulkSyncControlEvents(t *testing.T) {
-	filters, err := NewResourceFilters("app=test", "", "default", "")
+	filters, err := NewResourceFilters("app=test", "", "default")
 	if err != nil {
 		t.Fatalf("Failed to create filters: %v", err)
 	}
@@ -393,7 +393,7 @@ func TestComplexLabelSelectors(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			filters, err := NewResourceFilters(tt.labelSelector, "", "", "")
+			filters, err := NewResourceFilters(tt.labelSelector, "", "")
 			if tt.expectError {
 				if err == nil {
 					t.Error("Expected error but got none")
@@ -456,7 +456,7 @@ func TestComplexFieldSelectors(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			filters, err := NewResourceFilters("", tt.fieldSelector, "", "")
+			filters, err := NewResourceFilters("", tt.fieldSelector, "")
 			if tt.expectError {
 				if err == nil {
 					t.Error("Expected error but got none")
@@ -656,7 +656,7 @@ func TestMatchesEvent_OwnerReferences(t *testing.T) {
 	event := ResourceEvent{Type: "ADDED", Object: job}
 
 	t.Run("OwnerNameMatch", func(t *testing.T) {
-		filters, err := NewResourceFilters("", "metadata.ownerReferences[].name=my-cronjob", "", "")
+		filters, err := NewResourceFilters("", "metadata.ownerReferences[].name=my-cronjob", "")
 		if err != nil {
 			t.Fatalf("Unexpected error: %v", err)
 		}
@@ -666,7 +666,7 @@ func TestMatchesEvent_OwnerReferences(t *testing.T) {
 	})
 
 	t.Run("OwnerNameNoMatch", func(t *testing.T) {
-		filters, err := NewResourceFilters("", "metadata.ownerReferences[].name=other-cronjob", "", "")
+		filters, err := NewResourceFilters("", "metadata.ownerReferences[].name=other-cronjob", "")
 		if err != nil {
 			t.Fatalf("Unexpected error: %v", err)
 		}
@@ -676,7 +676,7 @@ func TestMatchesEvent_OwnerReferences(t *testing.T) {
 	})
 
 	t.Run("OwnerKindPlusNamespace", func(t *testing.T) {
-		filters, err := NewResourceFilters("", "metadata.ownerReferences[].kind=CronJob", "default", "")
+		filters, err := NewResourceFilters("", "metadata.ownerReferences[].kind=CronJob", "default")
 		if err != nil {
 			t.Fatalf("Unexpected error: %v", err)
 		}
@@ -686,7 +686,7 @@ func TestMatchesEvent_OwnerReferences(t *testing.T) {
 	})
 
 	t.Run("InOperator", func(t *testing.T) {
-		filters, err := NewResourceFilters("", "metadata.ownerReferences[].kind in (CronJob,DaemonSet)", "", "")
+		filters, err := NewResourceFilters("", "metadata.ownerReferences[].kind in (CronJob,DaemonSet)", "")
 		if err != nil {
 			t.Fatalf("Unexpected error: %v", err)
 		}
@@ -696,7 +696,7 @@ func TestMatchesEvent_OwnerReferences(t *testing.T) {
 	})
 
 	t.Run("NotInOperatorMatch", func(t *testing.T) {
-		filters, err := NewResourceFilters("", "metadata.ownerReferences[].kind notin (ReplicaSet,Deployment)", "", "")
+		filters, err := NewResourceFilters("", "metadata.ownerReferences[].kind notin (ReplicaSet,Deployment)", "")
 		if err != nil {
 			t.Fatalf("Unexpected error: %v", err)
 		}
@@ -706,7 +706,7 @@ func TestMatchesEvent_OwnerReferences(t *testing.T) {
 	})
 
 	t.Run("NotInOperatorNoMatch", func(t *testing.T) {
-		filters, err := NewResourceFilters("", "metadata.ownerReferences[].kind notin (CronJob,DaemonSet)", "", "")
+		filters, err := NewResourceFilters("", "metadata.ownerReferences[].kind notin (CronJob,DaemonSet)", "")
 		if err != nil {
 			t.Fatalf("Unexpected error: %v", err)
 		}
@@ -716,7 +716,7 @@ func TestMatchesEvent_OwnerReferences(t *testing.T) {
 	})
 
 	t.Run("MixedArrayPlusScalar", func(t *testing.T) {
-		filters, err := NewResourceFilters("", "metadata.ownerReferences[].name=my-cronjob,metadata.namespace=default", "", "")
+		filters, err := NewResourceFilters("", "metadata.ownerReferences[].name=my-cronjob,metadata.namespace=default", "")
 		if err != nil {
 			t.Fatalf("Unexpected error: %v", err)
 		}
@@ -726,7 +726,7 @@ func TestMatchesEvent_OwnerReferences(t *testing.T) {
 	})
 
 	t.Run("MixedArrayPlusScalarNoMatch", func(t *testing.T) {
-		filters, err := NewResourceFilters("", "metadata.ownerReferences[].name=my-cronjob,metadata.namespace=production", "", "")
+		filters, err := NewResourceFilters("", "metadata.ownerReferences[].name=my-cronjob,metadata.namespace=production", "")
 		if err != nil {
 			t.Fatalf("Unexpected error: %v", err)
 		}
@@ -736,7 +736,7 @@ func TestMatchesEvent_OwnerReferences(t *testing.T) {
 	})
 
 	t.Run("MixedArrayPlusLabel", func(t *testing.T) {
-		filters, err := NewResourceFilters("app=test", "metadata.ownerReferences[].kind=CronJob", "default", "")
+		filters, err := NewResourceFilters("app=test", "metadata.ownerReferences[].kind=CronJob", "default")
 		if err != nil {
 			t.Fatalf("Unexpected error: %v", err)
 		}
@@ -756,7 +756,7 @@ func TestMatchesEvent_OwnerReferences(t *testing.T) {
 			},
 		}}
 		event2 := ResourceEvent{Type: "ADDED", Object: job2}
-		filters, err := NewResourceFilters("", "metadata.ownerReferences[].name=my-deploy", "", "")
+		filters, err := NewResourceFilters("", "metadata.ownerReferences[].name=my-deploy", "")
 		if err != nil {
 			t.Fatalf("Unexpected error: %v", err)
 		}
@@ -812,7 +812,7 @@ func TestBackwardCompatibility_ExistingFieldSelectors(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			filters, err := NewResourceFilters("", tt.selector, "", "")
+			filters, err := NewResourceFilters("", tt.selector, "")
 			if err != nil {
 				t.Fatalf("Unexpected error for selector '%s': %v", tt.selector, err)
 			}

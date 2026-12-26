@@ -10,6 +10,7 @@
  */
 import { describe, test, expect } from 'vitest'
 import {
+  applyFailureText,
   collectManifestNamespaces,
   collectManifestServiceAccounts,
   collectManifestKinds,
@@ -285,6 +286,26 @@ describe('partitionDryRunFailures — field-ownership conflicts', () => {
       'Check "Force apply" to take these fields over. Without it, these resources fail.',
     ])
     expect(buildConflictLines([])).toEqual([])
+  })
+
+  test('a field an action of ours changed is said to be so, by its new and its old name', () => {
+    const by = (manager: string, ...paths: string[]) => ({
+      ...conflicted, conflicts: paths.map((fieldPath) => ({ fieldPath, manager })),
+    })
+    expect(buildConflictLines([by('vorpilot', '.spec.replicas'), by('scout', '.a', '.b')]).slice(0, 2)).toEqual([
+      '⚠ Deployment/web: .spec.replicas was changed by an action in VorPilot',
+      '⚠ Deployment/web: .a, .b were changed by an action in VorPilot',
+    ])
+  })
+
+  test('a refused write names the conflict in the same words, any other failure as the hub does', () => {
+    const conflict = { ...conflicted, conflicts: [
+      { fieldPath: '.spec.replicas', manager: 'vorpilot' }, { fieldPath: '.data.a', manager: 'argocd' },
+    ] }
+    expect(applyFailureText(conflict)).toBe('Not written: .spec.replicas was changed by an action in VorPilot; '
+      + '.data.a is managed by argocd. Deploy with "Force apply" to take over.')
+    expect(applyFailureText(failed('Pod', 'a', 'b', 'denied'))).toBe('denied')
+    expect(applyFailureText(failed('Pod', 'a', 'b', ''))).toBe('Failed to apply')
   })
 
   test('the confirm notes put deferred validation before conflicts', () => {

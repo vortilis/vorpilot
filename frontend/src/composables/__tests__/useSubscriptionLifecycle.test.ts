@@ -7,12 +7,11 @@
  * - unregister() removes the id from activeSubIds.
  * - bindHeartbeat() sends the first heartbeat at once, then drives the
  *   callback on the 5-min interval, and is idempotent on a second call (logs warn, leaves first binding intact).
- * - onClockSkew() handlers fire when the skew-detection condition is met and
- *   the unsubscribe handle stops further deliveries.
+ * - The late-timer clock: thresholds and baselines are per listener, absorb()
+ *   and stop() touch only their own, and the timer lives only while needed.
  *
- * Vitest interplay note: useSubscriptionLifecycle starts a setInterval at
- * module load. We call `__resetSubscriptionLifecycleForTests()` between
- * relevant test blocks to release timers and clear bound state.
+ * `__resetSubscriptionLifecycleForTests()` between blocks releases the timers
+ * and listeners and clears bound state.
  */
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest'
 import {
@@ -114,26 +113,126 @@ describe('useSubscriptionLifecycle.bindHeartbeat', () => {
   })
 })
 
-describe('useSubscriptionLifecycle.onClockSkew', () => {
+describe('useSubscriptionLifecycle late-timer clock', () => {
+  const TICK_MS = 5_000
+  const SKEW_MS = 6 * 60_000
+
+  /** One tick that runs `lateMs` late: the wall clock moves, the timers do not. */
+  function tickLate(lateMs: number) {
+    vi.setSystemTime(Date.now() + lateMs)
+    vi.advanceTimersByTime(TICK_MS)
+  }
+
   beforeEach(() => {
+    vi.useFakeTimers()
     __resetSubscriptionLifecycleForTests()
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
   })
 
-  test('onClockSkew returns an unsubscribe handle that stops further deliveries', () => {
-    const lifecycle = useSubscriptionLifecycle()
-    const handler = vi.fn()
-    const stop = lifecycle.onClockSkew(handler)
+  afterEach(() => {
+    __resetSubscriptionLifecycleForTests()
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+  })
 
-    // Directly dispatch the internal event via a synthetic EventTarget on the
-    // module instance — easier than waiting on real-time hibernation. We do
-    // this via re-exposing the public API: rebind handler then trigger.
-    // (The internal skewBus is module-private; cleanest external trigger is
-    // via __resetSubscriptionLifecycleForTests + manual rewire — but the
-    // contract under test here is the unsubscribe handle, so we just verify
-    // it can be called without error and the handler stays uninvoked when
-    // unbound.)
-    stop()
-    expect(() => stop()).not.toThrow()  // idempotent
+  test('onClockSkew fires once past six minutes, not at them', () => {
+    const handler = vi.fn()
+    useSubscriptionLifecycle().onClockSkew(handler)
+
+    tickLate(SKEW_MS)
+    expect(handler).not.toHaveBeenCalled()
+
+    tickLate(SKEW_MS + 1)
+    expect(handler).toHaveBeenCalledTimes(1)
+
+    vi.advanceTimersByTime(10 * TICK_MS)
+    expect(handler).toHaveBeenCalledTimes(1)
+  })
+
+  test('each listener has its own threshold and gets the drift', () => {
+    const lifecycle = useSubscriptionLifecycle()
+    const wake = vi.fn()
+    const skew = vi.fn()
+    lifecycle.onLateTick(120_000, wake)
+    lifecycle.onClockSkew(skew)
+
+    tickLate(200_000)
+    expect(wake).toHaveBeenCalledExactlyOnceWith(200_000)
+    expect(skew).not.toHaveBeenCalled()
+
+    tickLate(SKEW_MS + 1_000)
+    expect(wake).toHaveBeenCalledTimes(2)
+    expect(skew).toHaveBeenCalledTimes(1)
+  })
+
+  test('absorb() forgets the delay for its own listener only', () => {
+    const lifecycle = useSubscriptionLifecycle()
+    const wake = vi.fn()
+    const skew = vi.fn()
+    const handle = lifecycle.onLateTick(120_000, wake)
+    lifecycle.onClockSkew(skew)
+
+    vi.setSystemTime(Date.now() + 3 * 3_600_000)
+    handle.absorb()
+    vi.advanceTimersByTime(TICK_MS)
+
+    expect(wake).not.toHaveBeenCalled()
+    expect(skew).toHaveBeenCalledTimes(1)
+
+    // Absorbed once, not switched off.
+    tickLate(200_000)
+    expect(wake).toHaveBeenCalledTimes(1)
+  })
+
+  test('a handler that throws does not cancel the others', () => {
+    const lifecycle = useSubscriptionLifecycle()
+    const second = vi.fn()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    lifecycle.onClockSkew(() => { throw new Error('boom') })
+    lifecycle.onClockSkew(second)
+
+    tickLate(SKEW_MS + 1)
+
+    expect(second).toHaveBeenCalledTimes(1)
+    expect(error).toHaveBeenCalledTimes(1)
+  })
+
+  test('a listener stopped by an earlier handler of the same tick is not called', () => {
+    const lifecycle = useSubscriptionLifecycle()
+    const second = vi.fn()
+    let stopSecond = () => {}
+    lifecycle.onClockSkew(() => stopSecond())
+    stopSecond = lifecycle.onClockSkew(second)
+
+    tickLate(SKEW_MS + 1)
+
+    expect(second).not.toHaveBeenCalled()
+  })
+
+  test('the clock runs only while somebody listens, and starts again', () => {
+    const lifecycle = useSubscriptionLifecycle()
+    expect(vi.getTimerCount()).toBe(0)
+
+    const handler = vi.fn()
+    const stopFirst = lifecycle.onClockSkew(handler)
+    const stopSecond = lifecycle.onClockSkew(vi.fn())
+    expect(vi.getTimerCount()).toBe(1)
+
+    stopFirst()
+    stopFirst() // idempotent: must not stop the clock under the second listener
+    expect(vi.getTimerCount()).toBe(1)
+    stopSecond()
+    expect(vi.getTimerCount()).toBe(0)
+
+    // A long gap nobody listened through is no drift for a new listener.
+    vi.setSystemTime(Date.now() + 3 * 3_600_000)
+    const late = vi.fn()
+    lifecycle.onClockSkew(late)
+    vi.advanceTimersByTime(TICK_MS)
+    expect(late).not.toHaveBeenCalled()
+
+    tickLate(SKEW_MS + 1)
+    expect(late).toHaveBeenCalledTimes(1)
     expect(handler).not.toHaveBeenCalled()
   })
 })

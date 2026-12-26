@@ -3,8 +3,10 @@
 package topology
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"sync"
 
@@ -114,7 +116,11 @@ func (p *levelProcessor) addNodeWithinLimit(node *Node) (added, limitReached boo
 	p.graphMu.Lock()
 	defer p.graphMu.Unlock()
 
+	if p.graph.HasNode(node.ID) {
+		return false, false
+	}
 	if p.graph.NodeCount() >= p.opts.MaxNodes {
+		p.graph.Truncated = true
 		return false, true
 	}
 
@@ -165,6 +171,11 @@ func (b *TopologyBuilder) BuildGraph(
 		defer cancel()
 	}
 
+	// Within this build nothing is read twice
+	build := *b
+	build.crawler = newReadOnce(b.crawler)
+	b = &build
+
 	// Fetch root resource
 	rootNode, err := b.crawler.GetResource(ctx, resourceType, namespace, name)
 	if err != nil {
@@ -174,6 +185,7 @@ func (b *TopologyBuilder) BuildGraph(
 	// Initialize graph
 	graph := NewGraph(rootNode.ID)
 	graph.AddNode(rootNode)
+	opts.RootGroup = rootNode.Group
 
 	// Thread-safe collections
 	var graphMu sync.RWMutex
@@ -191,13 +203,6 @@ func (b *TopologyBuilder) BuildGraph(
 	for depth := 0; depth < opts.MaxDepth && len(currentLevel) > 0; depth++ {
 		// Check context cancellation
 		if ctx.Err() != nil {
-			errorsMu.Lock()
-			errors = append(errors, PartialError{
-				ResourceID: "context",
-				Message:    "context cancelled or timeout",
-				Code:       ErrorTimeout,
-			})
-			errorsMu.Unlock()
 			break
 		}
 
@@ -208,6 +213,7 @@ func (b *TopologyBuilder) BuildGraph(
 		if nodeCount >= opts.MaxNodes {
 			b.logger.TypedDebugf(logpkg.LogTypeGRPC,
 				"Topology: max nodes reached (%d), stopping at depth %d", nodeCount, depth)
+			graph.Truncated = true
 			break
 		}
 
@@ -219,11 +225,48 @@ func (b *TopologyBuilder) BuildGraph(
 
 		currentLevel = nextLevel
 	}
+	leaveNearestOwners(graph)
+	// Whichever level the time ran out on, the graph is not whole
+	if ctx.Err() != nil {
+		errors = append(errors, PartialError{
+			ResourceID: "context",
+			Message:    "context cancelled or timeout",
+			Code:       ErrorTimeout,
+		})
+	}
+	if opts.CheckNetworkPolicies {
+		checkAccess(ctx, graph, b.crawler, opts)
+	}
 
 	return &BuildResult{
 		Graph:  graph,
-		Errors: errors,
+		Errors: distinct(errors),
 	}, nil
+}
+
+// leaveNearestOwners takes away the line from an owner that is also there through
+// one of its own: a pod at its CronJob, when the Job between them is on the graph.
+func leaveNearestOwners(graph *Graph) {
+	owners := map[string][]string{}
+	for _, edge := range graph.Edges {
+		if edge.Relation == RelationOwns {
+			owners[edge.Target] = append(owners[edge.Target], edge.Source)
+		}
+	}
+	graph.Edges = slices.DeleteFunc(graph.Edges, func(edge *Edge) bool {
+		return edge.Relation == RelationOwns && slices.ContainsFunc(owners[edge.Target], func(between string) bool {
+			return between != edge.Source && slices.Contains(owners[between], edge.Source)
+		})
+	})
+}
+
+// distinct leaves one of the errors that say the same, in a stable order: a list
+// refused once is refused to every matcher that asks for it.
+func distinct(errors []PartialError) []PartialError {
+	slices.SortFunc(errors, func(a, b PartialError) int {
+		return cmp.Or(cmp.Compare(a.ResourceID, b.ResourceID), cmp.Compare(a.Message, b.Message), cmp.Compare(a.Code, b.Code))
+	})
+	return slices.Compact(errors)
 }
 
 // processLevel processes all nodes at current depth in parallel.
@@ -289,6 +332,14 @@ var allowedEntryPoints = map[string]bool{
 	"IngressClass":  true,
 	"NetworkPolicy": true,
 	"EndpointSlice": true,
+	"GatewayClass":  true,
+	"Gateway":       true,
+	"ListenerSet":   true,
+	"HTTPRoute":     true,
+	"GRPCRoute":     true,
+	"TLSRoute":      true,
+	"TCPRoute":      true,
+	"UDPRoute":      true,
 	// Config
 	"ConfigMap": true,
 	"Secret":    true,

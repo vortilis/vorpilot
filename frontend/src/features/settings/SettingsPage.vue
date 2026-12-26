@@ -6,7 +6,6 @@
  * - Kubeconfig: kubeconfig files selection, KubeconfigSection (desktop mode only)
  * - Chart Sources: the user's Helm repositories and the app's own (desktop mode only)
  * - Label Columns: configure visible label columns
- * - Apply Settings: SSA field manager override (desktop: editable, web: read-only server value)
  * - Downloads: BlobSink max file size (web mode only)
  * - About: version, What's new (desktop mode only; ?section=whats-new opens it), licenses
  * - An installed extension's sections (extensions/types.ts settingsSections)
@@ -18,7 +17,7 @@ import { useSettingsStore } from '@/stores/settingsStore'
 import { isDesktopMode } from '@/composables/usePlatform'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
-import { Server, RefreshCw, FolderOpen, Download, ChevronRight, Tags, Wrench, Info, Package } from 'lucide-vue-next'
+import { Server, RefreshCw, FolderOpen, Download, ChevronRight, Tags, Info, Package } from 'lucide-vue-next'
 import { BackButton } from '@/components/ui/back-button'
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from '@/components/ui/collapsible'
 import LabelColumnsSection from './LabelColumnsSection.vue'
@@ -26,8 +25,6 @@ import AboutSection from './AboutSection.vue'
 import HelmSourcesSection from './HelmSourcesSection.vue'
 import KubeconfigSection from './KubeconfigSection.vue'
 import { extension } from '@/extensions/registry'
-import { FIELD_MANAGER_KEY } from '@/services/adapters/adapter-utils'
-import { runtimeConfig } from '@/services/runtimeConfig'
 
 const router = useRouter()
 const settingsStore = useSettingsStore()
@@ -106,38 +103,6 @@ function saveAndReconnect(): void {
   settingsStore.setGrpcUrl(localUrl.value)
   window.location.reload()
 }
-
-// === Apply Settings section state (desktop only) ===
-const localFieldManager = ref(localStorage.getItem(FIELD_MANAGER_KEY) ?? '')
-// Track the last-saved value in a ref so computed isDirtyFieldManager stays reactive.
-// localStorage is NOT reactive -- Vue cannot track reads from it.
-const savedFieldManager = ref(localStorage.getItem(FIELD_MANAGER_KEY) ?? '')
-
-function saveFieldManager(): void {
-  const value = localFieldManager.value.trim()
-  if (value) {
-    localStorage.setItem(FIELD_MANAGER_KEY, value)
-  } else {
-    localStorage.removeItem(FIELD_MANAGER_KEY)
-  }
-  // Sync input to trimmed value so isDirtyFieldManager correctly becomes false
-  localFieldManager.value = value
-  savedFieldManager.value = value
-}
-
-function resetFieldManager(): void {
-  localFieldManager.value = ''
-  localStorage.removeItem(FIELD_MANAGER_KEY)
-  savedFieldManager.value = ''
-}
-
-const isDirtyFieldManager = computed(() => {
-  return localFieldManager.value !== savedFieldManager.value
-})
-
-const serverFieldManager = computed(() =>
-  runtimeConfig.get('SCOUT_FIELD_MANAGER') ?? ''
-)
 
 </script>
 
@@ -261,74 +226,6 @@ const serverFieldManager = computed(() =>
           <CollapsibleContent>
             <div class="border-t space-y-4 p-4">
               <LabelColumnsSection />
-            </div>
-          </CollapsibleContent>
-        </Collapsible>
-
-        <!-- Apply Settings (desktop: editable override, web: read-only server value) -->
-        <Collapsible class="group/collapsible overflow-hidden rounded-lg border bg-card">
-          <CollapsibleTrigger class="flex w-full items-center gap-2 px-4 py-3 text-left hover:bg-muted/50">
-            <Wrench class="size-5 text-muted-foreground" />
-            <div class="flex-1 min-w-0">
-              <h2 class="font-medium">Apply Settings</h2>
-              <p class="text-sm text-muted-foreground">
-                Configure Server-Side Apply behavior
-              </p>
-            </div>
-            <ChevronRight class="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <div class="border-t space-y-4 p-4">
-              <!-- Desktop mode: editable input (unchanged) -->
-              <template v-if="!isWeb">
-                <div class="space-y-2">
-                  <label for="field-manager" class="flex items-center gap-2 text-sm font-medium">
-                    <Wrench class="size-4 text-muted-foreground" />
-                    Field Manager Name
-                  </label>
-                  <p class="text-xs text-muted-foreground">
-                    SSA identity used when applying manifests. Empty = Scout default.
-                  </p>
-                  <Input
-                    id="field-manager"
-                    v-model="localFieldManager"
-                    placeholder="kubectl-client-side-apply (default)"
-                    class="font-mono"
-                  />
-                </div>
-                <div class="flex items-center gap-2">
-                  <Button
-                    :disabled="!isDirtyFieldManager"
-                    variant="outline"
-                    @click="saveFieldManager"
-                  >
-                    Save
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    :disabled="!localFieldManager"
-                    @click="resetFieldManager"
-                  >
-                    Reset to default
-                  </Button>
-                </div>
-              </template>
-
-              <!-- Web mode: read-only display of server config -->
-              <template v-else>
-                <div class="space-y-2">
-                  <label class="flex items-center gap-2 text-sm font-medium">
-                    <Wrench class="size-4 text-muted-foreground" />
-                    Field Manager Name
-                  </label>
-                  <p class="text-xs text-muted-foreground">
-                    Configured on the server via SCOUT_FIELD_MANAGER environment variable.
-                  </p>
-                  <div class="rounded-xs border bg-muted/50 px-3 py-2 font-mono text-sm">
-                    {{ serverFieldManager || 'Not configured' }}
-                  </div>
-                </div>
-              </template>
             </div>
           </CollapsibleContent>
         </Collapsible>

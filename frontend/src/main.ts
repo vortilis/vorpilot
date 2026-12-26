@@ -57,8 +57,7 @@ app.provide(ScoutClientKey, scoutClient)
 // Note: adapters no longer expose connect() -- side-effect subscriptions
 // (Wails event listeners, gRPC-Web interceptors) are wired in their
 // constructors. App.vue's onMounted awaits runtimeConfig.init() first
-// in web mode so downstream consumers (e.g. SCOUT_FIELD_MANAGER read by
-// apply flows and SettingsPage) see populated values, then
+// in web mode so its consumers see populated values, then
 // clustersStore.initWithRetry() verifies transport readiness via lazy
 // listClusters() retry.
 

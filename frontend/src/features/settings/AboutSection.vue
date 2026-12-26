@@ -84,7 +84,7 @@
                 <span class="break-all font-mono text-xs text-foreground">{{ item.name }}</span>
                 <span class="shrink-0 font-mono text-[11px] text-muted-foreground">{{ item.version }}</span>
               </div>
-              <p v-if="item.copyright" class="mt-0.5 break-words text-[11px] leading-snug text-muted-foreground">
+              <p v-if="item.copyright" class="mt-0.5 whitespace-pre-line break-words text-[11px] leading-snug text-muted-foreground">
                 {{ item.copyright }}
               </p>
             </li>
@@ -104,7 +104,7 @@
             <p
               v-for="line in activeCopyrights"
               :key="line"
-              class="font-mono text-xs leading-relaxed text-muted-foreground"
+              class="whitespace-pre-line font-mono text-xs leading-relaxed text-muted-foreground"
             >
               {{ line }}
             </p>

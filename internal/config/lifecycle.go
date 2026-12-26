@@ -639,19 +639,19 @@ type DownloadConfig struct {
 
 // LogsConfig holds the log streaming resilience configuration.
 type LogsConfig struct {
-	// MaxReconnectAttempts is the maximum number of reconnect attempts when the pod logs stream connection is lost
+	// MaxReconnectAttempts is how many requests in a row may fail before a container's log is given up: of the pod,
+	// or of the log of a container that has finished. The log of a live container is tried for as long as it lives
 	// Default: 5
 	// ENV: SCOUT_LOG_STREAM_MAX_RECONNECT_ATTEMPTS
 	MaxReconnectAttempts int `json:"max_reconnect_attempts"`
 
-	// ReconnectTimeout is the overall timeout for all reconnect attempts
+	// ReconnectTimeout is how long the pod watch of a controller's logs waits for an unavailable credential
 	// Default: 30s
 	// ENV: SCOUT_LOG_STREAM_RECONNECT_TIMEOUT
 	ReconnectTimeout time.Duration `json:"reconnect_timeout"`
 
-	// IdleTimeout is the timeout for an idle log stream (no data received)
-	// If no log entry is received within this time, the stream is considered interrupted
-	// Default: 5s
+	// IdleTimeout is how long a log may stay silent before it is opened again, from its last line
+	// Default: 10m
 	// ENV: SCOUT_LOG_STREAM_IDLE_TIMEOUT
 	IdleTimeout time.Duration `json:"idle_timeout"`
 }

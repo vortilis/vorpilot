@@ -215,26 +215,20 @@ describe('watchPodLogs', () => {
     expect(mockStopWatchPodLogs).toHaveBeenCalledWith(subId)
   })
 
-  test('computes sinceTime from sinceSeconds when provided', async () => {
-    const nowMs = Date.now()
-    vi.spyOn(Date, 'now').mockReturnValue(nowMs)
-
-    const callback = vi.fn()
-    watchPodLogs({ ...podRequest, sinceSeconds: 300 }, callback)
+  // The cluster measures the range on its own clock; this computer's may differ.
+  test('the time range is passed on in seconds, no time of this computer', async () => {
+    watchPodLogs({ ...podRequest, sinceSeconds: 300 }, vi.fn())
     await flushMicrotasks()
 
-    const callArg = mockWatchPodLogs.mock.calls[0][0]
-    const expectedSince = new Date(nowMs - 300 * 1000).toISOString()
-    expect(callArg.sinceTime).toBe(expectedSince)
-
-    vi.restoreAllMocks()
+    expect(mockWatchPodLogs.mock.calls[0][0]).toMatchObject({ sinceSeconds: 300, sinceTime: '' })
   })
 
   test('explicit sinceTime wins over sinceSeconds on retry', async () => {
     watchPodLogs({ ...podRequest, sinceSeconds: 300, sinceTime: '2026-09-28T18:00:00.000Z', timeoutSeconds: 7 }, vi.fn())
     await flushMicrotasks()
-    expect(mockWatchPodLogs.mock.calls[0][0].sinceTime).toBe('2026-09-28T18:00:00.000Z')
-    expect(mockWatchPodLogs.mock.calls[0][0].timeoutSeconds).toBe(7)
+    expect(mockWatchPodLogs.mock.calls[0][0]).toMatchObject({
+      sinceTime: '2026-09-28T18:00:00.000Z', sinceSeconds: 0, timeoutSeconds: 7,
+    })
   })
 
   test('reports terminal backend end once and releases listeners', async () => {
@@ -275,6 +269,18 @@ describe('watchPodLogs', () => {
       eventType: 'ERROR', errorCode: 'PERMISSION_DENIED', transportError: true,
     }))
     expect(onEnd).toHaveBeenCalledWith('error')
+  })
+
+  test('a request refused as invalid says so in words', async () => {
+    const callback = vi.fn()
+    watchPodLogs(podRequest, callback)
+    await flushMicrotasks()
+    emitEvent(`${channelFor('scout:podlogs:')}:error`, {
+      error: 'rpc error: code = InvalidArgument desc = namespace is required', code: 'InvalidArgument', closed: false,
+    })
+    expect(callback).toHaveBeenCalledWith(expect.objectContaining({
+      errorCode: 'INVALID_REQUEST', errorMessage: 'The logs cannot be requested: namespace is required.',
+    }))
   })
 
   // A cluster that rejected its credentials stops the panel, with what to do.
@@ -386,7 +392,6 @@ describe('watchControllerLogs', () => {
     expect(callArg.podNameFilter).toBe('')
     expect(callArg.containerFilter).toBe('')
     expect(callArg.includeTerminated).toBe(false)
-    expect(callArg.maxPods).toBe(50)
   })
 
   test('passes explicit sinceTime and reports terminal end once', async () => {

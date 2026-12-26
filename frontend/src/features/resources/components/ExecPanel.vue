@@ -75,9 +75,23 @@
         variant="outline"
         size="sm"
         class="h-7"
-        @click="initSession"
+        :disabled="connecting"
+        @click="connect()"
       >
         Connect
+      </Button>
+
+      <!-- Debug button: the image has no shell to open -->
+      <Button
+        v-if="noShell"
+        size="sm"
+        class="h-7"
+        title="Add a debug container with a shell to the pod"
+        data-testid="exec-debug"
+        @click="debug"
+      >
+        <Bug class="size-3.5 mr-1" />
+        Debug
       </Button>
 
       <!-- Reconnect button: visible when closed or errored -->
@@ -86,7 +100,8 @@
         variant="outline"
         size="sm"
         class="h-7"
-        @click="reconnect"
+        :disabled="connecting"
+        @click="connect(true)"
       >
         <RotateCcw class="size-3.5 mr-1" />
         Reconnect
@@ -134,9 +149,9 @@
  * - Terminal instance: managed by xtermStore (survives unmount)
  *
  * On dock position change:
- * 1. Component unmounts → xterm detached (not destroyed)
+ * 1. Component unmounts → xterm detached (not destroyed), output still goes into it
  * 2. Component remounts → xterm re-attached to new container
- * 3. Terminal content preserved, fit() adjusts to new size
+ * 3. The panel has slid open → fit() adjusts to the new size, if it is another
  * 4. Resize event sent to exec session
  *
  * Disconnect flow (new):
@@ -144,9 +159,11 @@
  * 2. Backend session closed, status reset to 'idle'
  * 3. Terminal output preserved, dropdowns re-enabled
  * 4. User can change container/shell and click Connect
+ *
+ * Which containers are offered, and why one cannot be entered: execContainers.ts.
  */
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { RotateCcw, ChevronDown } from 'lucide-vue-next'
+import { ref, computed, shallowRef, watch, onMounted, onUnmounted } from 'vue'
+import { Bug, RotateCcw, ChevronDown } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -154,14 +171,16 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { AUTO_SHELL, useExecSessionStore, type ExecSessionStatus } from '@/stores/execSessionStore'
+import { AUTO_SHELL, isShellNotFoundError, useExecSessionStore, type ExecSessionStatus } from '@/stores/execSessionStore'
 import { useXtermStore } from '@/stores/xtermStore'
 import { useBottomPanelStore, type ResourceRef } from '@/stores/bottomPanelStore'
 import { useScoutClient } from '@/services/scoutClient'
+import { useResourceActions } from '@/services/resourceActions'
 import { binaryStringToBytes } from '@/lib/utils'
 import { useClusterSubscriptionGate } from '@/composables/useClusterSubscriptionGate'
 import { degradedConnectionText } from '@/lib/remoteClusterStatus'
 import { execExitLine } from '../utils/execExitLine'
+import { execContainers, execObstacle, initialContainer, offeredContainers, type ExecContainers } from '../utils/execContainers'
 
 // Import xterm.js CSS
 import '@xterm/xterm/css/xterm.css'
@@ -176,13 +195,17 @@ const execStore = useExecSessionStore()
 const xtermStore = useXtermStore()
 const panelStore = useBottomPanelStore()
 const client = useScoutClient()
+const resourceActions = useResourceActions()
 
 // State
 const terminalRef = ref<HTMLElement | null>(null)
 const selectedShell = ref<string>(AUTO_SHELL)
 const selectedContainer = ref<string>('')
-const containers = ref<string[]>([])
+/** null until the pod was read once. */
+const podContainers = shallowRef<ExecContainers | null>(null)
+const containers = computed(() => (podContainers.value ? offeredContainers(podContainers.value) : []))
 const containersLoaded = ref(false)
+const connecting = ref(false)
 const isMounted = ref(false)
 
 // ── Sync exec selections back to store ──
@@ -227,19 +250,37 @@ const selectedShellLabel = computed(() => {
 onMounted(async () => {
   // ── Restore persisted exec selections (before fetchContainers) ──
   const saved = panelStore.getTabFilters(props.tabId)
-  if (saved) {
-    if (saved.selectedShell !== undefined) selectedShell.value = saved.selectedShell
-    if (saved.selectedContainer !== undefined) selectedContainer.value = saved.selectedContainer
-  }
+  if (saved?.selectedShell !== undefined) selectedShell.value = saved.selectedShell
+  // The full-screen view keeps its picks after it is left: opened again from a
+  // container's button, that container counts, not an earlier pick. A panel
+  // that only moved still has its session, and the pick with it.
+  const keepsPick = !props.resource.container || !!execStore.getSession(props.tabId)
+  const savedContainer = (keepsPick && saved?.selectedContainer) || ''
+  // Set before the pod is read: the watch above saves both picks at once. It
+  // also stands when the read fails: the container asked for goes to the
+  // cluster as it is, never the pod's default in its place.
+  selectedContainer.value = savedContainer || props.resource.container || ''
 
   isMounted.value = true
-  await fetchContainers()
-  if (!terminalRef.value) return
+  // A panel that only moved shows its terminal at once, without waiting for the
+  // pod: a live session goes on in it, an ended one leaves its output in view.
+  const movedWith = execStore.getSession(props.tabId)?.status
+  if (movedWith === 'connected') await initSession()
+  else if (movedWith) attachTerminal()
 
-  // Auto-connect if: container pre-selected from context, or single container
+  await fetchContainers()
+  if (!isMounted.value) return
+  if (podContainers.value) {
+    selectedContainer.value = initialContainer(podContainers.value, savedContainer, props.resource.container)
+  }
+  if (!terminalRef.value || movedWith === 'connected') return
+
+  // Auto-connect if: container pre-selected from context, or single container,
+  // or the panel moved while it was connecting.
+  // A debug container next to the only one does not make a choice of it.
   const hasPreselectedContainer = !!props.resource.container
-  const singleContainer = containers.value.length <= 1
-  if (hasPreselectedContainer || singleContainer) {
+  const singleContainer = (podContainers.value?.own.length ?? 0) <= 1
+  if (hasPreselectedContainer || singleContainer || movedWith === 'connecting') {
     await initSession()
   }
   // Multi-container without pre-selection: wait for user to pick and click Connect
@@ -247,13 +288,16 @@ onMounted(async () => {
 
 onUnmounted(() => {
   isMounted.value = false
-  // Detach terminal and session - both stay alive for reconnect
+  // Terminal and session both stay alive for reconnect, and the session goes on
+  // writing into the terminal: a program that only sends what changed would find
+  // its screen stale after the panel was collapsed. Destroying the session (the
+  // tab is closed) ends that.
   xtermStore.detach(props.tabId)
-  execStore.detach(props.tabId)
 })
 
 // === Actions ===
 
+/** Reads the pod's containers; the list stays as it was when the read fails. */
 async function fetchContainers() {
   try {
     const result = await client.getManifest?.({
@@ -264,21 +308,7 @@ async function fetchContainers() {
       format: 'json',
     })
     if (result?.manifest) {
-      const pod = JSON.parse(result.manifest) as Record<string, unknown>
-      const spec = pod.spec as Record<string, unknown> | undefined
-      if (spec?.containers) {
-        containers.value = (spec.containers as Array<{ name: string }>).map(c => c.name)
-      }
-      if (spec?.initContainers) {
-        const initNames = (spec.initContainers as Array<{ name: string }>).map(c => c.name)
-        containers.value = [...containers.value, ...initNames]
-      }
-      // Pre-select: use resource.container if provided, otherwise first
-      if (props.resource.container && containers.value.includes(props.resource.container)) {
-        selectedContainer.value = props.resource.container
-      } else if (!selectedContainer.value && containers.value.length > 0) {
-        selectedContainer.value = containers.value[0]
-      }
+      podContainers.value = execContainers(JSON.parse(result.manifest) as Record<string, unknown>)
     }
   } catch (e) {
     console.error('[ExecPanel] Failed to fetch containers:', e)
@@ -286,11 +316,33 @@ async function fetchContainers() {
   containersLoaded.value = true
 }
 
-async function initSession() {
-  if (!terminalRef.value) return
+/**
+ * Connect and Reconnect: the container may have ended, or a new one started,
+ * since the last look. Both buttons wait for it: a second press would open a
+ * second session. A panel unmounted meanwhile (moved to the other side) stops:
+ * the session and the terminal under this tab are the new panel's by then.
+ */
+async function connect(again = false) {
+  if (connecting.value) return
+  connecting.value = true
+  try {
+    await fetchContainers()
+    if (!isMounted.value) return
+    if (again) {
+      await execStore.destroySession(props.tabId)
+      if (!isMounted.value) return
+      xtermStore.destroy(props.tabId)
+    }
+    await initSession()
+  } finally {
+    connecting.value = false
+  }
+}
 
-  // Attach terminal to container (creates if needed, reuses if exists)
-  const { isReconnect } = xtermStore.attach(props.tabId, terminalRef.value, {
+/** Puts the tab's terminal into this panel (creates it if needed, moves it if it exists). */
+function attachTerminal(): { isReconnect: boolean } | null {
+  if (!terminalRef.value) return null
+  return xtermStore.attach(props.tabId, terminalRef.value, {
     onData: (data: string) => {
       execStore.sendData(props.tabId, new TextEncoder().encode(data))
     },
@@ -306,6 +358,19 @@ async function initSession() {
       panelStore.collapse()
     },
   })
+}
+
+async function initSession() {
+  const attached = attachTerminal()
+  if (!attached) return
+
+  // Said here, where the user looks: the cluster's own answer names neither
+  // the reason nor what to do.
+  const obstacle = podContainers.value && execObstacle(podContainers.value, selectedContainer.value)
+  if (obstacle && sessionStatus.value !== 'connected') {
+    xtermStore.write(props.tabId, `\r\n[${obstacle}]\r\n`)
+    return
+  }
 
   // Get terminal size for exec session
   const size = xtermStore.getSize(props.tabId) ?? { rows: 24, cols: 80 }
@@ -339,25 +404,18 @@ async function initSession() {
       size
     )
 
-    // Guard: component may have unmounted during async ensureSession
+    // Guard: component may have unmounted during async ensureSession. The
+    // terminal may already be in the panel it moved to.
     if (!isMounted.value) {
       console.log(`[ExecPanel] Unmounted during init, skipping: ${props.tabId}`)
-      execStore.detach(props.tabId)
       return
     }
 
     xtermStore.focus(props.tabId)
 
-    // Sync PTY size once the session is 'connected'.
-    // xtermStore's post-render re-fit already corrects xterm.cols, but its
-    // onResize → execStore.sendResize fires while status is still
-    // 'connecting' and is silently dropped. Push the current (now correct)
-    // size to the backend here, after ensureSession has resolved.
-    if (sessionStatus.value === 'connected') {
-      const currentSize = xtermStore.getSize(props.tabId) ?? size
-      execStore.sendResize(props.tabId, { rows: currentSize.rows, cols: currentSize.cols })
-    }
-    if (isReconnect) {
+    // For a session found connected; the watch on its status sees the others.
+    if (sessionStatus.value === 'connected') sendSize()
+    if (attached.isReconnect) {
       console.log(`[ExecPanel] Reconnected terminal: ${props.tabId}`)
     }
   } catch (err) {
@@ -365,12 +423,35 @@ async function initSession() {
   }
 }
 
-async function reconnect() {
-  // Destroy both exec session and terminal
-  await execStore.destroySession(props.tabId)
-  xtermStore.destroy(props.tabId)
-  // Reinitialize
-  await initSession()
+// ── The size the shell draws for ──
+// The terminal reports each change of its size, but a session takes none while
+// it connects, and one that went over to another shell starts at 80×24. So the
+// size is sent again whenever a session connects.
+function sendSize() {
+  const size = xtermStore.getSize(props.tabId)
+  if (size) execStore.sendResize(props.tabId, { rows: size.rows, cols: size.cols })
+}
+watch(sessionStatus, (now) => {
+  if (now === 'connected') sendSize()
+})
+
+// ── An image without a shell ──
+// The place where a debug container is needed most: it brings a shell to the
+// pod, next to the container that has none.
+const noShell = computed(() => {
+  const session = execStore.getSession(props.tabId)
+  return session?.status === 'error' && isShellNotFoundError(session.error ?? '')
+})
+watch(noShell, (missing) => {
+  if (missing) xtermStore.write(props.tabId, '\r\n[This image has no shell. Debug adds a container with one to the pod]\r\n')
+})
+
+function debug() {
+  resourceActions.executeActionById('action.debug', [{
+    ...props.resource,
+    kind: 'pods',
+    container: selectedContainer.value || undefined,
+  }])
 }
 
 /**

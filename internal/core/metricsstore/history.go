@@ -12,7 +12,8 @@
 //
 // Failures. The store answering with a refusal of
 // its own (the query was too heavy, its answer too large) means the store is
-// alive: the history says "too large" and nothing else changes. The store not
+// alive: the history says "too large" and nothing else changes — unless the
+// query has a lighter one to fall back on (historyQuery.lighter). The store not
 // answering (no endpoints, the proxy cannot reach it, a transport failure)
 // marks the entry's result stale — at most once per RetryBackoffMin since it
 // was collected — so the next request starts an ordinary fill: a collection
@@ -101,11 +102,23 @@ type History struct {
 	HasForecast bool
 
 	// Partial: a secondary query failed (kube-state-metrics, the forecast,
-	// the node's disk); the main series are there.
+	// the node's disk); the main series are there, the cluster's perhaps
+	// without the nodes that are gone.
 	Partial bool
 	// TooLarge: the store refused the window for this object (too heavy, an
 	// answer too large); no series.
 	TooLarge bool
+
+	// Node groups (node_groups.go): their series instead of Series.
+	Groups []NodeGroup
+	// GroupsTotal counts the groups found, Groups holds at most maxNodeGroups.
+	GroupsTotal int
+	// LabelsSince: before it the store does not have the labels grouped by, so
+	// there is no data; zero when it has them over the whole window.
+	LabelsSince time.Time
+	// LabelsPending: the store has just got the labels, after the window's last
+	// point; no groups yet.
+	LabelsPending bool
 }
 
 // historySource is the store a history reads and the entry it belongs to.
@@ -114,6 +127,8 @@ type historySource struct {
 	endpoint Endpoint
 	gen      uint64     // 0: not tied to an entry (no markStale, no caching)
 	nodes    *nodeIndex // the entry's node index (the cluster's history); nil when unknown
+	// scrapeInterval of the store's container series; 0 when unknown.
+	scrapeInterval time.Duration
 }
 
 // historyPlan is what a flight computes: its queries and how to assemble them.
@@ -135,7 +150,7 @@ func (s *Store) History(ctx context.Context, clusterID string, req HistoryReques
 		return &History{Status: src.result.Status, Reason: src.result.Reason}, nil
 	}
 	now := s.opts.Now()
-	w := newHistoryWindow(req.Window, now, s.opts.Config)
+	w := newHistoryWindow(req.Window, now, s.opts.Config).forStore(src)
 	empty := &History{Status: StatusStore, Start: w.r.Start, Step: w.r.Step, Points: w.points}
 
 	queries, set, err := s.planHistory(ctx, clusterID, src, req, w, now)
@@ -247,7 +262,7 @@ func (s *Store) source(ctx context.Context, clusterID string) historySource {
 			// cluster's new nodes and a re-detection now and then.
 			s.startFillLocked(clusterID, e)
 		}
-		src := historySource{result: e.result, endpoint: *e.endpoint, gen: e.gen, nodes: e.nodes}
+		src := historySource{result: e.result, endpoint: *e.endpoint, gen: e.gen, nodes: e.nodes, scrapeInterval: e.scrapeInterval}
 		s.mu.Unlock()
 		s.afterUnlock(unwatch, needWatch, clusterID)
 		return src
@@ -261,7 +276,7 @@ func (s *Store) source(ctx context.Context, clusterID string) historySource {
 		src.endpoint = result.Endpoint
 		s.mu.Lock()
 		if e := s.entries[clusterID]; e != nil && e.endpoint != nil && *e.endpoint == result.Endpoint {
-			src.gen, src.nodes = e.gen, e.nodes
+			src.gen, src.nodes, src.scrapeInterval = e.gen, e.nodes, e.scrapeInterval
 		}
 		s.mu.Unlock()
 	}
@@ -422,7 +437,11 @@ func (s *Store) runHistoryFlight(key historyKey, f *historyFlight, slots *cluste
 	current := !s.closed && e != nil && e.gen == key.gen
 	s.history.mu.Lock()
 	if err == nil && current {
-		s.history.results.Add(key, history)
+		if key.kind == TargetNodeGroups {
+			s.history.addNewestLocked(key, history)
+		} else {
+			s.history.results.Add(key, history)
+		}
 	}
 	delete(s.history.flights, key)
 	f.history, f.err = history, err
@@ -458,10 +477,10 @@ func (s *Store) computeHistory(ctx context.Context, clusterID string, endpoint E
 			add(MetricCPU, answers.cpu) // summed by the store (clusterQueries)
 			add(MetricMemory, answers.memory)
 		} else {
-			resolver := newNodeResolver(answers.uname, plan.nodes)
+			nodeOf := clusterNodeOf(answers, plan.nodes, w)
 			history.Series = append(history.Series,
-				Series{Metric: MetricCPU, Values: sumNodes(answers.cpu, resolver, w)},
-				Series{Metric: MetricMemory, Values: sumNodes(answers.memory, resolver, w)})
+				Series{Metric: MetricCPU, Values: sumNodes(answers.cpu, nodeOf, w)},
+				Series{Metric: MetricMemory, Values: sumNodes(answers.memory, nodeOf, w)})
 		}
 		if len(answers.requests) > 0 {
 			cpuRequests, memoryRequests := byResource(answers.requests)

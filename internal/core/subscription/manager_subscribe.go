@@ -89,12 +89,7 @@ func (sm *SubscriptionManager) Subscribe(request SubscribeRequest, stream grpc.S
 	subscription := sm.newSubscription(request, stream)
 
 	// Create the advanced filters
-	resourceFilters, err := NewResourceFilters(
-		request.LabelSelector,
-		request.FieldSelector,
-		request.Namespace,
-		"", // ResourceVersion is not used when creating a subscription
-	)
+	resourceFilters, err := NewResourceFilters(request.LabelSelector, request.FieldSelector, request.Namespace)
 	if err != nil {
 		subscription.cancel()
 		return nil, fmt.Errorf("failed to create resource filters: %w", err)

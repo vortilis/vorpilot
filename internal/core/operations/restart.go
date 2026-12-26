@@ -212,7 +212,7 @@ func (wh *WorkloadHandler) restartWorkload(
 	// Apply patch
 	_, err = client.Resource(gvr).
 		Namespace(namespace).
-		Patch(ctx, name, types.StrategicMergePatchType, patchBytes, metav1.PatchOptions{})
+		Patch(ctx, name, types.StrategicMergePatchType, patchBytes, metav1.PatchOptions{FieldManager: ActionFieldManager})
 	if err != nil {
 		return fmt.Errorf("failed to patch workload: %w", err)
 	}

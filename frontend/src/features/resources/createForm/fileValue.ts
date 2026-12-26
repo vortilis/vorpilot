@@ -1,14 +1,13 @@
 /**
  * fileValue.ts — a local file read into a ConfigMap's or Secret's value, in
  * the browser (nothing is uploaded until Create). A file that decodes as
- * UTF-8 is text (it goes into the text map as is, a leading BOM kept), unless
- * the hub cannot send it as text (dataRows.textProblem); any other is binary
- * (base64, into the binary map) — the bytes arrive the same either way. A file over the API
- * server's 1 MiB limit is refused before it is read. The value lives only in
- * the page's memory.
+ * UTF-8 is text (it goes into the text map as is, a leading BOM kept); any other
+ * is binary (base64, into the binary map) — the bytes arrive the same either
+ * way. A file over the API server's 1 MiB limit is refused before it is read.
+ * The value lives only in the page's memory.
  */
 import { MAX_DATA_BYTES, formatSize } from './objectSize'
-import { textProblem, type DataValue } from './dataRows'
+import type { DataValue } from './dataRows'
 
 export type FileRead = { ok: true; value: DataValue } | { ok: false; error: string }
 
@@ -26,14 +25,12 @@ export function utf8ToBase64(text: string): string {
   return bytesToBase64(new TextEncoder().encode(text))
 }
 
-/** The value bytes hold: text when they are valid UTF-8 the hub can send as text, else binary. */
+/** The value bytes hold: text when they are valid UTF-8, else binary. */
 export function valueFromBytes(bytes: Uint8Array, name: string): DataValue {
-  const binary: DataValue = { text: '', binary: { base64: bytesToBase64(bytes), bytes: bytes.length, name } }
   try {
-    const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
-    return textProblem(text) ? binary : { text, binary: null }
+    return { text: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes), binary: null }
   } catch {
-    return binary
+    return { text: '', binary: { base64: bytesToBase64(bytes), bytes: bytes.length, name } }
   }
 }
 

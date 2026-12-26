@@ -39,6 +39,7 @@ type PodWatcher struct {
 	// Informer infrastructure
 	informerFactory       informers.SharedInformerFactory
 	podInformer           cache.SharedIndexInformer
+	handlers              cache.ResourceEventHandlerRegistration
 	runDone               chan struct{}
 	terminalErrors        chan error
 	credentialMayRotate   bool
@@ -173,7 +174,7 @@ func NewPodWatcherWithClientProvider(
 }
 
 func (pw *PodWatcher) registerHandlers() error {
-	_, err := pw.podInformer.AddEventHandler(cache.ResourceEventHandlerFuncs{
+	handlers, err := pw.podInformer.AddEventHandler(cache.ResourceEventHandlerFuncs{
 		AddFunc: func(obj interface{}) {
 			pod := obj.(*corev1.Pod)
 			pw.handlePodAdded(pod)
@@ -203,6 +204,7 @@ func (pw *PodWatcher) registerHandlers() error {
 	if err != nil {
 		return fmt.Errorf("failed to add event handler: %w", err)
 	}
+	pw.handlers = handlers
 	return nil
 }
 
@@ -270,7 +272,8 @@ func (pw *PodWatcher) Errors() <-chan error {
 	return pw.terminalErrors
 }
 
-// Start starts watching.
+// Start starts watching. It returns once the callbacks have run for every pod
+// of the first list.
 func (pw *PodWatcher) Start() error {
 	// Start the informer factory
 	if pw.informerFactory != nil {
@@ -284,7 +287,7 @@ func (pw *PodWatcher) Start() error {
 	}
 
 	// Wait for the sync
-	if !cache.WaitForCacheSync(pw.ctx.Done(), pw.podInformer.HasSynced) {
+	if !cache.WaitForCacheSync(pw.ctx.Done(), pw.handlers.HasSynced) {
 		select {
 		case err := <-pw.terminalErrors:
 			return err
@@ -309,6 +312,8 @@ func (pw *PodWatcher) Stop() {
 	pw.callbackWG.Wait()
 }
 
+// runCallback runs a callback on the informer's goroutine: the changes of a pod
+// reach the receiver in the order they happened.
 func (pw *PodWatcher) runCallback(callback func()) {
 	pw.callbackMu.Lock()
 	if pw.stopping {
@@ -317,13 +322,12 @@ func (pw *PodWatcher) runCallback(callback func()) {
 	}
 	pw.callbackWG.Add(1)
 	pw.callbackMu.Unlock()
-	go func() {
-		defer pw.callbackWG.Done()
-		callback()
-	}()
+	defer pw.callbackWG.Done()
+	callback()
 }
 
-// SetCallbacks sets the callbacks for pod events.
+// SetCallbacks sets the callbacks for pod events. They run one at a time and
+// must not block: the next change waits for them.
 func (pw *PodWatcher) SetCallbacks(
 	onAdded func(*corev1.Pod),
 	onUpdated func(*corev1.Pod, *corev1.Pod),

@@ -24,6 +24,74 @@ app tells its users after an update is not this file but its own notes,
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-26
+
+### Desktop and Server CE — added
+
+- Cluster Dashboard has a Node groups tab: CPU and memory of the nodes over time, allocatable, requested and used, grouped by node labels such as the node pool or the zone.
+- Node groups show what cloud nodes are estimated to cost, per day and per month, from public AWS, Azure and Google Cloud prices.
+- Click a usage chart to see it large, with axes and a legend; the arrow keys go through the other charts.
+- Topology shows who network policies let in to each Service: no one, or only some.
+- Topology supports the Gateway API: gateways, listener sets and routes.
+- Debug on a pod or a container adds an ephemeral debug container to the running pod and opens a terminal in it. Choose its image, target container, permissions and how long it runs. Exec offers it when an image has no shell.
+
+### Server CE — added
+
+- The `SCOUT_DEBUG_IMAGE` setting names the image the Debug dialog offers, for clusters that cannot pull from Docker Hub.
+
+### Desktop and Server CE — changed
+
+- Deploy Manifest: a field you delete from a manifest is removed from the object in the cluster too, as with `kubectl apply`, and is listed before anything is written. Fields that others manage stay.
+- Deploy no longer conflicts with changes made by the create form or the YAML editor.
+- Topology options are a panel over the graph and apply at once. The check of network policies is on by default.
+- Logs without Wrap: one line is one row, and a very long line ends with "…". The footer says how many lines are cut.
+
+### Desktop — changed
+
+- Windows: the installer carries a current WebView2 installer.
+
+### Desktop and Server CE — removed
+
+- Settings: the Apply Settings section.
+
+### Server CE — removed
+
+- The `SCOUT_FIELD_MANAGER` setting. Deploy always writes as `kubectl-client-side-apply`.
+
+### Desktop and Server CE — fixed
+
+- Usage charts: memory no longer jumps when pods or nodes are replaced, and the cluster's history keeps nodes that are gone.
+- Topology links StatefulSets to their volumes, shows what uses a persistent volume, and shows the Ingresses of a workload.
+- Topology names the resources it could not load, and why.
+- Topology shows pods when asked to.
+- Create forms send text with leading tabs, line separators or control characters as typed.
+- The YAML editor opens and saves objects whose text holds control characters or line separators.
+- YAML editor: "Overwrite with my changes" replaces the whole object, removed lines included, and works in the Full view.
+- YAML editor: saving from the Clean view keeps the `last-applied-configuration` annotation and the status of custom resources.
+- Apply conflicts name the owner of every field.
+- YAML editor: when some of several objects are not applied, they are named and your text stays in the editor.
+- YAML editor: "Discard my changes, reload latest" no longer leaves the editor empty.
+- YAML editor: a status change alone is no longer a conflict, and after a save the editor shows the object as it is in the cluster.
+- Logs, events and node metrics resume within seconds after a long sleep.
+- Logs: lines are no longer lost or repeated, after a restart, a lost connection or sleep too.
+- Logs: the last lines of a pod that is being stopped are shown.
+- Logs: lines of several pods and containers are in time order, so a busy one no longer hides the others.
+- Logs of a workload: the Pod filter works.
+- Logs: a larger Buffer loads the older lines, and all of them can be scrolled to.
+- Logs: toggling Wrap keeps your place.
+- Logs: search and Wrap no longer freeze the window on a large buffer.
+- Logs in the bottom panel fit its size after switching tabs, and follow new lines after the panel is reopened.
+- Exec opened for a container no longer ends up in the pod's default container when the pod could not be read.
+- Terminals no longer go blank or lose output when the panel is collapsed or moves to the other side.
+
+### Desktop — fixed
+
+- Windows: the app is in the list of installed apps, with its version, and can be uninstalled there.
+
+### Server CE — fixed
+
+- A browser tab that stops reading no longer holds up live updates for other users.
+
 ## [0.18.0] - 2026-12-24
 
 ### Desktop and Server CE — changed

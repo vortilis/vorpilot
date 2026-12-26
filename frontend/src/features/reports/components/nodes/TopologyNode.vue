@@ -80,10 +80,10 @@ const externalType = computed(() => props.data.summary?.type ?? '')
 // Format summary for display (summary can be null from API)
 const summaryText = computed(() => {
   if (!props.data.summary || isExternal.value) return ''
-  const entries = Object.entries(props.data.summary)
-  if (entries.length === 0) return ''
-  // Show first 2 summary items
-  return entries.slice(0, 2).map(([k, v]) => `${k}: ${v}`).join(' | ')
+  const { problem, ...rest } = props.data.summary
+  if (problem) return problem
+  // Show first 2 summary items; a map comes in no order
+  return Object.entries(rest).sort(([a], [b]) => a.localeCompare(b)).slice(0, 2).map(([k, v]) => `${k}: ${v}`).join(' | ')
 })
 
 // Vue Flow wraps node data in reactive(), which auto-unwraps refs inside nested objects.
@@ -164,7 +164,7 @@ function onCheckboxClick(event: MouseEvent): void {
       </template>
 
       <!-- Regular summary -->
-      <div v-else-if="summaryText" class="text-xs text-muted-foreground mt-1 truncate">
+      <div v-else-if="summaryText" class="text-xs text-muted-foreground mt-1 truncate" :title="summaryText">
         {{ summaryText }}
       </div>
     </div>

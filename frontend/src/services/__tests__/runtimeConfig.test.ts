@@ -36,7 +36,7 @@ describe('runtimeConfig', () => {
   })
 
   test('get() returns undefined before init', () => {
-    expect(runtimeConfig.get('SCOUT_FIELD_MANAGER')).toBeUndefined()
+    expect(runtimeConfig.get('SCOUT_PROCESS_ROLE')).toBeUndefined()
   })
 
   test('getAll() returns empty object before init', () => {
@@ -48,12 +48,12 @@ describe('runtimeConfig', () => {
   })
 
   test('init() fetches config and populates store', async () => {
-    const adapter = mockAdapter({ SCOUT_FIELD_MANAGER: 'my-manager', OTHER_KEY: 'value' })
+    const adapter = mockAdapter({ SCOUT_PROCESS_ROLE: 'main', OTHER_KEY: 'value' })
 
     await runtimeConfig.init(adapter)
 
     expect(adapter.getServerConfig).toHaveBeenCalledOnce()
-    expect(runtimeConfig.get('SCOUT_FIELD_MANAGER')).toBe('my-manager')
+    expect(runtimeConfig.get('SCOUT_PROCESS_ROLE')).toBe('main')
     expect(runtimeConfig.get('OTHER_KEY')).toBe('value')
     expect(runtimeConfig.isInitialized()).toBe(true)
   })
@@ -68,7 +68,7 @@ describe('runtimeConfig', () => {
   })
 
   test('get() returns undefined for missing key after init', async () => {
-    const adapter = mockAdapter({ SCOUT_FIELD_MANAGER: 'test' })
+    const adapter = mockAdapter({ SCOUT_PROCESS_ROLE: 'test' })
 
     await runtimeConfig.init(adapter)
 
@@ -76,7 +76,7 @@ describe('runtimeConfig', () => {
   })
 
   test('init() is idempotent -- second call does not fetch again', async () => {
-    const adapter = mockAdapter({ SCOUT_FIELD_MANAGER: 'first' })
+    const adapter = mockAdapter({ SCOUT_PROCESS_ROLE: 'first' })
 
     await runtimeConfig.init(adapter)
     await runtimeConfig.init(adapter)
@@ -91,7 +91,7 @@ describe('runtimeConfig', () => {
     await runtimeConfig.init(adapter)
 
     expect(runtimeConfig.isInitialized()).toBe(true)
-    expect(runtimeConfig.get('SCOUT_FIELD_MANAGER')).toBeUndefined()
+    expect(runtimeConfig.get('SCOUT_PROCESS_ROLE')).toBeUndefined()
     expect(runtimeConfig.getAll()).toEqual({})
     expect(warnSpy).toHaveBeenCalledOnce()
 

@@ -287,7 +287,7 @@ func BenchmarkReplayDelivery(b *testing.B) {
 		obj, _ := mi.StoredObjectForTest(key)
 		stored = append(stored, obj)
 	}
-	filters, err := NewResourceFilters("app=foo", "", "", "")
+	filters, err := NewResourceFilters("app=foo", "", "")
 	require.NoError(b, err)
 	sm := setupBatchTestManager(b)
 

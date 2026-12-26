@@ -43,6 +43,36 @@ export interface ReleaseEntry {
 
 export const RELEASES: readonly ReleaseEntry[] = [
   {
+    version: '0.19.0',
+    items: [
+      {
+        notice: true,
+        title: 'Deploy Manifest removes the fields you delete',
+        text: 'Delete a field from a manifest and deploy it again, and the field goes from the object in the cluster too, as with kubectl apply. The dialog lists such fields before anything is written.',
+      },
+      {
+        title: 'Node groups',
+        text: 'CPU and memory of your node pools over time: allocatable, requested and used. Group nodes by any labels your metrics have. On AWS, Azure and Google Cloud it also estimates what each group costs.',
+        screen: 'cluster-dashboard',
+      },
+      {
+        title: 'Debug containers',
+        text: 'Add a container with your tools to a running pod and work in its terminal, even when the application\'s image has no shell. It ends by itself after the time you choose.',
+        action: 'action.debug',
+      },
+      {
+        title: 'Network policies and the Gateway API in Topology',
+        text: 'See who network policies let in to each Service, and follow gateways and routes to the pods behind them.',
+        icon: 'Sparkles',
+      },
+    ],
+    also: [
+      'Click any usage chart to see it large',
+      'Logs no longer lose or repeat lines after a restart, a lost connection or sleep',
+      'Windows: the app is in the list of installed apps and can be uninstalled there',
+    ],
+  },
+  {
     version: '0.18.0',
     items: [
       {

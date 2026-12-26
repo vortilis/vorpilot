@@ -2,12 +2,13 @@
  * usageHistory.ts — pure helpers of the usage history on detail pages
  * which kinds have one, how a failed call is treated, and which
  * charts a history makes (series, reference lines, restart marks, summary).
- * The section (UsageHistorySection.vue) and the poller (useUsageHistory.ts)
+ * The section (UsageHistorySection.vue) and the poller (useUsagePolling.ts)
  * stay thin over these.
  */
 import { Code, ConnectError } from '@connectrpc/connect'
 import { formatBytesIEC } from '@/lib/format-utils'
 import { parseCpuValue, parseMemValue } from '@/lib/k8sResourceParsers'
+import { binaryTicks, decimalTicks, type ValueTick } from '@/components/charts/chartAxes'
 import type { SparklineMarker, SparklineReference } from '@/components/charts/sparklineGeometry'
 import type {
   UsageHistoryResponse,
@@ -123,6 +124,35 @@ export function formatBytesValue(bytes: number): string {
   return formatBytesIEC(bytes)
 }
 
+/** The axis of a CPU chart: "200m" below one core, "1.5 cores" above. */
+export function coreTicks(yMax: number): ValueTick[] {
+  const number = (v: number) => String(Number(v.toPrecision(6)))
+  return decimalTicks(yMax).map(value => ({
+    value,
+    text: value === 0 ? '0' : yMax < 1 ? `${number(value * 1000)}m` : `${number(value)} ${value === 1 ? 'core' : 'cores'}`,
+  }))
+}
+
+/** The axis of a chart of bytes: "512 MiB", "1.5 GiB". */
+export function byteTicks(yMax: number): ValueTick[] {
+  return binaryTicks(yMax).map(value => ({ value, text: value === 0 ? '0' : formatBytesIEC(value, 2).replace(/\.?0+ /, ' ') }))
+}
+
+/** An estimate in dollars, no more exact than it is: "$0.20", "$46", "$1,410". */
+export function formatDollars(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) return '$0'
+  if (value < 0.01) return '<$0.01'
+  if (value < 9.995) return `$${value.toFixed(2)}`
+  return `$${Number(value.toPrecision(value < 1000 ? 6 : 3)).toLocaleString('en-US', { maximumFractionDigits: 0 })}`
+}
+
+/** The axis of a chart of dollars: "$0.5", "$20", "$1,500". */
+export function dollarTicks(yMax: number): ValueTick[] {
+  return decimalTicks(yMax).map(value => ({
+    value, text: `$${Number(value.toPrecision(6)).toLocaleString('en-US', { maximumFractionDigits: 6 })}`,
+  }))
+}
+
 /** "about 3 days" / "about 5 hours" / "less than an hour". */
 export function formatFillIn(seconds: number): string {
   const hours = seconds / 3600
@@ -138,9 +168,25 @@ export interface ChartSpec {
   /** CSS color of the line (a theme token). */
   color: string
   format: (v: number) => string
+  /** The value axis when the chart is shown large. */
+  ticks: (yMax: number) => ValueTick[]
   /** Requests and limits over time (kube-state-metrics, capacity) or now (the current pods). */
   references: SparklineReference[]
   markers: SparklineMarker[]
+  /** What the bars are, in the legend; "Used" when not said. */
+  barsLabel?: string
+  /** Points whose value is not whole, and why: drawn paler. */
+  paleAt?: number[]
+  paleLabel?: string
+}
+
+/** A chart as UsageChartDialog shows it: apart from its page, so with whose it is. */
+export interface EnlargedChart {
+  id: string
+  chart: ChartSpec
+  /** "Pod web-0", a group of nodes. */
+  subject: string
+  summary: string
 }
 
 /** References the page adds from what it already holds (a namespace's quota, the cluster's capacity). */
@@ -209,19 +255,19 @@ export function chartsFor(kind: UsageTargetKind, history: UsageHistoryResponse, 
   }
   const requests = isPodKind(kind) || kind === 'Cluster'
   add({
-    key: 'cpu', title: 'CPU', color: 'var(--chart-1)', format: formatCores, markers,
+    key: 'cpu', title: 'CPU', color: 'var(--chart-1)', format: formatCores, ticks: coreTicks, markers,
     references: [...(requests ? resourceReferences(history, 'cpu') : []), ...(extra.cpu ?? [])],
   }, 'cpu')
   add({
-    key: 'memory', title: 'Memory', color: 'var(--chart-2)', format: formatBytesValue, markers,
+    key: 'memory', title: 'Memory', color: 'var(--chart-2)', format: formatBytesValue, ticks: byteTicks, markers,
     references: [...(requests ? resourceReferences(history, 'memory') : []), ...(extra.memory ?? [])],
   }, 'memory')
   add({
-    key: 'fs', title: 'Disk', color: 'var(--chart-3)', format: formatBytesValue, markers: [],
+    key: 'fs', title: 'Disk', color: 'var(--chart-3)', format: formatBytesValue, ticks: byteTicks, markers: [],
     references: capacityReference(history, 'fs_capacity'),
   }, 'fs_used')
   add({
-    key: 'pvc', title: 'Used', color: 'var(--chart-4)', format: formatBytesValue, markers: [],
+    key: 'pvc', title: 'Used', color: 'var(--chart-4)', format: formatBytesValue, ticks: byteTicks, markers: [],
     references: capacityReference(history, 'pvc_capacity'),
   }, 'pvc_used')
   return charts

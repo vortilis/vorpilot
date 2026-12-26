@@ -7,8 +7,8 @@
  * - 6-11: 2 cols, 12-17: 4 cols, 18-29: 6 cols, 30-53: 9 cols, 54+: 16 cols
  */
 <script setup lang="ts">
-import { computed } from 'vue'
-import { VueFlow, type Node, type Edge, type NodeMouseEvent } from '@vue-flow/core'
+import { computed, ref, shallowRef, watch } from 'vue'
+import { VueFlow, type FitViewParams, type Node, type Edge, type NodeMouseEvent, type VueFlowStore } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import { Controls } from '@vue-flow/controls'
 import { MiniMap } from '@vue-flow/minimap'
@@ -17,6 +17,9 @@ import type { TopologyGraph, TopologyNode as TopologyNodeType, TopologyEdge as T
 import type { TopologySelection } from '../composables/useTopologySelection'
 import TopologyNodeComponent from './nodes/TopologyNode.vue'
 import GroupNode from './nodes/GroupNode.vue'
+import TopologyEdge from './nodes/TopologyEdge.vue'
+import { drawnEdges, notePlaces, type DrawnEdge, type EdgeTone } from '../lib/topologyEdges'
+import { topologyPanelOpen } from '../composables/useTopology'
 
 // Import Vue Flow styles
 import '@vue-flow/core/dist/style.css'
@@ -76,6 +79,14 @@ function getGroupDimensions(nodeCount: number): { width: number; height: number 
  * Rank mapping by resource Kind
  */
 const KIND_RANK: Record<string, number> = {
+  'Gateway': -2,
+  'GatewayClass': -1,
+  'ListenerSet': -1,
+  'HTTPRoute': 0,
+  'GRPCRoute': 0,
+  'TLSRoute': 0,
+  'TCPRoute': 0,
+  'UDPRoute': 0,
   'Ingress': 0,
   'Service': 1,
   'NetworkPolicy': 1,
@@ -153,54 +164,15 @@ function groupNodes(nodes: TopologyNodeType[]): { groups: NodeGroup[]; singles: 
   return { groups, singles }
 }
 
-/**
- * Analyze edges to determine which go to groups vs individual nodes.
- * All edges where target is in a group → redirect to group container.
- * Returns: { groupEdges: edges to group containers, nodeEdges: edges to individual nodes }
- */
-function analyzeEdges(
-  edges: TopologyEdgeType[],
-  groups: NodeGroup[],
-): { groupEdges: TopologyEdgeType[]; nodeEdges: TopologyEdgeType[] } {
-  // Build lookup: nodeId -> groupId
-  const nodeToGroup = new Map<string, string>()
-  for (const group of groups) {
-    for (const node of group.nodes) {
-      nodeToGroup.set(node.id, group.groupId)
-    }
-  }
+const STROKES: Record<EdgeTone, string> = {
+  closed: 'var(--color-destructive)',
+  limited: 'var(--color-status-warning)',
+  allowed: 'var(--color-status-success)',
+}
 
-  const groupEdges: TopologyEdgeType[] = []
-  const nodeEdges: TopologyEdgeType[] = []
-  const processedGroupEdges = new Set<string>()
-
-  for (const edge of edges) {
-    const sourceGroup = nodeToGroup.get(edge.source)
-    const targetGroup = nodeToGroup.get(edge.target)
-
-    // Remap source/target to group if they belong to one
-    const effectiveSource = sourceGroup ?? edge.source
-    const effectiveTarget = targetGroup ?? edge.target
-
-    // If either source or target is in a group, create group edge
-    if (sourceGroup || targetGroup) {
-      const groupEdgeId = `${effectiveSource}->${effectiveTarget}`
-      if (!processedGroupEdges.has(groupEdgeId)) {
-        processedGroupEdges.add(groupEdgeId)
-        groupEdges.push({
-          ...edge,
-          id: groupEdgeId,
-          source: effectiveSource,
-          target: effectiveTarget,
-        })
-      }
-    } else {
-      // Both source and target are individual nodes
-      nodeEdges.push(edge)
-    }
-  }
-
-  return { groupEdges, nodeEdges }
+/** The colour of an edge by what the NetworkPolicies say about it. */
+function strokeOf(edge: DrawnEdge): string | undefined {
+  return edge.note && STROKES[edge.note.tone]
 }
 
 /**
@@ -208,13 +180,15 @@ function analyzeEdges(
  */
 function applyLayoutWithGroups(nodes: TopologyNodeType[], edges: TopologyEdgeType[]): LayoutResult {
   const { groups, singles } = groupNodes(nodes)
-  const { groupEdges, nodeEdges } = analyzeEdges(edges, groups)
+  const { groupEdges, nodeEdges } = drawnEdges(
+    edges, new Map(groups.flatMap((group) => group.nodes.map((node) => [node.id, group.groupId]))))
+  const hasNotes = [...groupEdges, ...nodeEdges].some((edge) => edge.note)
 
   const g = new dagre.graphlib.Graph()
   g.setGraph({
     rankdir: 'TB',
-    nodesep: 50,
-    ranksep: 80,
+    nodesep: hasNotes ? 100 : 50, // notes stand on the edges
+    ranksep: hasNotes ? 140 : 80,
     marginx: 20,
     marginy: 20,
   })
@@ -297,15 +271,18 @@ function applyLayoutWithGroups(nodes: TopologyNodeType[], edges: TopologyEdgeTyp
 
   // Build Vue Flow edges from both group and node edges
   const allEdges = [...groupEdges, ...nodeEdges]
+  const places = notePlaces(allEdges)
   const flowEdges: Edge[] = allEdges.map(edge => ({
     id: edge.id,
     source: edge.source,
     target: edge.target,
-    type: 'default', // bezier curves
-    animated: edge.relation === 'SELECTS' || edge.relation === 'ROUTES',
+    type: 'topology',
+    data: { note: edge.note, place: places.get(edge.id) },
+    // The dashes run where traffic does
+    animated: (edge.relation === 'SELECTS' || edge.relation === 'ROUTES') && edge.note?.tone !== 'closed',
     style: {
-      stroke: edge.isBlocked ? 'var(--color-destructive)' : undefined,
-      strokeWidth: edge.style === 'BLOCKED' ? 3 : edge.style === 'SOLID' ? 2 : 1,
+      stroke: strokeOf(edge),
+      strokeWidth: edge.note?.tone === 'closed' ? 3 : edge.style === 'SOLID' || edge.note ? 2 : 1,
       strokeDasharray: edge.style === 'DASHED' ? '5,5' : undefined,
     },
   }))
@@ -317,6 +294,31 @@ function applyLayoutWithGroups(nodes: TopologyNodeType[], edges: TopologyEdgeTyp
 const layoutResult = computed(() => {
   if (!props.graph) return { nodes: [], edges: [] }
   return applyLayoutWithGroups(props.graph.nodes, props.graph.edges)
+})
+
+/** The options panel with its margins; the graph is fitted beside it, not under */
+const PANEL_WIDTH = 272
+/** On a narrower canvas the graph needs the whole of it */
+const ROOM_FOR_PANEL = 800
+
+const flow = shallowRef<VueFlowStore>()
+const fitting = computed<FitViewParams>(() => ({
+  padding: {
+    x: '5%',
+    y: '5%',
+    right: topologyPanelOpen.value && (flow.value?.dimensions.value.width ?? 0) >= ROOM_FOR_PANEL ? `${PANEL_WIDTH}px` : '5%',
+  },
+}))
+
+/**
+ * The first fit is made once there are both the flow and the sizes of its nodes,
+ * which come in either order. After that the view is the user's.
+ */
+const sized = ref(false)
+const stop = watch([flow, sized], () => {
+  if (!flow.value || !sized.value) return
+  void flow.value.fitView(fitting.value)
+  stop()
 })
 
 // Handle node click (single node)
@@ -338,9 +340,12 @@ function onChildClick(nodeId: string): void {
       :nodes="layoutResult.nodes"
       :edges="layoutResult.edges"
       :fit-view-on-init="true"
+      :min-zoom="0.1"
       :nodes-draggable="true"
       :nodes-connectable="false"
       :elements-selectable="true"
+      @init="flow = $event"
+      @nodes-initialized="sized = true"
       @node-click="onNodeClick"
     >
       <!-- Custom node types -->
@@ -352,11 +357,15 @@ function onChildClick(nodeId: string): void {
         <GroupNode v-bind="nodeProps" @child-click="onChildClick" />
       </template>
 
+      <template #edge-topology="edgeProps">
+        <TopologyEdge v-bind="edgeProps" />
+      </template>
+
       <!-- Background grid -->
       <Background />
 
       <!-- Controls (zoom, fit) -->
-      <Controls />
+      <Controls :fit-view-params="fitting" />
 
       <!-- Mini map -->
       <MiniMap class="!bg-muted/50" />

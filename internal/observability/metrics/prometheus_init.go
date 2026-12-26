@@ -37,7 +37,6 @@ func (mc *MetricsCollector) initMetricGroups(namespace string) {
 	mc.phase32Metrics = NewPhase3_2Metrics(namespace)
 	mc.phase7Metrics = NewPhase7Metrics(namespace)
 	mc.phase9Metrics = NewPhase9Metrics(namespace)
-	mc.subscriptionResilienceMetrics = NewSubscriptionResilienceMetrics(namespace)
 	mc.eventsMetrics = NewEventsMetrics(namespace)
 	mc.sessionMetrics = NewSessionMetrics(namespace)
 }
@@ -84,7 +83,7 @@ func (mc *MetricsCollector) Register(registry *prometheus.Registry) error {
 		Register(*prometheus.Registry) error
 	}{
 		mc.phase32Metrics, mc.phase7Metrics, mc.phase9Metrics,
-		mc.subscriptionResilienceMetrics, mc.eventsMetrics, mc.sessionMetrics,
+		mc.eventsMetrics, mc.sessionMetrics,
 	}
 	for _, group := range groups {
 		if err := group.Register(registry); err != nil {

@@ -22,6 +22,7 @@ import (
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 
 	pbv1 "vortilis.com/vorpilot/gen/go/scout/v1"
+	"vortilis.com/vorpilot/internal/config"
 	"vortilis.com/vorpilot/internal/kubernetes"
 	"vortilis.com/vorpilot/pkg/logger"
 )
@@ -43,6 +44,21 @@ func (clusterServiceAuthProvider) WrapTransport(transport http.RoundTripper) htt
 }
 
 func (clusterServiceAuthProvider) Login() error { return nil }
+
+// A stream's buffer follows SCOUT_CLUSTER_WATCHER_BUFFER_SIZE.
+func TestWatchClusters_BufferFromTheConfig(t *testing.T) {
+	for name, tc := range map[string]struct {
+		config *config.ClusterManagerConfig
+		want   int
+	}{
+		"configured": {&config.ClusterManagerConfig{WatcherBufferSize: 7}, 7},
+		"not set":    {&config.ClusterManagerConfig{}, 100},
+		"no config":  {nil, 100},
+	} {
+		svc := NewClusterService(nil, tc.config, time.Second, nil, nil)
+		assert.Equal(t, tc.want, svc.watcherBuffer(), name)
+	}
+}
 
 // MockWatchClustersServer implements pbv1.ClusterService_WatchClustersServer for tests
 type MockWatchClustersServer struct {

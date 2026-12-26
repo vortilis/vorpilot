@@ -46,13 +46,10 @@ func (m *EndpointSliceMatcher) Match(
 	}
 
 	// Fetch the owning Service
-	svcNode, err := crawler.GetResource(ctx, "services", node.Namespace, serviceName)
+	service := topology.ResourceRef{ResourceType: "services", Namespace: node.Namespace, Name: serviceName}
+	svcNode, err := crawler.GetResource(ctx, service.ResourceType, service.Namespace, service.Name)
 	if err != nil {
-		result.Errors = append(result.Errors, topology.PartialError{
-			ResourceID: node.ID,
-			Message:    err.Error(),
-			Code:       topology.ErrorAPIError,
-		})
+		result.Errors = append(result.Errors, topology.NotRead(crawler, service, err))
 		return result, nil
 	}
 

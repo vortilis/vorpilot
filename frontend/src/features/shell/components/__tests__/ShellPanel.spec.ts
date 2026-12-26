@@ -37,7 +37,6 @@ vi.mock('@/stores/shellSessionStore', () => ({
     getSession: h.getSession,
     sendInput: vi.fn(),
     resize: vi.fn(),
-    detach: vi.fn(),
     attach: vi.fn(),
     ensureSession: h.ensureSession,
     destroySession: h.destroySession,

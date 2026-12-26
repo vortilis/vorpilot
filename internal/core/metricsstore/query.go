@@ -98,12 +98,18 @@ type proxyQuerier struct {
 	rangeTimeout time.Duration // range queries
 	margin       time.Duration // the store's own timeout is ours minus this
 	maxBytes     int64
+	// lookback: a sample older than this says nothing about now.
+	lookback time.Duration
 }
+
+// prometheusLookback is Prometheus' own default.
+const prometheusLookback = 5 * time.Minute
 
 func newProxyQuerier(client kubernetes.Interface, cfg config.MetricsStoreConfig) *proxyQuerier {
 	return &proxyQuerier{
 		client: client, timeout: cfg.QueryTimeout, rangeTimeout: cfg.History.Timeout,
 		margin: cfg.QueryTimeoutMargin, maxBytes: int64(cfg.MaxResponseBytes),
+		lookback: max(prometheusLookback, cfg.RateWindow),
 	}
 }
 
@@ -125,6 +131,11 @@ func (q *proxyQuerier) QueryRange(ctx context.Context, ep Endpoint, expr string,
 		"start": strconv.FormatInt(r.Start.Unix(), 10),
 		"end":   strconv.FormatInt(r.End.Unix(), 10),
 		"step":  strconv.FormatInt(int64(r.Step/time.Second), 10),
+	}
+	if ep.Kind == KindVictoriaMetrics {
+		// Its increase() otherwise starts from the last sample before a gap in
+		// scraping, however long: all of the gap's CPU lands on one point.
+		params["max_lookback"] = promDuration(q.lookback)
 	}
 	stream, cancel, err := q.get(ctx, ep, "/api/v1/query_range", params, q.rangeTimeout)
 	if err != nil {

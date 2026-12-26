@@ -1,5 +1,5 @@
 // Package matchers provides unit tests for shared matcher helpers.
-// Tests selectorMapToString, summarizePods, getPodPhase, and climbOwnerChain.
+// Tests selectorMapToString, summarizePods, getPodPhase, and OwnersOf.
 package matchers
 
 import (
@@ -79,18 +79,7 @@ func TestSummarizePods_Empty(t *testing.T) {
 	}
 }
 
-func TestClimbOwnerChain_NoOwners(t *testing.T) {
-	node := MakeNode("Deployment", "default", "my-deploy")
-	crawler := &MockCrawler{}
-	opts := DefaultBuildOptions()
-
-	result := climbOwnerChain(context.Background(), crawler, node, opts)
-	if result.ID != node.ID {
-		t.Errorf("climbOwnerChain with no owners should return same node, got %s", result.ID)
-	}
-}
-
-func TestClimbOwnerChain_CycleDetection(t *testing.T) {
+func TestOwnersOf_CycleDetection(t *testing.T) {
 	nodeA := MakeNode("ReplicaSet", "default", "rs-a")
 	nodeA.Object = map[string]any{
 		"metadata": map[string]any{
@@ -106,11 +95,10 @@ func TestClimbOwnerChain_CycleDetection(t *testing.T) {
 			return nodeA, nil
 		},
 	}
-	opts := DefaultBuildOptions()
 
 	// Should not hang -- cycle detection breaks the loop
-	result := climbOwnerChain(context.Background(), crawler, nodeA, opts)
-	if result == nil {
-		t.Error("climbOwnerChain should return a node even with cycle")
+	owners, err := topology.OwnersOf(context.Background(), crawler, nodeA)
+	if err != nil || len(owners) != 0 {
+		t.Errorf("an object that owns itself has no other owner, got %v, %v", owners, err)
 	}
 }

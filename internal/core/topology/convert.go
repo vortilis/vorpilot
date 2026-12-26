@@ -8,6 +8,7 @@ import (
 
 	pbv1 "vortilis.com/vorpilot/gen/go/scout/v1"
 	"vortilis.com/vorpilot/internal/config"
+	"vortilis.com/vorpilot/internal/core/netpolicy"
 )
 
 // ToProto converts internal Graph to proto TopologyGraph.
@@ -33,9 +34,10 @@ func (g *Graph) ToProto() *pbv1.TopologyGraph {
 	}
 
 	return &pbv1.TopologyGraph{
-		RootId: g.RootID,
-		Nodes:  nodes,
-		Edges:  edges,
+		RootId:    g.RootID,
+		Nodes:     nodes,
+		Edges:     edges,
+		Truncated: g.Truncated,
 	}
 }
 
@@ -71,7 +73,45 @@ func (e *Edge) ToProto() *pbv1.TopologyEdge {
 		Relation:  relationToProto(e.Relation),
 		Style:     edgeStyleToProto(e.Style),
 		IsBlocked: e.Blocked,
+		Access:    accessToProto(e.Access),
 	}
+}
+
+func accessToProto(access *netpolicy.Access) *pbv1.TopologyAccess {
+	if access == nil {
+		return nil
+	}
+	out := &pbv1.TopologyAccess{
+		State: accessStateToProto(access.State), Varies: access.Varies, Policies: access.Policies,
+	}
+	for _, port := range access.Ports {
+		out.Ports = append(out.Ports, &pbv1.TopologyPortAccess{
+			Port: port.Port, State: accessStateToProto(port.State), AllowedFrom: port.From,
+		})
+	}
+	return out
+}
+
+func accessStateToProto(state netpolicy.State) pbv1.TopologyAccessState {
+	switch state {
+	case netpolicy.Open:
+		return pbv1.TopologyAccessState_TOPOLOGY_ACCESS_STATE_OPEN
+	case netpolicy.Limited:
+		return pbv1.TopologyAccessState_TOPOLOGY_ACCESS_STATE_LIMITED
+	case netpolicy.Closed:
+		return pbv1.TopologyAccessState_TOPOLOGY_ACCESS_STATE_CLOSED
+	case netpolicy.NoPort:
+		return pbv1.TopologyAccessState_TOPOLOGY_ACCESS_STATE_NO_PORT
+	}
+	return pbv1.TopologyAccessState_TOPOLOGY_ACCESS_STATE_UNSPECIFIED
+}
+
+// ToProto converts the check of the NetworkPolicies; nil when there was none.
+func (c *PolicyCheck) ToProto() *pbv1.TopologyPolicyCheck {
+	if c == nil {
+		return nil
+	}
+	return &pbv1.TopologyPolicyCheck{Failures: c.Failures, Ignored: c.Ignored}
 }
 
 // ToProto converts internal PartialError to proto TopologyError.
@@ -134,8 +174,8 @@ func BuildOptionsFromProto(opts *pbv1.TopologyOptions, cfg *config.TopologyConfi
 	}
 
 	// Boolean options (proto defaults to false, but we want true defaults for include_*)
-	// Only set to false if explicitly set (which we can't detect in proto3)
-	// So we use the presence of MaxDepth > 0 as a signal that options were provided
+	// One left out cannot be told from one that is off, so a number that is set is
+	// the signal that the options were provided: then all of them off is a choice
 	if opts.MaxDepth > 0 || opts.MaxNodes > 0 || opts.TimeoutSeconds > 0 {
 		// Options were explicitly provided, use proto values
 		result.IncludePods = opts.IncludePods
@@ -145,18 +185,6 @@ func BuildOptionsFromProto(opts *pbv1.TopologyOptions, cfg *config.TopologyConfi
 		result.IncludeConfig = opts.IncludeConfig
 		result.IncludeScaling = opts.IncludeScaling
 		result.CheckNetworkPolicies = opts.CheckNetworkPolicies
-
-		// If all include_* are false but this seems unintentional (all zero),
-		// use defaults instead
-		if !opts.IncludeRbac && !opts.IncludeNetwork && !opts.IncludeStorage &&
-			!opts.IncludeConfig && !opts.IncludeScaling {
-			// Likely client didn't set these, use defaults
-			result.IncludeRBAC = true
-			result.IncludeNetwork = true
-			result.IncludeStorage = true
-			result.IncludeConfig = true
-			result.IncludeScaling = true
-		}
 	}
 	// else: use DefaultBuildOptions() which has sensible defaults
 
@@ -228,6 +256,8 @@ func relationToProto(r RelationType) pbv1.TopologyRelation {
 		return pbv1.TopologyRelation_TOPOLOGY_RELATION_ISOLATES
 	case RelationGrants:
 		return pbv1.TopologyRelation_TOPOLOGY_RELATION_GRANTS
+	case RelationAllowed:
+		return pbv1.TopologyRelation_TOPOLOGY_RELATION_ALLOWED
 	default:
 		return pbv1.TopologyRelation_TOPOLOGY_RELATION_UNSPECIFIED
 	}

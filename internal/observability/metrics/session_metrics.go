@@ -1,7 +1,6 @@
 // Package metrics — session_metrics.go
 //
 // Prometheus metrics for session lifecycle observability.
-// Mirrors the SubscriptionResilienceMetrics pattern.
 //
 // Three metrics under the scout namespace:
 //   - scout_session_count{type}            — Gauge, live registered sessions.

@@ -6,6 +6,8 @@ package topology
 import (
 	"context"
 	"time"
+
+	"vortilis.com/vorpilot/internal/core/netpolicy"
 )
 
 // NodeGroup represents visual grouping category for topology nodes.
@@ -50,6 +52,7 @@ const (
 	RelationProtects                  // selector (PDB → Deployment)
 	RelationIsolates                  // podSelector (NetworkPolicy → Pod)
 	RelationGrants                    // subjects (RoleBinding → SA)
+	RelationAllowed                   // a NetworkPolicy lets in (workload → Service)
 )
 
 // EdgeStyle represents visual edge style hint.
@@ -59,7 +62,7 @@ const (
 	EdgeStyleUnspecified EdgeStyle = iota
 	EdgeSolid                      // Hard dependency (owner reference, binding)
 	EdgeDashed                     // Soft dependency (selector)
-	EdgeBlocked                    // Blocked by NetworkPolicy (red)
+	EdgeBlocked                    // No NetworkPolicy lets anyone in (red)
 )
 
 // Node represents a node in the topology graph (internal type).
@@ -83,7 +86,22 @@ type Edge struct {
 	Target   string       // Target node ID
 	Relation RelationType // Type of relationship
 	Style    EdgeStyle    // Visual style hint
-	Blocked  bool         // True if NetworkPolicy blocks this connection
+	Blocked  bool         // True if no NetworkPolicy lets anyone in, and nothing else may
+
+	// Access is who the NetworkPolicies let in to the pods of a Service; nil
+	// when they were not checked or do not limit it. Of RelationAllowed: the
+	// ports the source is let in to; nil when these are all of them.
+	Access *netpolicy.Access
+}
+
+// PolicyCheck is what the check of the NetworkPolicies came to.
+type PolicyCheck struct {
+	// Failures say what could not be read, readable: without it the edges
+	// concerned are left as they are.
+	Failures []string
+	// Ignored are other kinds of policies the cluster has, which were not
+	// looked at.
+	Ignored []string
 }
 
 // Graph represents the internal topology graph structure.
@@ -91,14 +109,24 @@ type Graph struct {
 	RootID string           // ID of the root node (entry point)
 	Nodes  map[string]*Node // All nodes, keyed by node ID
 	Edges  []*Edge          // All edges (relationships)
+
+	edgeIDs map[string]bool
+
+	// Truncated says BuildOptions.MaxNodes was reached: there may be more.
+	Truncated bool
+
+	// Policies is what the check of the NetworkPolicies came to; nil when it was
+	// not asked for.
+	Policies *PolicyCheck
 }
 
 // NewGraph creates an empty graph with the given root ID.
 func NewGraph(rootID string) *Graph {
 	return &Graph{
-		RootID: rootID,
-		Nodes:  make(map[string]*Node),
-		Edges:  make([]*Edge, 0),
+		RootID:  rootID,
+		Nodes:   make(map[string]*Node),
+		Edges:   make([]*Edge, 0),
+		edgeIDs: make(map[string]bool),
 	}
 }
 
@@ -112,8 +140,17 @@ func (g *Graph) AddNode(node *Node) bool {
 	return true
 }
 
-// AddEdge adds an edge to the graph.
+// AddEdge adds an edge to the graph. One found from both of its ends is added once.
 func (g *Graph) AddEdge(edge *Edge) {
+	if edge.ID != "" {
+		if g.edgeIDs[edge.ID] {
+			return
+		}
+		if g.edgeIDs == nil {
+			g.edgeIDs = make(map[string]bool)
+		}
+		g.edgeIDs[edge.ID] = true
+	}
 	g.Edges = append(g.Edges, edge)
 }
 
@@ -153,14 +190,15 @@ type BuildOptions struct {
 	MaxNodes             int           // Max nodes in graph (default: 200, max: 500)
 	MaxConcurrent        int           // Max parallel K8s API requests (from config)
 	Timeout              time.Duration // Max execution time
-	IncludePods          bool          // Include individual pods (default: false, collapsed)
+	IncludePods          bool          // Include the pods of the workloads
 	IncludeRBAC          bool          // Include Bindings → Roles chain (SA always included)
-	IncludeNetwork       bool          // Include Service, Ingress
+	IncludeNetwork       bool          // Include Service, Ingress, Gateway API
 	IncludeStorage       bool          // Include PVC, PV, StorageClass
 	IncludeConfig        bool          // Include ConfigMaps, Secrets
 	IncludeScaling       bool          // Include HPA, PDB
-	CheckNetworkPolicies bool          // Check NetworkPolicy blocks (expensive)
+	CheckNetworkPolicies bool          // Say who the NetworkPolicies let in (access.go)
 	CurrentDepth         int           // Current traversal depth (0 = root). Set by builder, used by matchers.
+	RootGroup            NodeGroup     // Group of the root node. Set by builder, used by matchers.
 }
 
 // DefaultBuildOptions returns sensible default options.
@@ -220,6 +258,8 @@ func relationToString(r RelationType) string {
 		return "isolates"
 	case RelationGrants:
 		return "grants"
+	case RelationAllowed:
+		return "allowed"
 	default:
 		return "unknown"
 	}
@@ -232,7 +272,7 @@ func StyleForRelation(r RelationType) EdgeStyle {
 		return EdgeSolid // Hard dependencies
 	case RelationSelects, RelationUsesConfig, RelationUsesStorage,
 		RelationUsesIdentity, RelationRoutes, RelationScales,
-		RelationProtects, RelationIsolates:
+		RelationProtects, RelationIsolates, RelationAllowed:
 		return EdgeDashed // Soft dependencies
 	default:
 		return EdgeStyleUnspecified
@@ -260,12 +300,20 @@ type Crawler interface {
 	// ListResources lists resources with optional label selector.
 	ListResources(ctx context.Context, resourceType, namespace, labelSelector string) ([]*Node, error)
 
-	// GetResourcesBatch fetches multiple resources in parallel.
-	// Returns map keyed by "resourceType/namespace/name".
+	// GetResourcesBatch fetches multiple resources in parallel. Each request is
+	// in the map, by the node's ID, or among the errors.
 	GetResourcesBatch(ctx context.Context, requests []ResourceRef, maxConcurrent int) (map[string]*Node, []PartialError)
 
 	// ListResourcesMultiple lists resources for multiple requests in parallel.
+	// Each request is in the map, by its key, or among the errors.
 	ListResourcesMultiple(ctx context.Context, requests []ListRequest, maxConcurrent int) (map[string][]*Node, []PartialError)
+
+	// Serves says whether the cluster has a resource type not every cluster has
+	// ("gateway.networking.k8s.io.gateways"), without a request of its own.
+	Serves(ctx context.Context, resourceType string) bool
+
+	// HasAny says whether the cluster has any object of a type, in any namespace.
+	HasAny(ctx context.Context, resourceType string) (bool, error)
 
 	// ParseOwnerReferences extracts owner references from object metadata.
 	ParseOwnerReferences(obj map[string]any) []OwnerRef
@@ -286,6 +334,11 @@ type Crawler interface {
 
 	// KindToResourceType converts Kind to resource type (e.g., "Deployment" -> "deployments").
 	KindToResourceType(kind string) string
+
+	// ResourceTypeOf names the type of any kind the cluster has, with its group,
+	// by the cluster's discovery: a plural cannot be told from the kind
+	// (Elasticsearch -> "elasticsearch.k8s.elastic.co.elasticsearches").
+	ResourceTypeOf(ctx context.Context, group, kind string) (string, error)
 
 	// ResourceTypeToKind converts resource type to Kind (e.g., "deployments" -> "Deployment").
 	ResourceTypeToKind(resourceType string) string

@@ -9,7 +9,7 @@
  *   highlight decorations so the colors track the new theme.
  * - Search addon for highlight mode; LogsTerminal handles filter-mode by
  *   clearing + replaying the filtered subset (props.logs is already filtered).
- * - WebGL addon loaded with silent Canvas fallback.
+ * - WebGL addon loaded with a silent fallback to xterm's DOM renderer.
  * - Shared FlowControl + writeLock promise chain — identical ordering
  *   guarantees as xtermStore (extracted to lib/xtermFlowControl.ts).
  * - Clipboard keys of the read-only output (lib/logsKeyboard.ts): Cmd/Ctrl+C
@@ -17,7 +17,7 @@
  *   the context menu and says so when the copy failed.
  */
 import { defineStore } from 'pinia'
-import { ref, toRaw, watch } from 'vue'
+import { ref, shallowRef, watch } from 'vue'
 import { Terminal, type IDisposable } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebLinksAddon } from '@xterm/addon-web-links'
@@ -28,6 +28,7 @@ import { WebglAddon } from '@xterm/addon-webgl'
 import { useThemeStore } from '@/stores/themeStore'
 import { getXtermTheme } from '@/config/xtermThemes'
 import { FlowControl, type IFlowControl } from '@/lib/xtermFlowControl'
+import { MAX_ROWS, noWrapColumns } from '@/lib/logLine'
 import { handleLogsClipboardKey } from '@/lib/logsKeyboard'
 import { isMac } from '@/composables/usePlatform'
 import { copyToClipboard } from '@/utils/clipboard'
@@ -42,7 +43,7 @@ interface LogsTerminalInstance {
   fitAddon: FitAddon
   searchAddon: SearchAddon
   serializeAddon: SerializeAddon
-  webglAddon: WebglAddon | null  // null if Canvas fallback active
+  webglAddon: WebglAddon | null  // null if the DOM renderer draws
   resizeObserver: ResizeObserver | null
   resizeTimeoutId: ReturnType<typeof setTimeout> | null
   currentContainer: HTMLElement | null
@@ -52,12 +53,14 @@ interface LogsTerminalInstance {
   writeLock: Promise<void>
   /**
    * Wrap mode. true = cols follows container width (fitAddon.fit, native
-   * terminal wrap). false = cols pinned to NO_WRAP_COLS so long lines stay
-   * on one row; LogsTerminal.vue gives the container `overflow-x: auto` for
-   * horizontal scroll. DECAWM toggling was rejected — it silently drops
-   * characters past the right margin instead of truly disabling wrap.
+   * terminal wrap). false = one row per line: cols follows `columns`, and
+   * LogsTerminal.vue gives the container `overflow-x: auto` for horizontal
+   * scroll. DECAWM toggling was rejected — it silently drops characters past
+   * the right margin instead of truly disabling wrap.
    */
   wrapEnabled: boolean
+  /** Columns the longest line needs (setColumns); used without wrap. */
+  columns: number
   /** Disposable for the onDidChangeResults subscription. */
   searchResultDisposable: IDisposable | null
 }
@@ -77,19 +80,76 @@ export interface SearchStatus {
 }
 
 /**
- * Cap for "no wrap" mode. ~400 chars covers virtually all log lines
- * (stack traces, JSON blobs) without blowing up the canvas / WebGL texture.
- * At 12px monospace this is ~3200 px of rendered width — wide enough to
- * never wrap a real log line, narrow enough that horizontal scrollbars
- * remain ergonomic.
+ * A full reset: an empty buffer, no colour or mode a log has left behind, and
+ * the end is followed again. Erasing does not do the last: once xterm takes the
+ * view for scrolled up by the reader, only a real way down ends that, and in an
+ * empty buffer there is none.
  */
-const NO_WRAP_COLS = 400
+const RESET = '\x1bc'
+
+/** The size of a terminal, and how many columns it could have. */
+export interface TerminalSize {
+  cols: number
+  /** Without wrap a longer line has to be cut (columnLimit). */
+  limit: number
+}
+
+/**
+ * The most columns without wrap, where the canvas would allow more (a screen
+ * of usual density): every line of the buffer takes 12 bytes per column,
+ * however short it is.
+ */
+const MAX_COLUMNS = 2000
+/** The same without WebGL: xterm's DOM renderer is slow with wide coloured rows. */
+const MAX_COLUMNS_DOM = 1000
+/** Until the terminal has measured its font. */
+const UNMEASURED_COLUMNS = 400
+/** No browser we run in draws a wider canvas, whatever WebGL says. */
+const MAX_CANVAS_PIXELS = 16384
+
+let canvasPixels = 0
+
+/** The widest canvas WebGL draws without scaling it down, in device pixels. */
+function maxCanvasPixels(): number {
+  if (canvasPixels) return canvasPixels
+  canvasPixels = MAX_CANVAS_PIXELS
+  const gl = document.createElement('canvas').getContext('webgl2')
+  if (gl) {
+    canvasPixels = Math.min(
+      canvasPixels,
+      gl.getParameter(gl.MAX_TEXTURE_SIZE) as number,
+      gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) as number,
+      (gl.getParameter(gl.MAX_VIEWPORT_DIMS) as Int32Array)[0]!,
+    )
+    gl.getExtension('WEBGL_lose_context')?.loseContext() // a page has only a few
+  }
+  return canvasPixels
+}
+
+/**
+ * How many columns stay sharp. The terminal draws on a canvas of its whole
+ * width; a browser gives it only so many pixels and stretches the picture
+ * beyond that. It depends on the density of the screen and on the zoom.
+ */
+export function columnLimit(cell: number | undefined, canvas: number | null): number {
+  if (canvas === null) return MAX_COLUMNS_DOM
+  if (!cell) return UNMEASURED_COLUMNS
+  return Math.min(MAX_COLUMNS, Math.floor(canvas / cell))
+}
+
+/** The width of a cell in device pixels. FitAddon reads the same private place. */
+function cellPixels(terminal: Terminal): number | undefined {
+  const { _core } = terminal as unknown as {
+    _core?: { _renderService?: { dimensions?: { device?: { cell?: { width?: number } } } } }
+  }
+  return _core?._renderService?.dimensions?.device?.cell?.width
+}
 
 /**
  * Rows of a terminal without wrap. FitAddon counts the container's whole
- * height, but the horizontal scrollbar of NO_WRAP_COLS takes the bottom of it
- * where scrollbars are not overlaid (Windows, Linux, macOS "always show"), and
- * a row under it cannot be scrolled to.
+ * height, but the horizontal scrollbar takes the bottom of it where scrollbars
+ * are not overlaid (Windows, Linux, macOS "always show"), and a row under it
+ * cannot be scrolled to.
  */
 export function noWrapRows(rows: number, offsetHeight: number, clientHeight: number): number {
   const scrollbar = offsetHeight - clientHeight
@@ -130,7 +190,9 @@ export function routedLogsTerminalKey(resource: {
 
 export const useXtermLogsStore = defineStore('xtermLogs', () => {
   const themeStore = useThemeStore()
-  const terminals = ref<Map<string, LogsTerminalInstance>>(new Map())
+  // shallowRef: xterm must not work through Vue's proxies. A search or a resize
+  // reads every cell of the buffer, and through a proxy that takes seconds.
+  const terminals = shallowRef<Map<string, LogsTerminalInstance>>(new Map())
 
   /**
    * Per-tab live search status, driven by searchAddon.onDidChangeResults.
@@ -139,6 +201,9 @@ export const useXtermLogsStore = defineStore('xtermLogs', () => {
    * any deep-watch dance. Missing key = no active search on that tab.
    */
   const searchStatuses = ref<Record<string, SearchStatus>>({})
+
+  /** Per-tab size after the last fit: LogsTerminal draws the lines for it. */
+  const sizes = ref<Record<string, TerminalSize>>({})
 
   // Theme watcher — updates terminal palette + re-applies active decorations
   // so highlight colors track the new theme.
@@ -211,6 +276,7 @@ export const useXtermLogsStore = defineStore('xtermLogs', () => {
       initialDataReleased: false,
       writeLock: Promise.resolve(),
       wrapEnabled: true,
+      columns: 0,
       searchResultDisposable: null,
     }
 
@@ -261,6 +327,44 @@ export const useXtermLogsStore = defineStore('xtermLogs', () => {
     }
   }
 
+  /**
+   * Gives the terminal the size of its container; without wrap the width comes
+   * from the lines instead. Does nothing while the size stays the same, unless
+   * forced. proposeDimensions() has no answer until the font was measured.
+   */
+  function fit(tabId: string, instance: LogsTerminalInstance, force = false): boolean {
+    const { terminal, fitAddon, currentContainer: container } = instance
+    const proposed = fitAddon.proposeDimensions()
+    if (!container || !proposed) return false
+
+    const limit = columnLimit(cellPixels(terminal), instance.webglAddon ? maxCanvasPixels() : null)
+    const cols = instance.wrapEnabled ? proposed.cols : noWrapColumns(instance.columns, proposed.cols, limit)
+    const rows = instance.wrapEnabled
+      ? proposed.rows
+      : noWrapRows(proposed.rows, container.offsetHeight, container.clientHeight)
+    const changed = force || cols !== terminal.cols || rows !== terminal.rows
+    if (changed) {
+      const reading = linesFromTop(tabId)
+      if (cols < terminal.cols) {
+        // Narrower rows are more rows, and xterm drops at once those over its
+        // limit, the reader's line with them. LogsTerminal sets the limit anew.
+        const rowsOfOne = Math.ceil(terminal.cols / cols)
+        setScrollback(tabId, Math.min(MAX_ROWS, (terminal.options.scrollback ?? 0) * rowsOfOne))
+      }
+      if (instance.wrapEnabled) fitAddon.fit()
+      else terminal.resize(cols, rows)
+      // Another width wraps the lines anew. xterm then keeps the number of the
+      // row at the top, where another line is now.
+      if (reading !== null && linesFromTop(tabId) !== reading) scrollToLine(tabId, reading)
+    }
+    const known = sizes.value[tabId]
+    if (known?.cols !== cols || known.limit !== limit) {
+      sizes.value = { ...sizes.value, [tabId]: { cols, limit } }
+    }
+    if (changed) releaseInitialBuffer(instance)
+    return changed
+  }
+
   // ─────────────────────────────────────────────────────────────────────────
   // Attach / Detach / Destroy
   // ─────────────────────────────────────────────────────────────────────────
@@ -269,8 +373,8 @@ export const useXtermLogsStore = defineStore('xtermLogs', () => {
    * Attach terminal to container (create if needed). Return shape mirrors
    * xtermStore.attach() for parity:
    *   { terminal, isReconnect }
-   * LogsTerminal.vue consumer destructures isReconnect only; exposing the
-   * terminal ref makes the store testable in isolation.
+   * LogsTerminal.vue needs neither, it writes the lines anew on every mount;
+   * they make the store testable in isolation.
    */
   function attach(tabId: string, container: HTMLElement): { terminal: Terminal; isReconnect: boolean } {
     let instance = terminals.value.get(tabId)
@@ -280,24 +384,25 @@ export const useXtermLogsStore = defineStore('xtermLogs', () => {
       instance = createTerminal(tabId)
     }
 
-    const { terminal, fitAddon } = instance
+    const { terminal } = instance
 
     // First-time open or re-parent on dock-position / KeepAlive change.
     if (!terminal.element) {
       terminal.open(container)
       console.log(`[XtermLogsStore] Opened terminal in container: ${tabId}`)
-      // WebGL load: silent Canvas fallback on context-loss or throw.
+      // WebGL load: silent fallback to the DOM renderer on context-loss or throw.
       try {
         const webgl = new WebglAddon()
         webgl.onContextLoss(() => {
           webgl.dispose()
           instance!.webglAddon = null
-          console.debug('[XtermLogsStore] WebGL context lost, falling back to Canvas')
+          console.debug('[XtermLogsStore] WebGL context lost, falling back to the DOM renderer')
+          fit(tabId, instance!) // which has another limit of columns
         })
         terminal.loadAddon(webgl)
         instance.webglAddon = webgl
       } catch (err) {
-        console.debug('[XtermLogsStore] WebGL unavailable, using Canvas:', err)
+        console.debug('[XtermLogsStore] WebGL unavailable, using the DOM renderer:', err)
         instance.webglAddon = null
       }
     } else if (terminal.element.parentElement !== container) {
@@ -307,50 +412,14 @@ export const useXtermLogsStore = defineStore('xtermLogs', () => {
 
     instance.currentContainer = container
 
-    // Helper: fit only if dimensions actually changed. Same retry pattern as
-    // xtermStore because char-measurement service has not
-    // run yet on first open — proposeDimensions() returns 80×24 default.
-    //
-    // Wrap-aware: when wrap is disabled we keep cols pinned at NO_WRAP_COLS
-    // and only react to height changes; otherwise fitAddon.fit() resizes both.
-    function fitIfNeeded(force = false): boolean {
-      const proposed = fitAddon.proposeDimensions()
-      if (!proposed) return false
+    fit(tabId, instance, true)
 
-      if (!instance!.wrapEnabled) {
-        const targetCols = NO_WRAP_COLS
-        const targetRows = noWrapRows(proposed.rows, container.offsetHeight, container.clientHeight)
-        if (
-          !force &&
-          targetCols === terminal.cols &&
-          targetRows === terminal.rows
-        ) {
-          return false
-        }
-        terminal.resize(targetCols, targetRows)
-        releaseInitialBuffer(instance!)
-        return true
-      }
-
-      if (
-        !force &&
-        Math.abs(proposed.cols - terminal.cols) <= 0 &&
-        Math.abs(proposed.rows - terminal.rows) <= 0
-      ) {
-        return false
-      }
-      fitAddon.fit()
-      releaseInitialBuffer(instance!)
-      return true
-    }
-
-    fitIfNeeded(true)
-
+    // Same retry pattern as xtermStore: the font may not be measured yet on the
+    // first open.
     const retryDelaysMs = [0, 16, 50, 150, 400, 1000]
     retryDelaysMs.forEach((delay) => {
       setTimeout(() => {
-        if (!instance!.currentContainer) return
-        fitIfNeeded(true)
+        fit(tabId, instance!, true)
       }, delay)
     })
 
@@ -369,14 +438,12 @@ export const useXtermLogsStore = defineStore('xtermLogs', () => {
       }
       instance!.resizeTimeoutId = setTimeout(() => {
         instance!.resizeTimeoutId = null
-        if (instance!.currentContainer) {
-          fitIfNeeded()
-        }
+        fit(tabId, instance!)
       }, 100)
     })
     instance.resizeObserver.observe(container)
 
-    // Safety: release buffer after 2s even if fitIfNeeded never fired
+    // Safety: release buffer after 2s even if the terminal was never fitted
     // (collapsed panel / zero-dim container).
     if (!instance.initialDataReleased) {
       setTimeout(() => {
@@ -450,6 +517,11 @@ export const useXtermLogsStore = defineStore('xtermLogs', () => {
       delete next[tabId]
       searchStatuses.value = next
     }
+    if (tabId in sizes.value) {
+      const next = { ...sizes.value }
+      delete next[tabId]
+      sizes.value = next
+    }
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -480,21 +552,33 @@ export const useXtermLogsStore = defineStore('xtermLogs', () => {
   }
 
   /**
-   * Reset terminal contents and flow-control state.
-   *   1. terminal.clear() — wipes scrollback + viewport
-   *   2. flowControl.flush() — drains pending writes; unblocks waiters
-   *   3. writeLock = Promise.resolve() — reset the serialization chain so the
-   *      next write() starts from a clean slate (otherwise queued writes for
-   *      the OLD buffer state could land in the cleared terminal)
-   *   4. searchAddon.clearDecorations() — drop any active search highlights
+   * Empties the terminal, in the order of the writes: xterm parses what it is
+   * given later, and terminal.clear(), which works at once, would let the text
+   * still waiting come after it. A reader who had scrolled up follows the end
+   * again. The highlights of an open search go, but not its words: the addon
+   * searches them again in what is written next.
    */
   function clear(tabId: string): void {
     const instance = terminals.value.get(tabId)
     if (!instance) return
-    instance.terminal.clear()
-    instance.flowControl.flush()
-    instance.writeLock = Promise.resolve()
-    try { instance.searchAddon.clearDecorations() } catch { /* idempotent */ }
+    // The argument (keep the words) is missing in the addon's typings.
+    const search = instance.searchAddon as { clearDecorations(keepTerm: boolean): void }
+    try { search.clearDecorations(true) } catch { /* idempotent */ }
+    if (!instance.initialDataReleased) {
+      instance.initialDataBuffer = []
+      return
+    }
+    const { terminal } = instance
+    inWriteOrder(tabId, instance, () => terminal.write(RESET))
+  }
+
+  /** Runs after the writes so far were given to the terminal, and before the next. */
+  function inWriteOrder(tabId: string, instance: LogsTerminalInstance, action: () => void): void {
+    instance.writeLock = instance.writeLock
+      .then(() => { if (terminals.value.get(tabId) === instance) action() })
+      .catch(err => {
+        console.error('[XtermLogsStore] Write chain error (recovered):', err)
+      })
   }
 
   function scrollToBottom(tabId: string): void {
@@ -503,30 +587,98 @@ export const useXtermLogsStore = defineStore('xtermLogs', () => {
   }
 
   /**
-   * Toggle line wrap. xterm.js 6 does NOT expose a `wordWrap` ITerminalOptions
-   * field (verified against `@xterm/xterm/typings/xterm.d.ts`). Instead, we emit
-   * the DECAWM autowrap-mode escape sequence so the terminal switches at the protocol layer:
-   *   - `\x1b[?7h` — DEC private mode 7 SET   → autowrap ON (xterm default)
-   *   - `\x1b[?7l` — DEC private mode 7 RESET → autowrap OFF (lines clip at right)
-   *
-   * The control sequence is written through the same FlowControl + writeLock
-   * chain as log lines so it lands in the correct order relative to nearby
-   * writes. Buffered chunks (initialDataBuffer) still capture it via write().
+   * Toggle line wrap. xterm.js 6 has no option for it: the terminal wraps at its
+   * own width, so without wrap it is made as wide as the lines (setColumns).
+   * What is written already stays as it was written: a line that was cut has to
+   * be written again.
    */
   function setWordWrap(tabId: string, enabled: boolean): void {
     const instance = terminals.value.get(tabId)
-    if (!instance) return
-    if (instance.wrapEnabled === enabled) return
+    if (!instance || instance.wrapEnabled === enabled) return
     instance.wrapEnabled = enabled
-    // Re-fit (or pin to NO_WRAP_COLS) immediately. fitIfNeeded branches on
-    // wrapEnabled and force=true skips its no-op short-circuit.
-    const proposed = instance.fitAddon.proposeDimensions()
-    if (!proposed) return
-    if (enabled) {
-      instance.fitAddon.fit()
-    } else {
-      instance.terminal.resize(NO_WRAP_COLS, proposed.rows)
+    fit(tabId, instance)
+  }
+
+  /** The columns the longest line needs: the width of a terminal without wrap. */
+  function setColumns(tabId: string, columns: number): void {
+    const instance = terminals.value.get(tabId)
+    if (!instance || instance.columns === columns) return
+    instance.columns = columns
+    if (!instance.wrapEnabled) fit(tabId, instance)
+  }
+
+  /** Fits again after a change no ResizeObserver sees: another screen's density. */
+  function refit(tabId: string): void {
+    const instance = terminals.value.get(tabId)
+    if (instance) fit(tabId, instance, true)
+  }
+
+  /** Rows kept above the view. */
+  function setScrollback(tabId: string, rows: number): void {
+    const terminal = getTerminal(tabId)
+    if (terminal && terminal.options.scrollback !== rows) terminal.options.scrollback = rows
+  }
+
+  /** Calls back when everything written so far is in the terminal's buffer. */
+  function whenWritten(tabId: string, callback: () => void): void {
+    const instance = terminals.value.get(tabId)
+    if (instance?.initialDataReleased) inWriteOrder(tabId, instance, () => instance.terminal.write('', callback))
+  }
+
+  // One log line is one row and the wrapped rows after it. Every line ends with
+  // a line break, so the row of the cursor is an empty one below the last line.
+
+  /** How many log lines the terminal still holds from their beginning. */
+  function linesHeld(tabId: string): number {
+    const terminal = getTerminal(tabId)
+    return terminal ? countLines(terminal, 0) : 0
+  }
+
+  /**
+   * Where the reader is: how many lines there are from the top of the view to
+   * the end. Null at the bottom, where new lines are followed.
+   */
+  function linesFromTop(tabId: string): number | null {
+    const terminal = getTerminal(tabId)
+    if (!terminal) return null
+    const { active } = terminal.buffer
+    if (active.viewportY >= active.baseY) return null
+    return countLines(terminal, active.viewportY) + (active.getLine(active.viewportY)?.isWrapped ? 1 : 0)
+  }
+
+  /** Puts the line that has `count` lines from it to the end at the top of the view. */
+  function scrollToLine(tabId: string, count: number): void {
+    const terminal = getTerminal(tabId)
+    if (!terminal) return
+    const { active } = terminal.buffer
+    let row = active.baseY + active.cursorY
+    for (let left = count; left > 0 && row > 0;) {
+      if (!active.getLine(--row)?.isWrapped) left--
     }
+    scrollToRow(terminal, Math.min(row, active.baseY))
+  }
+
+  /**
+   * terminal.scrollToLine() moves by the difference from where xterm's viewport
+   * believes to be, and right after a resize that is the place and the height of
+   * before. Any move makes it look again, so the next one is exact.
+   */
+  function scrollToRow(terminal: Terminal, row: number): void {
+    const { active } = terminal.buffer
+    for (let tries = 0; tries < 4 && active.viewportY !== row; tries++) {
+      const before = active.viewportY
+      terminal.scrollToLine(row)
+      if (active.viewportY === before) terminal.scrollLines(before > 0 ? -1 : 1) // it was at its old end
+    }
+  }
+
+  function countLines(terminal: Terminal, fromRow: number): number {
+    const { active } = terminal.buffer
+    let lines = 0
+    for (let row = fromRow; row < active.baseY + active.cursorY; row++) {
+      if (!active.getLine(row)?.isWrapped) lines++
+    }
+    return lines
   }
 
   /**
@@ -662,14 +814,8 @@ export const useXtermLogsStore = defineStore('xtermLogs', () => {
     return instance.serializeAddon.serialize()
   }
 
-  /** Internal/test helper — returns the underlying Terminal for assertions. */
-  /**
-   * The raw terminal, not the reactive proxy the map's ref wraps it in: a read
-   * of a large selection through the proxy would build one per buffer line.
-   */
   function getTerminal(tabId: string): Terminal | null {
-    const terminal = terminals.value.get(tabId)?.terminal
-    return terminal ? toRaw(terminal) : null
+    return terminals.value.get(tabId)?.terminal ?? null
   }
 
   function has(tabId: string): boolean {
@@ -688,6 +834,7 @@ export const useXtermLogsStore = defineStore('xtermLogs', () => {
     // State
     terminals,
     searchStatuses,
+    sizes,
     // Lifecycle
     attach,
     detach,
@@ -697,6 +844,13 @@ export const useXtermLogsStore = defineStore('xtermLogs', () => {
     clear,
     scrollToBottom,
     setWordWrap,
+    setColumns,
+    setScrollback,
+    refit,
+    whenWritten,
+    linesHeld,
+    linesFromTop,
+    scrollToLine,
     // Search (xterm.js search-addon facade)
     findNext,
     findPrevious,
