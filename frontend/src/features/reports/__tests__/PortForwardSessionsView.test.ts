@@ -63,7 +63,7 @@ describe('PortForwardSessionsView', () => {
     expect(wrapper.find('[data-testid="session-card"]').exists()).toBe(false)
   })
 
-  it('keeps embedded Desktop sessions in the VorP report', () => {
+  it('keeps embedded Desktop sessions in the report', () => {
     platform.desktop = true
     store.activeSessions = [{
       sessionId: 'embedded-1',

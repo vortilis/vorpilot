@@ -191,7 +191,7 @@ func actionRefusalRPCs() map[string]refusalRPC {
 	}
 }
 
-// refusalRPCs is the acceptance-4 table: every cluster-addressed RPC of the
+// refusalRPCs is the table of refusals: every cluster-addressed RPC of the
 // service package, each called for cluster "prod".
 func refusalRPCs(t *testing.T) map[string]refusalRPC {
 	lifecycle := config.DefaultLifecycleConfig()
@@ -420,7 +420,7 @@ func TestVisibilityRefusal_HiddenDirectKeyAnswersExactlyAsAbsent(t *testing.T) {
 		"ListHelmReleases", "GetHelmReleaseSummaries", "GetHelmReleaseHistory", "GetHelmRelease", "GetHelmReleaseFailure",
 		"PlanHelmOperation", "RunHelmOperation", "PreviewHelmValues", "PreviewHelmChartUpgrade",
 		"CheckUpgradeReadiness",
-	}, covered, "the acceptance-4 table changed")
+	}, covered, "the table of refusals changed")
 	for name, call := range rpcs {
 		t.Run(name, func(t *testing.T) {
 			hidden, _ := newHiddenCM(t, clusteraccess.OutcomeInvisible)
@@ -433,7 +433,7 @@ func TestVisibilityRefusal_HiddenDirectKeyAnswersExactlyAsAbsent(t *testing.T) {
 				if status.Code(want.err) == status.Code(got.err) && comparableMessage(want.err) == comparableMessage(got.err) {
 					t.Fatalf("%s now answers like an absent cluster: remove it from knownRefusalGaps", name)
 				}
-				t.Skipf("known gap, reported to the lead: %s", gap)
+				t.Skipf("known gap: %s", gap)
 			}
 			assertSameOutcome(t, want, got)
 		})

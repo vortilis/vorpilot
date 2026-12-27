@@ -1,7 +1,7 @@
 // exec_resolve_kill_test.go — kill-correctness unit tests.
-// Three cases: N1 Forget breaks singleflight
-// coalescing so a reconnect gets a FRESH Do; N11 a killed/aborted resolve leaves
-// the cluster NOT stuck Acquiring; N11 a supersede-Canceled kill clears to neutral
+// Three cases: Forget breaks singleflight
+// coalescing so a reconnect gets a FRESH Do; a killed/aborted resolve leaves
+// the cluster NOT stuck Acquiring; a supersede-Canceled kill clears to neutral
 // so the probe's fresh Do can re-enter Acquiring (no-downgrade interplay).
 //
 // These drive the state model + singleflight directly on a ClusterManager (the
@@ -18,7 +18,7 @@ import (
 )
 
 // phaseOf reads the (white-box) auth phase for a cluster — Acquiring is not
-// surfaced by IsBackgroundPaused, so the N11 cases read the entry directly.
+// surfaced by IsBackgroundPaused, so the cases about it read the entry directly.
 func phaseOf(cm *ClusterManager, id string) clusterAuthPhase {
 	cm.authStatesMu.Lock()
 	defer cm.authStatesMu.Unlock()
@@ -28,7 +28,7 @@ func phaseOf(cm *ClusterManager, id string) clusterAuthPhase {
 	return authOK
 }
 
-// TestExecResolve_ReconnectAfterCoalescedKill proves the N1 Forget: a hung
+// TestExecResolve_ReconnectAfterCoalescedKill proves the Forget: a hung
 // background resolve coalesces concurrent callers into ONE singleflight Do; a kill
 // returns the kill-error to all coalesced callers. After CancelAllSignIn's Forget,
 // the next Do re-runs the function (fresh creds) instead of returning the dead
@@ -45,7 +45,7 @@ func TestExecResolve_ReconnectAfterCoalescedKill(t *testing.T) {
 	require.Nil(t, v)
 	require.ErrorIs(t, err, context.Canceled, "the coalesced hung resolve returns the kill-error")
 
-	// N1: CancelAllSignIn breaks coalescing via Forget. execAuthEngine is nil here
+	// CancelAllSignIn breaks coalescing via Forget. execAuthEngine is nil here
 	// (no engine) so CancelAllForCluster is a no-op, but Forget still fires (it is
 	// keyed on the CM's singleflight, not the engine).
 	cm.CancelAllSignIn(id)
@@ -60,7 +60,7 @@ func TestExecResolve_ReconnectAfterCoalescedKill(t *testing.T) {
 	require.Equal(t, fresh, v2, "the reconnect gets FRESH creds, not the inherited kill-error")
 }
 
-// TestExecResolve_KilledLeavesTerminalState proves N11: a genuine sign-in-expiry
+// TestExecResolve_KilledLeavesTerminalState: a genuine sign-in-expiry
 // error drives the owner OUT of Acquiring into NeedsAuth (terminal), and a
 // non-expiry build error clears Acquiring back to OK — never stuck Acquiring.
 func TestExecResolve_KilledLeavesTerminalState(t *testing.T) {
@@ -69,7 +69,7 @@ func TestExecResolve_KilledLeavesTerminalState(t *testing.T) {
 		const id = "expiry-cluster"
 		cm.OnResolveStart(id)
 		require.Equal(t, authAcquiring, phaseOf(cm, id), "resolve-start sets Acquiring")
-		// Mirror the N11 defer's genuine-expiry branch (non-Silent class).
+		// Mirror the resolve defer's genuine-expiry branch (non-Silent class).
 		expiry := NewSignInExpiredError()
 		require.True(t, IsSignInExpired(expiry))
 		cm.OnAuthFailure(id, true, false)
@@ -81,15 +81,15 @@ func TestExecResolve_KilledLeavesTerminalState(t *testing.T) {
 		const id = "builderr-cluster"
 		cm.OnResolveStart(id)
 		require.Equal(t, authAcquiring, phaseOf(cm, id))
-		// Mirror the N11 defer's default branch for a non-expiry, non-Canceled error.
+		// Mirror the resolve defer's default branch for a non-expiry, non-Canceled error.
 		require.False(t, IsSignInExpired(errors.New("buildAuthCluster failed")))
 		cm.ClearAcquiring(id)
 		require.Equal(t, authOK, phaseOf(cm, id), "a build error must clear Acquiring (never stuck)")
 	})
 }
 
-// TestExecResolve_SupersedeKillAllowsFreshAcquiring proves the N11 ↔ no-downgrade
-// interplay: a supersede-Canceled kill clears to NEUTRAL (OK), NOT NeedsAuth, so
+// TestExecResolve_SupersedeKillAllowsFreshAcquiring proves the interplay with the
+// no-downgrade rule: a supersede-Canceled kill clears to NEUTRAL (OK), NOT NeedsAuth, so
 // the probe's fresh OnResolveStart can re-enter Acquiring. Had the kill armed
 // NeedsAuth, the no-downgrade guard (OnResolveStart:111) would have stuck the
 // cluster red on a reconnect that is about to succeed.

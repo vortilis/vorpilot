@@ -315,7 +315,7 @@ export const useClusterCacheStore = defineStore('clusterCache', () => {
     slot.isBulkSyncing = false
     slot.bulkSyncProgress = null
     slot.bulkSyncBuffer = null
-    // FIX #9: If slot already has data from a previous completed sync,
+    // If slot already has data from a previous completed sync,
     // mark syncCompleted=true so the UI shows cached data (status='streaming' or 'cached')
     // instead of staying in 'updating' or 'loading' state indefinitely.
     // slot.data contains data from the PREVIOUS sync (new data was in bulkSyncBuffer).

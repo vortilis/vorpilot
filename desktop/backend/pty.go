@@ -486,8 +486,8 @@ func detectUnixShells() []ShellChoice {
 }
 
 // detectWindowsShell is the AUTO single-pick used by detectShell() when the
-// frontend sends shell == "". Precedence Git Bash → PowerShell → cmd (DoD:
-// Auto-detect picks Git Bash when present). Reuses the shared strategy helpers.
+// frontend sends shell == "". Precedence Git Bash → PowerShell → cmd
+// (Git Bash wins when present). Reuses the shared strategy helpers.
 func detectWindowsShell() string {
 	if p := detectGitBash(); p != "" {
 		return p

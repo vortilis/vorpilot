@@ -1,0 +1,38 @@
+// diagnostics_core.go is the diagnostics answer of a Scout without the licence
+// half: the free core has no licence, so MetaService reports its deployment
+// alone — the operating mode and ce. Nobody needs it to decide anything: the
+// free core's frontend knows its deployment without diagnostics, and a
+// frontend that needs a licence state refuses a payload without one.
+//
+// A standalone free core reports ce=true: it is Server CE — it refuses
+// to start where it would need an OIDC guard, and inside a
+// cluster it runs as the one CE replica.
+package service
+
+import (
+	"encoding/json"
+	"fmt"
+	"time"
+
+	pbv1 "vortilis.com/vorpilot/gen/go/scout/v1"
+)
+
+// coreDiagnosticsPayload is the free core's deployment, nothing more.
+type coreDiagnosticsPayload struct {
+	Mode string `json:"mode"`
+	CE   bool   `json:"ce"`
+}
+
+// coreDiagnostics builds the free core's diagnostics response. embedded
+// selects the operating mode; a standalone Scout of this build is Server CE.
+func coreDiagnostics(embedded bool) (*pbv1.DiagnosticsResponse, error) {
+	mode := "standalone"
+	if embedded {
+		mode = "embedded"
+	}
+	payload, err := json.Marshal(coreDiagnosticsPayload{Mode: mode, CE: !embedded})
+	if err != nil {
+		return nil, fmt.Errorf("marshal payload: %w", err)
+	}
+	return &pbv1.DiagnosticsResponse{Payload: payload, Ts: time.Now().Unix()}, nil
+}

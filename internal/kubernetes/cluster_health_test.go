@@ -1435,11 +1435,11 @@ func TestReachabilityDispatch(t *testing.T) {
 		assert.Equal(t, pbv1.ClusterStatus_CLUSTER_STATUS_UNHEALTHY, status, "unreachable → demote UNHEALTHY")
 		assert.Equal(t, pbv1.ClusterStatusReason_CLUSTER_STATUS_REASON_UNSPECIFIED, reason, "connectivity-red, not NEEDS_AUTH")
 
-		// A1 invariant: owner authState UNCHANGED.
+		// The owner authState is UNCHANGED.
 		cm.authStatesMu.RLock()
 		phase := cm.authStates["c1"].phase
 		cm.authStatesMu.RUnlock()
-		assert.Equal(t, authNeedsAuth, phase, "owner authState must be untouched (A1)")
+		assert.Equal(t, authNeedsAuth, phase, "owner authState must be untouched")
 	})
 
 	t.Run("reachability restore: NeedsAuth + dial succeeds → NEEDS_AUTH restored", func(t *testing.T) {
@@ -1463,7 +1463,7 @@ func TestReachabilityDispatch(t *testing.T) {
 		cm.authStatesMu.RLock()
 		phase := cm.authStates["c1"].phase
 		cm.authStatesMu.RUnlock()
-		assert.Equal(t, authNeedsAuth, phase, "owner authState must be untouched (A1)")
+		assert.Equal(t, authNeedsAuth, phase, "owner authState must be untouched")
 	})
 
 	t.Run("transition-only: stable RED status does not re-stamp / re-notify", func(t *testing.T) {
@@ -1879,11 +1879,11 @@ func reachTestCMWithExec(t *testing.T, status pbv1.ClusterStatus) *ClusterManage
 	return cm
 }
 
-// (1) MANDATORY anti-shadow regression: NeedsAuth + a REAL Exec
-// block. Under the OLD order this NeedsAuth+exec cluster continue'd at the
-// interactive-skip and never reached the NeedsAuth arm; under the reorder it routes to
-// pausedIDs and demotes. The exec-less reachTestCM does NOT catch this shadow.
-func TestReachabilityDispatch_AntiShadow408_NeedsAuthWithExecBlock_demotesAndRestores(t *testing.T) {
+// (1) Anti-shadow regression: NeedsAuth + a REAL Exec block. Under the
+// OLD order this NeedsAuth+exec cluster continue'd at the interactive-skip and never
+// reached the NeedsAuth arm; under the reorder it routes to pausedIDs and demotes.
+// The exec-less reachTestCM does NOT catch this shadow.
+func TestReachabilityDispatch_AntiShadow_NeedsAuthWithExecBlock_demotesAndRestores(t *testing.T) {
 	t.Run("dial fails → RED connectivity (UNSPECIFIED)", func(t *testing.T) {
 		cm := reachTestCMWithExec(t, pbv1.ClusterStatus_CLUSTER_STATUS_HEALTHY)
 		cm.OnAuthFailure("c1", true, false) // classSilent=false → NeedsAuth

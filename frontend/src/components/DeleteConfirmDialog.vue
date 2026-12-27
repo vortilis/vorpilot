@@ -60,7 +60,7 @@ const desktop = isDesktopMode()
 const kubectlCommands = computed(() =>
   props.kubectlTargets ? deleteCommands(props.kubectlTargets, forceDelete.value, contextOfPlatform(desktop)) : [])
 
-// Checkbox ref for auto-focus (B3: focus on checkbox, not delete button - safety measure)
+// Checkbox ref for auto-focus (on the checkbox, not the delete button - safety measure)
 const checkboxRef = ref<ComponentPublicInstance | null>(null)
 
 const isBulk = computed(() => props.resourceNames.length > 1)
@@ -79,7 +79,7 @@ const focusTimeout = useTimeout()
 watch(() => props.open, (open) => {
   if (open) {
     forceDelete.value = false
-    // Focus checkbox after dialog opens (B3: safety measure - user sees Force delete option)
+    // Focus checkbox after dialog opens (safety measure - user sees Force delete option)
     focusTimeout.set(() => {
       const el = checkboxRef.value?.$el as HTMLElement | undefined
       el?.focus()

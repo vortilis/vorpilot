@@ -95,7 +95,7 @@ func buildIdentities(t *testing.T, seen []seenIdentity) []seenIdentity {
 	return seen[1:]
 }
 
-// U2: a hash-less key is built without the caller's identity.
+// A hash-less key is built without the caller's identity.
 func TestGetOrCreate_HashlessKeyBuildsWithoutIdentity(t *testing.T) {
 	pool, recorder := newIdentityPool(t, true)
 
@@ -112,7 +112,7 @@ func TestGetOrCreate_HashlessKeyBuildsWithoutIdentity(t *testing.T) {
 	assert.Empty(t, mi.identityGroups)
 }
 
-// U3: identityContext — the informer's own identity, never the caller's.
+// identityContext — the informer's own identity, never the caller's.
 func TestIdentityContext_UsesTheInformersIdentityOnly(t *testing.T) {
 	caller := userCtx("alice@example.com", "dev")
 
@@ -131,7 +131,7 @@ func TestIdentityContext_UsesTheInformersIdentityOnly(t *testing.T) {
 	assert.False(t, identity.IsInformerIdentity(sa), "Scout's own credential carries no identity at all")
 }
 
-// U3: revive through GetOrCreate (Suspend → Resume → next subscriber).
+// Revive through GetOrCreate (Suspend → Resume → next subscriber).
 func TestGetOrCreate_ReviveKeepsTheInformersIdentity(t *testing.T) {
 	revive := func(t *testing.T, pool *InformerPool, recorder *identityRecorder, acquire func() error) []seenIdentity {
 		t.Helper()
@@ -170,7 +170,7 @@ func TestGetOrCreate_ReviveKeepsTheInformersIdentity(t *testing.T) {
 	})
 }
 
-// U4: the collision itself — a user without groups must not land on the
+// The collision itself — a user without groups must not land on the
 // background (ServiceAccount) entry.
 func TestGetOrCreateAs_UserWithoutGroupsIsNotKeyedOntoTheServiceAccountInformer(t *testing.T) {
 	pool, _ := newIdentityPool(t, true)

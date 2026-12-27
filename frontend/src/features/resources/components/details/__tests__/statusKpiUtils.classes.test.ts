@@ -1,7 +1,7 @@
 /**
- * statusKpiUtils.wave5.test.ts - Unit tests for P3 niche resource KPI utilities
+ * statusKpiUtils.classes.test.ts - Unit tests for the KPI utilities of the less common kinds
  *
- * Tests the 6 pure compute functions added for ServiceAccount, PriorityClass,
+ * Tests the 6 pure compute functions for ServiceAccount, PriorityClass,
  * IngressClass, StorageClass, CertificateSigningRequest, and ReplicationController.
  * No Vue dependencies — all logic tested in isolation.
  */

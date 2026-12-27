@@ -1,11 +1,10 @@
-// cluster_auth_state_clear_acquiring_test.go — coverage augmentation.
-// ADDITIVE to exec_resolve_kill_test.go, which drives
-// ClearAcquiring through the live supersede-kill / build-error defer paths. These
-// cases pin the ClearAcquiring transition table DIRECTLY — in particular the
-// no-downgrade guard (ClearAcquiring must NOT clear an armed NeedsAuth episode,
-// symmetric with OnResolveStart) and the no-op-on-OK branch — the residual
-// uncovered arm (ClearAcquiring was 85.7%). Same-package white-box; goes through
-// authStatesMu like every owner method (no ad-hoc atomic flag).
+// cluster_auth_state_clear_acquiring_test.go — the ClearAcquiring transitions.
+// exec_resolve_kill_test.go drives ClearAcquiring through the live
+// supersede-kill / build-error defer paths; these cases pin its transition table
+// DIRECTLY — in particular the no-downgrade guard (ClearAcquiring must NOT clear
+// an armed NeedsAuth episode, symmetric with OnResolveStart) and the no-op-on-OK
+// branch. Same-package white-box; goes through authStatesMu like every owner
+// method (no ad-hoc atomic flag).
 package kubernetes
 
 import (
@@ -35,14 +34,14 @@ func TestClearAcquiring_ClearsTransientAcquiring(t *testing.T) {
 
 	cm.ClearAcquiring("c") // supersede-kill / build-error defer path
 	require.Equal(t, authOK, authPhaseOf(cm, "c"),
-		"a transient Acquiring must be neutrally cleared to OK (N11)")
+		"a transient Acquiring must be neutrally cleared to OK")
 	require.False(t, cm.IsBackgroundPaused("c"))
 }
 
 // TestClearAcquiring_DoesNotDowngradeNeedsAuth pins the no-downgrade guard
 // (ClearAcquiring early-skips when phase != Acquiring): a soft-held NeedsAuth
 // cluster stays red even if a stray ClearAcquiring fires (the symmetric
-// invariant to OnResolveStart). This is the previously-uncovered branch.
+// invariant to OnResolveStart).
 func TestClearAcquiring_DoesNotDowngradeNeedsAuth(t *testing.T) {
 	cm := &ClusterManager{}
 	cm.OnAuthFailure("c", true /*signInExpired*/, false /*not Silent*/)
@@ -51,7 +50,7 @@ func TestClearAcquiring_DoesNotDowngradeNeedsAuth(t *testing.T) {
 
 	cm.ClearAcquiring("c") // must NOT clear an armed NeedsAuth episode
 	require.Equal(t, authNeedsAuth, authPhaseOf(cm, "c"),
-		"ClearAcquiring must not downgrade a soft-held NeedsAuth episode (N11 no-downgrade)")
+		"ClearAcquiring must not downgrade a soft-held NeedsAuth episode")
 	require.True(t, cm.IsBackgroundPaused("c"), "cluster stays red until a genuine OnSuccess")
 }
 
@@ -77,7 +76,7 @@ func TestClearAcquiring_NilReceiverGuard(t *testing.T) {
 		"ClearAcquiring must be a nil-safe no-op")
 }
 
-// TestClearAcquiring_ReentersAcquiringAfterClear is the N11-no-downgrade interplay:
+// TestClearAcquiring_ReentersAcquiringAfterClear is the interplay with the no-downgrade rule:
 // after a transient clear to OK, a reconnect's fresh OnResolveStart can re-enter
 // Acquiring (the no-downgrade guard at OnResolveStart:111 does NOT stick because the
 // phase is OK, not NeedsAuth). Proves the supersede-kill path leaves the cluster

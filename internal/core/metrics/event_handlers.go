@@ -275,7 +275,7 @@ func (a *MetricsAggregator) onNodeUpdate(node *corev1.Node) {
 	if podsCapacity, ok := node.Status.Capacity[corev1.ResourcePods]; ok {
 		specMetrics.PodsCapacity = podsCapacity.Value()
 	}
-	// Allocatable as a full ResourceList — the % base the vorp Capacity/Allocatable
+	// Allocatable as a full ResourceList — the % base the UI's Capacity/Allocatable
 	// card needs for non-cpu/mem resources. Deep-copy so we don't alias the Node.
 	specMetrics.Allocatable = node.Status.Allocatable.DeepCopy()
 

@@ -4512,7 +4512,7 @@ type DownloadFileRequest struct {
 	ChunkSize int32 `protobuf:"varint,10,opt,name=chunk_size,json=chunkSize,proto3" json:"chunk_size,omitempty"`
 	// Local path on host filesystem to write the file to (embedded mode only).
 	// When set: Scout writes file directly to this path, sends progress messages only (no data).
-	// The path is a .tmp file managed by VorP — VorP renames on success, removes on error.
+	// The path is a .tmp file managed by the client: it renames on success, removes on error.
 	// Security: only honoured when AllowLocalTargetPath = true in DownloadConfig.
 	// Web/standalone mode: always empty — full chunk streaming is used.
 	LocalTargetPath string `protobuf:"bytes,11,opt,name=local_target_path,json=localTargetPath,proto3" json:"local_target_path,omitempty"`

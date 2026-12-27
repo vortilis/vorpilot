@@ -267,7 +267,7 @@ func TestServerScopeMode_PersonalRightKeepsTheSingleInformer(t *testing.T) {
 }
 
 // Unknown for the caller (its review failed) reads the set's namespaces —
-// never the cluster-wide informer (review 1, R3).
+// never the cluster-wide informer.
 func TestServerScopeMode_UnknownCallerReadsTheSetsNamespaces(t *testing.T) {
 	f := newServerScopeFixture(t, serverScopeBackend{callerErr: true})
 	subscription, _ := f.subscribeAs(t, "dev@example.com", []string{"dev"}, "pods", false)
@@ -276,8 +276,8 @@ func TestServerScopeMode_UnknownCallerReadsTheSetsNamespaces(t *testing.T) {
 	}
 }
 
-// Unknown for the groups set ends the stream with a retryable error (review
-// 2, N1, N6), whatever the resource kind.
+// Unknown for the groups set ends the stream with a retryable error, whatever
+// the resource kind.
 func TestServerScopeMode_UnknownGroupsSetEndsTheStream(t *testing.T) {
 	for _, resourceType := range []string{"pods", "nodes", "namespaces"} {
 		t.Run(resourceType, func(t *testing.T) {

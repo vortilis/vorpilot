@@ -9,7 +9,7 @@
 //
 // A cluster that rejects Scout's own credentials (HTTP 401) never becomes
 // codes.Unauthenticated: that code means the caller's session is invalid, and
-// the VorP web client signs the user out on it. Nor is it PermissionDenied,
+// the web client signs the user out on it. Nor is it PermissionDenied,
 // which clients read as missing RBAC (a namespace view hides such kinds). On a
 // direct cluster the kubeconfig credential needs a new sign-in
 // (FailedPrecondition, as for a cluster that is not ready); an extension's
@@ -106,7 +106,7 @@ func Known(err error, clusterID string) (codes.Code, bool) {
 }
 
 // statusCode keeps the code of an error that already carries a gRPC status.
-// Unauthenticated becomes the cluster 401 code: it would sign the VorP user
+// Unauthenticated becomes the cluster 401 code: it would sign the user
 // out, and in a cluster request's chain it is a rejected Scout credential.
 func statusCode(err error, clusterID string) (codes.Code, bool) {
 	var grpcErr interface{ GRPCStatus() *status.Status }
@@ -225,7 +225,7 @@ var canonicalUnauthorized = apierrors.NewUnauthorized("the cluster rejected Scou
 // rejected Scout's credentials and Code made that FailedPrecondition
 // (CredentialsRejected): the code alone is also a cluster not ready yet, which
 // a client retries, while a rejected credential needs a new sign-in first. The
-// VorP client matches this text (CLUSTER_CREDENTIALS_REJECTED in
+// frontend matches this text (CLUSTER_CREDENTIALS_REJECTED in
 // frontend/src/services/adapters/logStreamErrors.ts); keep the two the same.
 const ClusterCredentialsRejected = "the cluster rejected its credentials"
 

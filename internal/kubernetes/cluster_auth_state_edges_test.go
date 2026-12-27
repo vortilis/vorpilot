@@ -1,11 +1,9 @@
-// cluster_auth_state_augment_test.go — coverage augmentation.
-// These tests are ADDITIVE to cluster_auth_state_test.go's 8 mandatory
-// transition contracts; they close the residual uncovered branches in the NEW state
-// model (cluster_auth_state.go): the phase String() projection (log/stream
-// rendering), the nil-receiver guards on every owner method, the OnResolveStart
-// OK→Acquiring forward edge + its no-downgrade-from-NeedsAuth guard, and the
-// IsBackgroundPaused Cooldown read-through with no engine. No production behavior is
-// asserted twice — each case targets a line the baseline 8 do not reach.
+// cluster_auth_state_edges_test.go — the edges of the state model in
+// cluster_auth_state.go; its main transitions are in cluster_auth_state_test.go.
+// Here: the phase String() projection (log/stream rendering), the nil-receiver
+// guards on every owner method, the OnResolveStart OK→Acquiring forward edge +
+// its no-downgrade-from-NeedsAuth guard, and the IsBackgroundPaused Cooldown
+// read-through with no engine.
 package kubernetes
 
 import (
@@ -17,8 +15,8 @@ import (
 )
 
 // TestClusterAuthPhase_StringAllPhases covers clusterAuthPhase.String() for every
-// named phase plus the out-of-range fallback — the GAP-F status-stream / log
-// projection. Baseline tests never render the phase, so String() was 0% covered.
+// named phase plus the out-of-range fallback — what the status stream and the log
+// show.
 func TestClusterAuthPhase_StringAllPhases(t *testing.T) {
 	require.Equal(t, "OK", authOK.String())
 	require.Equal(t, "Acquiring", authAcquiring.String())
@@ -73,7 +71,7 @@ func TestClusterAuthState_ResolveStartDoesNotDowngradeNeedsAuth(t *testing.T) {
 	require.True(t, cm.IsBackgroundPaused("c"), "OnResolveStart must not downgrade NeedsAuth")
 }
 
-// TestClusterAuthState_ReasonProjectionField asserts the reason field the GAP-F
+// TestClusterAuthState_ReasonProjectionField asserts the reason field the
 // status stream projects: NEEDS_AUTH while armed, UNSPECIFIED once OnSuccess
 // clears it. Reads the entry directly under the lock (same-package access).
 func TestClusterAuthState_ReasonProjectionField(t *testing.T) {

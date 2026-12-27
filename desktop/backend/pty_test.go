@@ -4,9 +4,9 @@
 // fake, the OS-agnostic Git Bash path derivation, the DetectShells enumerator
 // (resolved paths + Git Bash omission), the clientcmd current-context edit
 // over fixture kubeconfigs, and the removal of a shell's kubeconfig copy. The
-// real ConPTY read/write/resize (winPTY) and the
-// Windows registry lookup are //go:build windows-tagged and are excluded here —
-// their verification is the real-Windows DoD (manual:win), not these units.
+// real ConPTY read/write/resize (winPTY) and the Windows registry lookup are
+// //go:build windows-tagged and are excluded here: they are checked by hand on
+// Windows.
 
 package backend
 

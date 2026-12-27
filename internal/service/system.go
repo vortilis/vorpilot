@@ -5,6 +5,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"runtime"
 
 	pbv1 "vortilis.com/vorpilot/gen/go/scout/v1"
 	"vortilis.com/vorpilot/internal/version"
@@ -54,7 +55,7 @@ func (s *SystemService) GetVersion(ctx context.Context, req *pbv1.GetVersionRequ
 
 	return &pbv1.GetVersionResponse{
 		Version:   version.Version,
-		GoVersion: version.Go(),
+		GoVersion: runtime.Version(),
 	}, nil
 }
 

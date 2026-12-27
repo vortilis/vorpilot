@@ -24,12 +24,12 @@
  *   another window's write (`storage` event) is pushed too — otherwise a window
  *   holding an old copy would overwrite the set.
  * - Registration runs on every (re)subscription of the namespaces stream
- *   (contextStore) and on every hint change (R11). A cluster without hints is
+ *   (contextStore) and on every hint change. A cluster without hints is
  *   not registered: the call would make Scout evaluate the scope at once — for a
  *   user who may list namespaces, every namespace of the cluster.
  *
  * The evaluated scope is read lazily: when the selector opens, after a hint
- * change, and (debounced by the selector) when the namespace list changes (R18).
+ * change, and (debounced by the selector) when the namespace list changes.
  * A cluster leaving the catalog drops its hints and scope (useCatalogMembership).
  */
 import { defineStore } from 'pinia'
@@ -265,7 +265,7 @@ export const useNamespaceScopeStore = defineStore('namespaceScope', () => {
   }
 
   // New groups (or anything else noticed with them): what Scout answered for
-  // the old identity no longer holds (review 2, N14).
+  // the old identity no longer holds.
   function resetForIdentity(): void {
     unavailable.clear()
     scopes.value = {}

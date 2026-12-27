@@ -6,11 +6,11 @@
 // injects it into NATIVE rest.Config fields:
 //
 //   - token mode → restConfig.WrapTransport = a dynamic token-injector that reads
-//     Scout's live cred cache on EACH request (M7: pooled clients stay valid across
+//     Scout's live cred cache on EACH request (pooled clients stay valid across
 //     rotation), CHAINED with a thin Scout-side class-aware 401-refresh RT.
 //   - cert mode → restConfig.TLSClientConfig.CertData/KeyData set statically from
 //     the resolved credential; on expiry the EXISTING informer suspend→revive
-//     rebuilds (M5) — no force-SPDY.
+//     rebuilds — no force-SPDY.
 //
 // TLS stays intact and ExecProvider is nil, so spdy/websocket.RoundTripperFor pick
 // up the injector via HTTPWrappersForConfig WITHOUT rebuilding from cleared TLS
@@ -280,7 +280,7 @@ func (cm *ClusterManager) GetExecRestConfigLongLived(ctx context.Context, contex
 // execRestConfig is the shared body of the two exported entry points above. It owns
 // the whole eager resolve sequence (steps 1-6 below) and is parameterised on exactly
 // ONE axis the callers disagree about: the transport profile, which it forwards
-// untouched to the raw builder. Everything downstream of the build — the M6 non-exec
+// untouched to the raw builder. Everything downstream of the build — the non-exec
 // short-circuit, the disarm, the credential injection and the caller credential —
 // is profile-agnostic by construction, which is why the two entry points can be
 // one-line wrappers instead of copies. Unexported: the profile is a package-internal

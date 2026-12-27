@@ -1,5 +1,5 @@
 /**
- * statusKpiUtils.wave3.test.ts — Unit tests for the P1/P2 resource KPI compute functions.
+ * statusKpiUtils.scaling-storage.test.ts — Unit tests for the KPI compute functions of autoscalers, volumes and budgets.
  *
  * Tests computeHpaKpis, computePvKpis, computePvcKpis, computePdbKpis.
  * Pure functions — no Vue dependencies.

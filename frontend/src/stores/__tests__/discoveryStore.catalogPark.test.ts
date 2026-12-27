@@ -94,7 +94,7 @@ describe('discoveryStore catalog parking', () => {
     expect(mockClient.watchKubernetesApiDiscovery).toHaveBeenCalledTimes(1)
   })
 
-  // Desktop acceptance: Scout ends the stream a moment before it sends REMOVED,
+  // Scout ends the stream a moment before it sends REMOVED,
   // so the catalog still holds the cluster when the retry is scheduled.
   it('parks a retry whose cluster left the catalog while it waited', async () => {
     const lacks = ref(false)

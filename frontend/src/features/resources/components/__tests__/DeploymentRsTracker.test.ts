@@ -282,7 +282,7 @@ describe('DeploymentRsTracker', () => {
   })
 
   // ---------------------------------------------------------------------------
-  // Warmup gate (dual-source watch, R8 race)
+  // Warmup gate (dual-source watch, the gate-flip race)
   // ---------------------------------------------------------------------------
 
   describe('warmup gate', () => {
@@ -351,7 +351,7 @@ describe('DeploymentRsTracker', () => {
       expect(selectors).toEqual([])
     })
 
-    test('R8 regression: debouncer settles BEFORE gate flip → handler still writes', async () => {
+    test('gate-flip race: debouncer settles BEFORE gate flip → handler still writes', async () => {
       // The critical race. If watch(debouncedRsNames) were single-source, the
       // handler would run once (gated off) and never re-run after the gate
       // flips. Dual-source [debouncedRsNames, sawFirstEvent] re-runs on the
@@ -676,7 +676,7 @@ describe('DeploymentRsTracker', () => {
       expect(nameFilters).toEqual(['rs-a'])
     })
 
-    test('gate-flip race (R8): first fire after sawFirstEvent flips is not blocked', async () => {
+    test('gate-flip race: first fire after sawFirstEvent flips is not blocked', async () => {
       // Order: events arrive BEFORE BULK_SYNC_END (gate still closed),
       // debouncer settles (100ms passes), then BULK_SYNC_END flips the gate.
       // At gate-flip the watch fires with already-settled debounced names.

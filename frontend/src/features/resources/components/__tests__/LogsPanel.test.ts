@@ -25,16 +25,7 @@ describe('LogsPanel keyboard layer reactivity', () => {
     activeTabId = refs.activeTabId as { value: string | null }
   })
 
-  /**
-   * Helper: typed addTab wrapper. Wave C made addTab return `string | null`
-   * (null = gated). With panel-view: 'full' seeded, the return is always
-   * a string — assert non-null for ergonomic test code.
-   */
-  function addTab(tab: Parameters<typeof store.addTab>[0]): string {
-    const id = store.addTab(tab)
-    if (id === null) throw new Error('addTab returned null in test (gate seed missing?)')
-    return id
-  }
+  const addTab = (tab: Parameters<typeof store.addTab>[0]): string => store.addTab(tab)
 
   /**
    * Helper: Create a resource reference for testing

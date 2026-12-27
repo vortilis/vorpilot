@@ -1,5 +1,5 @@
 /**
- * helm_install.go - VorP backend wrapper for the HelmService RPCs that find
+ * helm_install.go - Desktop backend wrapper for the HelmService RPCs that find
  * a chart to install (unary): the search over the chart sources (and Artifact
  * Hub) and one version's details. The install itself is PreviewHelmInstall
  * and RunHelmOperation (helm_ops.go). Structs mirror types-helm.ts.

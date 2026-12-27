@@ -5,7 +5,8 @@
  * the Kubeconfig page (what is wrong, file by file). Files broken while
  * clusters are listed are said in the cluster switcher, not here. When the
  * files load but list no cluster, it offers the add-from-cloud wizard
- * (Desktop only: the cloud CLIs run on this machine).
+ * (Desktop only: the cloud CLIs run on this machine). On a server an empty
+ * list is not the user's to fix: it says who can, and does not ask to select.
  */
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
@@ -48,6 +49,11 @@ const desktop = isDesktopMode()
         </Button>
         <Button variant="outline" size="sm" @click="router.push('/settings')">Choose files in Settings</Button>
       </div>
+    </div>
+    <div v-else-if="noClusters" class="text-center text-muted-foreground" data-testid="no-clusters-server">
+      <Server class="mx-auto mb-4 h-12 w-12 opacity-50" />
+      <p class="text-lg font-medium">No clusters yet</p>
+      <p class="text-sm">Clusters appear here once an administrator connects them or gives you access.</p>
     </div>
     <div v-else class="text-center text-muted-foreground">
       <Server class="mx-auto mb-4 h-12 w-12 opacity-50" />

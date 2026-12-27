@@ -46,7 +46,7 @@
 // this block is part of that change, not a follow-up to it.
 //
 // IsBackgroundPaused(clusterID) == (state is NeedsAuth OR Cooldown). It is the
-// read-only predicate every background vector (A1–A7, B1) consults; user-intent
+// read-only predicate every background vector consults; user-intent
 // paths never consult it. The per-cluster
 // entry is guarded by ONE mutex (ClusterManager.authStatesMu, cluster.go) — NOT
 // an atomic.Bool beside a mutated field; readers enumerated below:

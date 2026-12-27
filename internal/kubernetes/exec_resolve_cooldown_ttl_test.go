@@ -93,7 +93,7 @@ func TestCooldownTTLForClass_ClampToDetectBudget(t *testing.T) {
 	}
 }
 
-// TestCooldownTTLForClass_ClampStaysInsideTheSilentBranch is the INV-1 counterpart of the
+// TestCooldownTTLForClass_ClampStaysInsideTheSilentBranch is the counterpart of the
 // case above: the clamp raises a sub-budget knob only for the class that is entitled to a
 // TTL at all. A non-Silent class must keep 0 no matter how the knob is set.
 //

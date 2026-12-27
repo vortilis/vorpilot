@@ -1,11 +1,11 @@
 /**
  * permissionsRoute.test.ts - Unit tests for permissions route configuration.
  *
- * Locks in the meta contract added in Roadmap B (TASK-B1.1):
+ * Locks in the meta contract of a report's route:
  *   - hasBackNav: true   → enables Esc / Backspace global keyboard binding.
  *   - isReport: true     → sidebar / report-active checks.
  *
- * Mirrors portForwardsRoute.test.ts (Roadmap A precedent).
+ * Mirrors portForwardsRoute.test.ts.
  */
 
 import { describe, test, expect, vi } from 'vitest'

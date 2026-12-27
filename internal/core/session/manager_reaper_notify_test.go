@@ -1,4 +1,4 @@
-// Package session — unit tests for legacy embedded-PF RM-B notify semantics.
+// Package session — unit tests of how the reaper notifies an embedded port forward.
 // Remote wire coverage lives with the remote port-forward owner:
 // external sessions bypass this hook/drain path and finalize through their
 // owner's attachment writer.
@@ -67,7 +67,7 @@ func TestReapOnce_PFInvokesNotifyHook(t *testing.T) {
 }
 
 // TestReapOnce_ExecSkipsNotifyHook asserts an exec candidate is reaped
-// without invoking the hook (Decision Q3 — abrupt close for exec).
+// without the hook and its drain: an exec session has a close grace of its own.
 func TestReapOnce_ExecSkipsNotifyHook(t *testing.T) {
 	sm := setupReaperManager(t, &config.SessionsConfig{
 		ExecIdleTTL:    100 * time.Millisecond,
@@ -92,12 +92,12 @@ func TestReapOnce_ExecSkipsNotifyHook(t *testing.T) {
 		t.Fatalf("exec path must not invoke hook, got %d calls", hookCalls)
 	}
 	if _, err := sm.Find(s.ID()); err == nil {
-		t.Fatal("exec session must still be reaped abruptly")
+		t.Fatal("exec session must still be reaped")
 	}
 }
 
 // TestReapOnce_NilNotifyHookIsNoOp asserts a PF candidate with nil hook is
-// reaped via the RM-A abrupt-close path (no hook, no drain).
+// reaped via the abrupt-close path (no hook, no drain).
 func TestReapOnce_NilNotifyHookIsNoOp(t *testing.T) {
 	sm := setupReaperManager(t, &config.SessionsConfig{
 		PfIdleTTL:           100 * time.Millisecond,
@@ -131,7 +131,6 @@ func TestReapOnce_NilNotifyHookIsNoOp(t *testing.T) {
 
 // TestReapOnce_CtxCancelShortCircuitsDrain asserts that cancelling ctx during
 // the drain-sleep aborts the sweep before all candidates are processed.
-// Regression test for Decision D3 (pass-2 review).
 func TestReapOnce_CtxCancelShortCircuitsDrain(t *testing.T) {
 	sm := setupReaperManager(t, &config.SessionsConfig{
 		PfIdleTTL:           100 * time.Millisecond,
@@ -188,10 +187,8 @@ func TestReapOnce_CtxCancelShortCircuitsDrain(t *testing.T) {
 
 // TestReapOnce_ConcurrentUnregisterSuppressesNotFound asserts the "not found"
 // swallow branch is preserved — a candidate explicitly Unregister'd between
-// collect and act is silently ignored (no error log).
-//
-// Regression test for pass-1 review BLOCKING finding: earlier draft of the
-// RM-B rewrite dropped this branch. See manager_reaper.go reapOnce loop.
+// collect and act is silently ignored (no error log). See
+// SessionManager.reaped.
 func TestReapOnce_ConcurrentUnregisterSuppressesNotFound(t *testing.T) {
 	sm := setupReaperManager(t, &config.SessionsConfig{
 		PfIdleTTL:           100 * time.Millisecond,

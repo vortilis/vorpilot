@@ -37,10 +37,10 @@ type ResourceEvent struct {
 	TransitionApplied bool
 
 	// PrebuiltUpdate contains pre-serialized ResourceUpdate for direct sending.
-	// Used by F1 events (METRICS_DEGRADED, METRICS_RESTORED) that bypass normal event processing.
+	// Used by METRICS_DEGRADED and METRICS_RESTORED events, which bypass normal event processing.
 	// These events are routed through eventChannel → HybridBuffer for backpressure,
 	// then sent directly via SafeSendMsg without additional conversion.
-	// NOT used for METRICS_UPDATE (uses F2 due to RecordSent timing).
+	// NOT used for METRICS_UPDATE: its RecordSent must follow a successful send.
 	PrebuiltUpdate *pbv1.ResourceUpdate
 
 	// SourceGeneration is the source binding an informer event came from:

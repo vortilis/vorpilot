@@ -99,7 +99,7 @@ function enterprisePagesAtRoot(pages: Record<string, string>): Plugin {
   }
 }
 
-// The version comes from git tags (there is no VERSION file since 2026-10-23):
+// The version comes from git tags (there is no VERSION file):
 // VORP_APP_VERSION is set by the Makefile and by any other build that knows
 // the release tag; a bare `vite dev`/`vite build` falls back to the nearest
 // vX.Y.Z tag, as the Makefile does. Read once at
@@ -215,7 +215,7 @@ export default defineConfig(({ mode }) => {
       },
     },
     server: {
-      // Allow serving Monaco assets from root node_modules (2 levels up from vorp/frontend)
+      // Allow serving Monaco assets from node_modules above this directory
       fs: {
         allow: ['../..'],
       },

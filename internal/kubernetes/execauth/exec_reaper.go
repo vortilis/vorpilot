@@ -10,7 +10,7 @@
 // marker-keyed scan finds nothing and the sweep is a no-op. The reaper does NOT
 // design any server behaviour.
 //
-// Boundary (N4): the reaper kills strictly the plugin process-SUBTREE
+// Boundary: the reaper kills strictly the plugin process-SUBTREE
 // (process-group on Unix, ppid-tree on Windows) rooted at the marked plugin pid —
 // NEVER the user's detached browser (open/xdg-open detaches into a new session,
 // outside the subtree). Threshold floor > 300s: a young marked process (an

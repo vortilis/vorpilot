@@ -50,7 +50,7 @@
     <NamespaceStatusSection v-if="hasSection('namespace-status')" :resource="resource" />
     <SecretStatusSection v-if="hasSection('secret-status')" :resource="resource" />
 
-    <!-- P3 niche KPI sections -->
+    <!-- KPI sections of the less common kinds -->
     <ServiceAccountStatusSection
       v-if="hasSection('serviceaccount-status')"
       :resource="resource"
@@ -76,7 +76,7 @@
       :resource="resource"
     />
 
-    <!-- P1/P2 KPI sections -->
+    <!-- KPI sections -->
     <HpaStatusSection v-if="hasSection('hpa-status')" :resource="resource" />
     <PvStatusSection v-if="hasSection('pv-status')" :resource="resource" />
     <PvcStatusSection v-if="hasSection('pvc-status')" :resource="resource" />
@@ -103,7 +103,7 @@
       <AnnotationsSection v-if="hasAnnotations" :annotations="visibleAnnotations" />
     </div>
 
-    <!-- P1/P2 table sections -->
+    <!-- Table sections -->
     <IngressTlsSection v-if="hasSection('ingress-tls')" :resource="resource" />
     <IngressRulesSection v-if="hasSection('ingress-rules')" :resource="resource" />
     <HpaMetricsSection v-if="hasSection('hpa-metrics')" :resource="resource" />
@@ -119,7 +119,7 @@
       :is-mutating="resource.kind === 'MutatingWebhookConfiguration'"
     />
 
-    <!-- P3 niche table sections -->
+    <!-- Table sections of the less common kinds -->
     <EndpointsSubsetsSection
       v-if="hasSection('endpoints-subsets')"
       :resource="resource"

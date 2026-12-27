@@ -492,7 +492,7 @@ func (fch *FileCopyHandler) readTarEnd(tarReader *tar.Reader) {
 // download's chunks would have: a client that takes a gap in progress for a
 // stall sees both modes alike.
 //
-// VorP manages the file lifecycle:
+// The client manages the file lifecycle:
 // - Passes a .tmp path as local_target_path
 // - On success (is_last received): renames .tmp → final
 // - On error: removes .tmp
@@ -521,8 +521,8 @@ func (fch *FileCopyHandler) streamTarToFile(
 		"local_target_path": localTargetPath,
 	}).Info("Writing tar content to local path (embedded mode)")
 
-	// Send metadata message first (no data — signals start to VorP).
-	// Intentionally sparse: only FileName is set. VorP in local path mode
+	// Send metadata message first (no data — signals start to the client).
+	// Intentionally sparse: only FileName is set. The client in local path mode
 	// already knows file details from its own state. TotalSize is in FileChunk field.
 	if err := stream.Send(&pbv1.FileChunk{
 		Metadata: &pbv1.FileMetadata{
@@ -538,7 +538,7 @@ func (fch *FileCopyHandler) streamTarToFile(
 	// O_CREATE|O_WRONLY|O_TRUNC: creates if not exists, truncates if exists.
 	// Does NOT add O_NOFOLLOW — it would break on macOS where ~/Downloads
 	// itself may involve symlinks (/Users → /private/var/...).
-	// VorP controls the path (always a .tmp in OS Downloads folder).
+	// The client controls the path (always a .tmp in OS Downloads folder).
 	// A client gone already (a cancelled download) gets no file created.
 	if err := stream.Context().Err(); err != nil {
 		return err
@@ -550,16 +550,16 @@ func (fch *FileCopyHandler) streamTarToFile(
 	// No defer outFile.Close() — explicit Close before sending is_last (see below).
 	// Error paths before explicit Close must close outFile manually.
 
-	// From here on a failure removes the file Scout created: VorP removes it
-	// too on an error, but a cancelled download's client may do so before
-	// the file was opened, and nobody would rename or remove it after.
+	// From here on a failure removes the file Scout created: the client removes
+	// it too on an error, but after a cancelled download it may do so before the
+	// file was opened, and nobody would rename or remove it after.
 	bytesWritten, err := writeTarContentToFile(tarReader, outFile, stream, header.Size, progressInterval)
 	if err != nil {
 		_ = os.Remove(localTargetPath)
 		return err
 	}
 
-	// Close file before sending is_last — VorP will rename on receipt
+	// Close file before sending is_last — the client renames it on receipt
 	if err := outFile.Close(); err != nil {
 		_ = os.Remove(localTargetPath)
 		return fmt.Errorf("failed to close local file: %w", err)
@@ -581,7 +581,7 @@ func (fch *FileCopyHandler) streamTarToFile(
 	fch.readTarEnd(tarReader)
 
 	// Send final progress message (is_last=true, no data)
-	// VorP receives this and triggers rename .tmp → final
+	// The client receives this and triggers rename .tmp → final
 	if err := stream.Send(&pbv1.FileChunk{
 		Offset:    bytesWritten,
 		TotalSize: header.Size,

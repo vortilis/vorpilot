@@ -1,7 +1,7 @@
 /**
  * portForwardsRoute.test.ts - Unit tests for port-forwards route configuration.
  *
- * Locks in the meta contract added in Roadmap A:
+ * Locks in the meta contract of a report's route:
  *   - hasBackNav: true   → enables Esc / Backspace global keyboard binding.
  *   - isReport: true    → sidebar / report-active checks.
  *

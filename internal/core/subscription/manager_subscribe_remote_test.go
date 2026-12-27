@@ -114,7 +114,7 @@ func acquireEnrichersFor(t *testing.T, sm *SubscriptionManager, cluster, resourc
 	return got
 }
 
-// expectedAcquisitions is the pre-S8 enricher map, i.e. what a direct cluster gets.
+// expectedAcquisitions is the enricher map a direct cluster gets.
 func expectedAcquisitions(resourceType string) enricherAcquisitions {
 	want := enricherAcquisitions{}
 	switch resourceType {

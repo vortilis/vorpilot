@@ -59,9 +59,9 @@ func NewCronJobHandler(handler *OperationHandler, logger *logpkg.Logger, metrics
 //   - error: gRPC error if operation fails
 //
 // Routing:
-//   - SUSPEND → executeSuspend (Week 1)
-//   - RESUME → executeResume (Week 1)
-//   - TRIGGER → executeTrigger (Week 2, not yet implemented)
+//   - SUSPEND → executeSuspend
+//   - RESUME → executeResume
+//   - TRIGGER → executeTrigger
 //
 // Error handling:
 //   - InvalidArgument: Missing or invalid required fields

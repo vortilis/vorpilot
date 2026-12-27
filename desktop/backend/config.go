@@ -1,4 +1,4 @@
-// config.go - Application configuration management for VorP desktop
+// config.go - Application configuration management for the Desktop app
 //
 // Manages persistent app settings stored in os.UserConfigDir()/VorPilot/config.json.
 // Provides kubeconfig selection for desktop mode (Wails only, not web).

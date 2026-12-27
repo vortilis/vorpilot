@@ -142,7 +142,7 @@ func scopeError(err error, clusterID, what string) error {
 }
 
 // namespaceScopeProto converts view. On Server a candidate bound only to every
-// authenticated user is kept only where something is readable (N12).
+// authenticated user is kept only where something is readable.
 func namespaceScopeProto(view access.View, server bool) *pbv1.NamespaceScope {
 	out := &pbv1.NamespaceScope{
 		Limited:          view.Limited,

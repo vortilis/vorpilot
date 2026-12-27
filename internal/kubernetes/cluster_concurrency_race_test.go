@@ -2,8 +2,7 @@
 //
 // Comprehensive race regression coverage for ClusterManager read-side getters
 // and `cm.current` field. Extends `cluster_listclusters_race_test.go` (which
-// covered ListClusters specifically) to the broader audit surface identified
-// after the original fix:
+// covered ListClusters specifically) to the other getters:
 //
 //  1. GetClusters / GetCluster / GetClusterByName — must return deep copies
 //     (not shared `*Cluster` pointers) and must hold RLock during snapshot.
@@ -199,8 +198,8 @@ func TestGetCluster_DeepCopy_NoRaceWithProcessValidationResult(t *testing.T) {
 // TestGetClusterByName_DeepCopy_NoRaceWithProcessValidationResult — race
 // detector reproducer for GetClusterByName(name).
 //
-// Note: before the fix GetClusterByName already held an RLock but returned a shared
-// pointer — a read-after-RLock-release race against writes under the Lock. This test
+// An RLock alone is not enough: a shared pointer returned from under it is a
+// read-after-RLock-release race against writes under the Lock. This test
 // specifically targets the pointer-sharing aspect.
 func TestGetClusterByName_DeepCopy_NoRaceWithProcessValidationResult(t *testing.T) {
 	clusters := map[string]*Cluster{

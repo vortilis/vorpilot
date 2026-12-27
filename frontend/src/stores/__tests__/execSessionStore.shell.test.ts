@@ -20,7 +20,7 @@ vi.mock('@/services/scoutClient', () => ({
   isWailsMode: false,
 }))
 
-const resource = { clusterId: 'orb-spoke', namespace: 'default', name: 'busybox', kind: 'Pod' }
+const resource = { clusterId: 'remote-1', namespace: 'default', name: 'busybox', kind: 'Pod' }
 const commands = () => mockClient.createExecSession.mock.calls.map((call) => call[0].command)
 
 describe('exec shell choice', () => {

@@ -325,7 +325,7 @@ func assertBothNodesProcessed(t *testing.T, tc nodeActionCase, api *fakeNodeAPI,
 // the stream, every API call of cordon / uncordon / drain — node selection and
 // each per-node call — carries the caller's impersonation, and the visibility
 // gate judged the caller. Without an identity (system, Desktop, Server CE) the
-// same action runs on Scout's own credentials, as before D7.
+// same action runs on Scout's own credentials.
 func TestNodeAction_IdentityReachesClientConstruction(t *testing.T) {
 	for name, tc := range nodeActionCases() {
 		for _, identified := range []bool{true, false} {

@@ -101,16 +101,16 @@ export const useExecSessionStore = defineStore('execSession', () => {
   const client = useScoutClient()
   const notify = useNotificationStore()
 
-  // FIX #4: Use shallowRef instead of ref for Maps
+  // Use shallowRef instead of ref for Maps
   // Reason: ref() makes Map deeply reactive, triggering updates on any nested change.
   // shallowRef only tracks .value replacement, reducing reactivity overhead.
   // We manually call triggerRef() when we need Vue to see changes.
   const sessions = shallowRef<Map<string, ExecSession>>(new Map())
 
-  // FIX #4: shallowRef for callbacks Map (same reason)
+  // shallowRef for callbacks Map (same reason)
   const attachedCallbacks = shallowRef<Map<string, ExecSessionCallbacks>>(new Map())
 
-  // FIX #1: Reverse lookup Map for O(1) sessionId → tabId resolution
+  // Reverse lookup Map for O(1) sessionId → tabId resolution
   // Reason: findTabBySessionId() was iterating all sessions on every output event.
   // With high-frequency terminal output, this caused main thread blocking.
   const sessionIdToTabId = new Map<string, string>()
@@ -125,7 +125,7 @@ export const useExecSessionStore = defineStore('execSession', () => {
 
   let globalListenersSetup = false
 
-  // FIX #5: Cache Wails runtime module reference
+  // Cache Wails runtime module reference
   // Reason: Dynamic import() in hot path (event handler) caused async delays.
   // We cache the module after first import for synchronous access.
   let wailsRuntime: { EventsOn: typeof import('../../wailsjs/runtime/runtime').EventsOn; EventsOff: typeof import('../../wailsjs/runtime/runtime').EventsOff } | null = null
@@ -138,14 +138,14 @@ export const useExecSessionStore = defineStore('execSession', () => {
     if (globalListenersSetup || !isWailsMode) return
     globalListenersSetup = true
 
-    // FIX #5: Import once and cache for later use
+    // Import once and cache for later use
     // Reason: Avoids repeated dynamic import() calls in cleanup()
     import('../../wailsjs/runtime/runtime').then((runtime) => {
       wailsRuntime = runtime
 
       // Route output events to appropriate callbacks
       runtime.EventsOn('scout:exec:output', (event: { sessionId: string; output: ExecOutput }) => {
-        // FIX #1: O(1) lookup instead of O(n) iteration
+        // O(1) lookup instead of O(n) iteration
         const tabId = sessionIdToTabId.get(event.sessionId)
         if (!tabId || !isCurrentSession(tabId, event.sessionId)) return
 
@@ -154,7 +154,7 @@ export const useExecSessionStore = defineStore('execSession', () => {
         const callbacks = attachedCallbacks.value.get(tabId)
         const output = event.output
 
-        // FIX #2: Convert []int (from Go JSON) to Uint8Array
+        // Convert []int (from Go JSON) to Uint8Array
         // Wails serializes Go's []int as number[], but types.ts declares Uint8Array.
         // We need explicit cast through unknown to satisfy TypeScript.
         if (output.stdout) {
@@ -193,7 +193,7 @@ export const useExecSessionStore = defineStore('execSession', () => {
       })
 
       runtime.EventsOn('scout:exec:error', (event: { sessionId: string; error: string }) => {
-        // FIX #1: O(1) lookup
+        // O(1) lookup
         const tabId = sessionIdToTabId.get(event.sessionId)
         if (!tabId || !isCurrentSession(tabId, event.sessionId)) return
         // The end of a stream whose session already ended (exit or error
@@ -219,7 +219,7 @@ export const useExecSessionStore = defineStore('execSession', () => {
     console.log('[ExecSessionStore] Global event listeners setup')
   }
 
-  // FIX #4: In-place mutation with manual trigger instead of object spread
+  // In-place mutation with manual trigger instead of object spread
   // Reason: {...session, status} creates new object on every status change.
   // With shallowRef, we mutate in place and call triggerRef() only when needed.
   //
@@ -397,7 +397,7 @@ export const useExecSessionStore = defineStore('execSession', () => {
    */
   function startWatchingOutput(tabId: string, sessionId: string) {
     if (isWailsMode) {
-      // FIX #5: One-time import per session, not per event
+      // One-time import per session, not per event
       import('../../wailsjs/go/backend/ScoutBackend').then(({ WatchExecOutput }) => {
         WatchExecOutput(sessionId).catch(console.error)
       })
@@ -573,7 +573,7 @@ export const useExecSessionStore = defineStore('execSession', () => {
         }
 
         // Success — register session
-        // FIX #1: Register reverse lookup for O(1) access
+        // Register reverse lookup for O(1) access
         sessionIdToTabId.set(resp.sessionId, tabId)
 
         // Update session in place (already in Map)
@@ -630,7 +630,7 @@ export const useExecSessionStore = defineStore('execSession', () => {
 
     console.log(`[ExecSessionStore] Destroying session for tab ${tabId}: ${session.sessionId}`)
 
-    // FIX #1: Remove reverse lookup entry
+    // Remove reverse lookup entry
     if (session.sessionId) {
       sessionIdToTabId.delete(session.sessionId)
       closeInputQueue(session.sessionId)
@@ -841,12 +841,12 @@ export const useExecSessionStore = defineStore('execSession', () => {
     }
     await Promise.all(promises)
 
-    // FIX #1: Clear reverse lookup map
+    // Clear reverse lookup map
     sessionIdToTabId.clear()
     for (const queue of inputQueues.values()) queue.close()
     inputQueues.clear()
 
-    // FIX #5: Use cached runtime reference instead of dynamic import
+    // Use cached runtime reference instead of dynamic import
     if (globalListenersSetup && isWailsMode && wailsRuntime) {
       wailsRuntime.EventsOff('scout:exec:output')
       wailsRuntime.EventsOff('scout:exec:error')

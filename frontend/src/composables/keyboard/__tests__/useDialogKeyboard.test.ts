@@ -100,7 +100,7 @@ afterEach(() => {
 })
 
 // ─────────────────────────────────────────────────────────────────────────
-// Group 1: Enter key behavior - BUG-2 fix
+// Group 1: Enter key behavior
 // Enter must call onConfirm from ANY focused element
 // ─────────────────────────────────────────────────────────────────────────
 
@@ -112,7 +112,7 @@ describe('Enter key behavior', () => {
     expect(onConfirm).toHaveBeenCalledOnce()
   })
 
-  test('Enter from input[type=text] -> onConfirm called (BUG-2 fix)', () => {
+  test('Enter from input[type=text] -> onConfirm called', () => {
     const { onConfirm } = setupDialog()
     const input = document.createElement('input')
     input.type = 'text'

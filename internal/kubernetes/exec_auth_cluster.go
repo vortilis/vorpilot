@@ -12,7 +12,7 @@
 // GetExecRestConfig) is now a SECOND caller — it invokes buildAuthCluster with the
 // RAW rest.Config while ExecProvider is STILL non-nil (BEFORE the eager disarm), so
 // aws-iam-authenticator / gke-gcloud-auth-plugin clusters still get
-// KUBERNETES_EXEC_INFO (M4). buildAuthCluster itself is UNCHANGED — the eager and
+// KUBERNETES_EXEC_INFO. buildAuthCluster itself is UNCHANGED — the eager and
 // lazy paths share it verbatim, including the defensive CAData / unk.Raw copies
 // (per-CM multi-tenancy safety).
 package kubernetes

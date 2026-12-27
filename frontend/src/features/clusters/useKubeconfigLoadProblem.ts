@@ -27,7 +27,7 @@ import { KubeconfigLoadProblem } from '../../../wailsjs/go/backend/ScoutBackend'
 export interface KubeconfigLoadProblemState {
   /** Why the files do not load; '' when they do. */
   problem: Readonly<Ref<string>>
-  /** The live cluster list is empty: the problem is why there is no cluster. */
+  /** The live cluster list is empty, on Desktop or not; the problem, if any, is why. */
   noClusters: ComputedRef<boolean>
   /** Asks again now. */
   refresh: () => void
@@ -35,11 +35,12 @@ export interface KubeconfigLoadProblemState {
 
 function kubeconfigLoadProblem(): KubeconfigLoadProblemState {
   const problem = ref('')
+  const clustersStore = useClustersStore()
+  const noClusters = computed(() => clustersStore.status === 'live' && clustersStore.clusters.length === 0)
   if (!isDesktopMode()) {
-    return { problem: readonly(problem), noClusters: computed(() => false), refresh: () => {} }
+    return { problem: readonly(problem), noClusters, refresh: () => {} }
   }
 
-  const clustersStore = useClustersStore()
   let request = 0
 
   async function check(): Promise<void> {
@@ -58,7 +59,7 @@ function kubeconfigLoadProblem(): KubeconfigLoadProblemState {
   useEventListener(window, 'focus', () => void check())
   return {
     problem: readonly(problem),
-    noClusters: computed(() => clustersStore.status === 'live' && clustersStore.clusters.length === 0),
+    noClusters,
     refresh: () => void check(),
   }
 }

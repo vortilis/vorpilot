@@ -1,9 +1,8 @@
 // meta_license_test.go covers MetaService's seam to the licence half
 // (LicenseDiagnostics): without one — the free core — SyncDiagnostics
-// answers an unsigned payload with the operating mode and ce (ce=true in
-// standalone: a standalone core is Server CE); with one, the payload
-// comes from it. Nobody reads the unsigned payload to decide anything
-// (diagnostics_unsigned.go).
+// answers with the operating mode and ce alone (ce=true in standalone: a
+// standalone core is Server CE); with one, the payload comes from it. Nobody
+// reads the core's payload to decide anything (diagnostics_core.go).
 package service
 
 import (
@@ -19,7 +18,7 @@ type fakeLicense struct {
 	response *pbv1.DiagnosticsResponse
 }
 
-func (f *fakeLicense) Diagnostics(context.Context, []byte) (*pbv1.DiagnosticsResponse, error) {
+func (f *fakeLicense) Diagnostics(context.Context) (*pbv1.DiagnosticsResponse, error) {
 	return f.response, nil
 }
 
@@ -36,7 +35,7 @@ func TestMetaService_WithoutLicenseHalf(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			svc := NewMetaService(nil, tc.embedded, newTestMetaLogger(t))
-			resp, err := svc.SyncDiagnostics(context.Background(), &pbv1.DiagnosticsRequest{Nonce: make([]byte, 16)})
+			resp, err := svc.SyncDiagnostics(context.Background(), &pbv1.DiagnosticsRequest{})
 			if err != nil {
 				t.Fatalf("SyncDiagnostics without a licence half: %v", err)
 			}
@@ -57,7 +56,7 @@ func TestMetaService_WithoutLicenseHalf(t *testing.T) {
 func TestMetaService_LicenseHalfAnswers(t *testing.T) {
 	license := &fakeLicense{response: &pbv1.DiagnosticsResponse{}}
 	svc := NewMetaService(license, false, newTestMetaLogger(t))
-	resp, err := svc.SyncDiagnostics(context.Background(), &pbv1.DiagnosticsRequest{Nonce: make([]byte, 16)})
+	resp, err := svc.SyncDiagnostics(context.Background(), &pbv1.DiagnosticsRequest{})
 	if err != nil || resp != license.response {
 		t.Fatalf("SyncDiagnostics = %v, %v; want the licence half's response", resp, err)
 	}

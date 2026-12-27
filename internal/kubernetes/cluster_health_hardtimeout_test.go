@@ -567,9 +567,9 @@ func TestValidateAllClusters_WrappedArm_AllFastNormalCompletion(t *testing.T) {
 }
 
 // TestValidationProgress_HardTimeoutExit_TerminalWithDoneLessThanTotal covers
-// issue acceptance criterion #2. Deliberately parks the hung worker on a bare
-// channel receive with NO ctx arm: the worker's ctx descends from passCtx
-// (cluster_health.go:442), so a `case <-ctx.Done()` arm would release it AT the
+// the hard-timeout exit: finished=true with done < total. Deliberately parks the
+// hung worker on a bare channel receive with NO ctx arm: the worker's ctx
+// descends from passCtx (cluster_health.go), so a `case <-ctx.Done()` arm would release it AT the
 // hard timeout and this would no longer test the abandoned-pass terminal.
 func TestValidationProgress_HardTimeoutExit_TerminalWithDoneLessThanTotal(t *testing.T) {
 	clusters := map[string]*Cluster{
@@ -606,7 +606,7 @@ func TestValidationProgress_HardTimeoutExit_TerminalWithDoneLessThanTotal(t *tes
 	require.NotEmpty(t, events, "an abandoned pass must still emit a terminal")
 	terminal := events[len(events)-1]
 	require.True(t, terminal.Progress.Finished,
-		"acceptance criterion #2: the hard-timeout exit emits finished=true")
+		"the hard-timeout exit emits finished=true")
 	assert.Equal(t, int32(2), terminal.Progress.Total)
 	assert.Less(t, terminal.Progress.Done, terminal.Progress.Total,
 		"done < total on an abandoned pass — which is exactly why `finished` is its own field")

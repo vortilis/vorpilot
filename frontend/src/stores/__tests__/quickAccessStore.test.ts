@@ -5,8 +5,8 @@
  * localStorage persistence, and invalid value handling.
  * Verifies display mode uses separate localStorage key from favorites.
  *
- * Also covers first-run default-preset seeding (Bug A from Wave C smoke
- * round 1): empty key vs absent key distinction.
+ * Also covers first-run default-preset seeding: an empty key is the user's
+ * choice, an absent one is a first run.
  */
 import { describe, test, expect, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'

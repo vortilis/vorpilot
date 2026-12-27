@@ -21,7 +21,7 @@ vi.mock('@/services/scoutClient', () => ({
   isWailsMode: false,
 }))
 
-const resource = { clusterId: 'orb-spoke', namespace: 'default', name: 'shell', kind: 'Pod' }
+const resource = { clusterId: 'remote-1', namespace: 'default', name: 'shell', kind: 'Pod' }
 
 describe('exec error events', () => {
   beforeEach(() => {

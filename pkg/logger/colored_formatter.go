@@ -11,7 +11,7 @@ import (
 // stamps log lines with. RFC3339 plus FIXED-WIDTH milliseconds.
 //
 // Whole-second RFC3339 was the previous layout, and it made the desktop log
-// unusable for measurement: vorp builds the logger with Format:"colored", so a
+// unusable for measurement: the Desktop builds the logger with Format:"colored", so a
 // five-second startup interval could not be measured better than ±1s, and
 // vorpilot.log could not be correlated with vorpilot-frontend.log, which does carry
 // milliseconds.

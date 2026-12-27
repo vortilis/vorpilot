@@ -1,29 +1,25 @@
-// filter_transition_audit_test.go: regression tests for the audit fixes
-// of the filter-transition helper.
+// filter_transition_dequeue_test.go: the filter-transition helper must not run
+// twice for one event, and objects outside the selector must not be recorded
+// as sent.
 //
-// Why a separate file: the two audit fixes were merged with NO regression
-// tests — the original filter_transition_test.go and manager_bulk_test.go
-// exercise pre-existing paths that pass identically with or without the audit
-// fix. The tests below would FAIL if either fix is reverted:
+// filter_transition_test.go and manager_bulk_test.go exercise paths that pass
+// with or without these two checks; the tests below fail if either is removed:
 //
 //  1. TestProcessSubscriptionEvent_TransitionAppliedSkipsHelper — verifies
 //     that processSubscriptionEvent honours the TransitionApplied=true flag
-//     and does NOT re-run applyMatchTransition at dequeue. Without the fix
+//     and does NOT re-run applyMatchTransition at dequeue. Without it
 //     (manager_streaming.go gating on event.TransitionApplied), the second
 //     call would compute matchedBefore=false (sentObjects mutated by the
 //     enqueue site) and DROP synthetic DELETED events.
 //
 //  2. TestPrepopulateSentObjectsBatch_SelectorFiltering — verifies that
 //     cached objects NOT matching the subscription's selector are excluded
-//     from sentObjects. Without the fix (manager_bulk.go applying
+//     from sentObjects. Without it (manager_bulk.go applying
 //     filters.MatchesEvent), every non-matching object would land in
 //     sentObjects and processChunk's applyMatchTransition would synthesize
 //     spurious DELETED for each (matchedBefore=true, matchesNow=false).
 //
-// Both behaviours are silent in production until the synthesis path is
-// exercised — that's why the original audit caught them only by code review.
-// These tests close the test-gap so future refactors can't silently
-// reintroduce the bugs.
+// Both faults are silent until the synthesis path is exercised.
 package subscription
 
 import (
@@ -45,20 +41,20 @@ func makePodWithRV(uid, rv, name, namespace string, labels map[string]string) *u
 	return pod
 }
 
-// TestProcessSubscriptionEvent_TransitionAppliedSkipsHelper proves the audit
-// fix in manager_streaming.go:216-223 actually skips applyMatchTransition
-// when event.TransitionApplied=true.
+// TestProcessSubscriptionEvent_TransitionAppliedSkipsHelper checks that
+// processSubscriptionEvent skips applyMatchTransition when
+// event.TransitionApplied=true.
 //
 // Setup: subscription has a label selector "app=foo". sentObjects is empty
 // (simulates state immediately after the enqueue site deleted the UID
-// post-TrySendEvent — the exact race the audit fix targets). Construct a
+// post-TrySendEvent — the race this check is for). Construct a
 // synthetic DELETED carrying a NON-matching object (its labels were stripped,
 // which is what triggered the filter-exit synthesis upstream) and mark it
 // TransitionApplied=true.
 //
-// WITHOUT the fix, processSubscriptionEvent would call applyMatchTransition
+// Without the check, processSubscriptionEvent would call applyMatchTransition
 // again: wasSent=false (sentObjects empty), matchesNow=false (object doesn't
-// match selector) → !matchedBefore && !matchesNow → DROP. With the fix, the
+// match selector) → !matchedBefore && !matchesNow → DROP. With it, the
 // dequeue site short-circuits and the DELETED reaches the stream.
 func TestProcessSubscriptionEvent_TransitionAppliedSkipsHelper(t *testing.T) {
 	sm, cleanup := setupTestManager(t)
@@ -66,7 +62,7 @@ func TestProcessSubscriptionEvent_TransitionAppliedSkipsHelper(t *testing.T) {
 
 	stream := &MockServerStream{ctx: context.Background()}
 	sub := &Subscription{
-		subscriptionID: "audit-trans-1",
+		subscriptionID: "trans-1",
 		clusterName:    "test-cluster",
 		resourceType:   "pods",
 		namespace:      "default",
@@ -86,7 +82,7 @@ func TestProcessSubscriptionEvent_TransitionAppliedSkipsHelper(t *testing.T) {
 	sub.mutex.Unlock()
 
 	// sentObjects is empty (simulates state immediately after the enqueue site
-	// deleted the UID post-TrySendEvent — the exact race the audit fix targets).
+	// deleted the UID post-TrySendEvent — the race this check is for).
 
 	// Synthetic DELETED carrying the original (non-matching) object, marked as
 	// already-transitioned by the upstream enqueue site.
@@ -101,11 +97,10 @@ func TestProcessSubscriptionEvent_TransitionAppliedSkipsHelper(t *testing.T) {
 	// Drive processSubscriptionEvent directly.
 	sm.processSubscriptionEvent(sub, syntheticDelete)
 
-	// Assertion: the DELETED MUST have been sent to the stream. If the audit
-	// fix is reverted (re-running applyMatchTransition), the event would be
-	// dropped because (wasSent=false, matchesNow=false) → never-matched branch.
+	// Assertion: the DELETED MUST have been sent to the stream. If
+	// applyMatchTransition ran again, the event would be dropped because (wasSent=false, matchesNow=false) → never-matched branch.
 	if len(stream.sentMessages) != 1 {
-		t.Fatalf("expected 1 sent message (DELETED), got %d (audit fix likely reverted)",
+		t.Fatalf("expected 1 sent message (DELETED), got %d (the helper ran again at dequeue)",
 			len(stream.sentMessages))
 	}
 	update, ok := stream.sentMessages[0].(*pbv1.ResourceUpdate)
@@ -136,7 +131,7 @@ func TestProcessSubscriptionEvent_NoFlagAppliesHelper(t *testing.T) {
 
 	stream := &MockServerStream{ctx: context.Background()}
 	sub := &Subscription{
-		subscriptionID: "audit-trans-2",
+		subscriptionID: "trans-2",
 		clusterName:    "test-cluster",
 		resourceType:   "pods",
 		namespace:      "default",
@@ -173,9 +168,9 @@ func TestProcessSubscriptionEvent_NoFlagAppliesHelper(t *testing.T) {
 	}
 }
 
-// TestPrepopulateSentObjectsBatch_SelectorFiltering proves the audit fix in
-// manager_bulk.go:286-340: cached objects that do NOT match the subscription's
-// selector MUST be skipped during prepopulate. Without the fix, every cached
+// TestPrepopulateSentObjectsBatch_SelectorFiltering: cached objects that do NOT
+// match the subscription's selector MUST be skipped during prepopulate
+// (manager_bulk.go). Otherwise every cached
 // object would be inserted, and processChunk's applyMatchTransition would
 // synthesize a spurious DELETED for each non-matching object.
 //
@@ -192,7 +187,7 @@ func TestPrepopulateSentObjectsBatch_SelectorFiltering(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	sub := &Subscription{
-		subscriptionID: "audit-prep-1",
+		subscriptionID: "prep-1",
 		clusterName:    "test-cluster",
 		resourceType:   "pods",
 		namespace:      "default",
@@ -228,17 +223,16 @@ func TestPrepopulateSentObjectsBatch_SelectorFiltering(t *testing.T) {
 	}
 	for _, uid := range []string{"uid-nomatch-1", "uid-nomatch-2", "uid-nomatch-3"} {
 		if _, ok := sub.sentObjects[uid]; ok {
-			t.Errorf("unexpected non-matching uid %q in sentObjects (audit fix likely reverted)", uid)
+			t.Errorf("unexpected non-matching uid %q in sentObjects (the selector was not applied)", uid)
 		}
 	}
 
-	// PrepopulateObjectsCount tracks INSERTED count, not cache size, per the
-	// audit-fix metric semantics.
+	// PrepopulateObjectsCount counts the inserted objects, not the cache.
 	sub.metricsMutex.RLock()
 	count := sub.bulkSyncMetrics.PrepopulateObjectsCount
 	sub.metricsMutex.RUnlock()
 	if count != 2 {
-		t.Errorf("PrepopulateObjectsCount: got %d, want 2 (post-fix: inserted count, not cache size)",
+		t.Errorf("PrepopulateObjectsCount: got %d, want 2 (inserted count, not cache size)",
 			count)
 	}
 }
@@ -253,7 +247,7 @@ func TestPrepopulateSentObjectsBatch_NilFiltersInsertsAll(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	sub := &Subscription{
-		subscriptionID: "audit-prep-2",
+		subscriptionID: "prep-2",
 		clusterName:    "test-cluster",
 		resourceType:   "pods",
 		namespace:      "default",

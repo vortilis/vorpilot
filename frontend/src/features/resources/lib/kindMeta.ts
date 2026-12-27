@@ -46,7 +46,7 @@ export interface KindMeta {
   colorClass: string
 }
 
-/** Canonical family render order (issue §4.4) + human labels for the rail. */
+/** Canonical family render order + human labels for the rail. */
 export const FAMILY_ORDER: readonly KindFamily[] = [
   'workloads',
   'network',
@@ -78,7 +78,7 @@ const FAMILY_COLOR: Record<KindFamily, string> = {
   other: 'text-primary', // existing
 }
 
-// Keyed by Kind DISPLAY name (issue §4.4). Extend here only.
+// Keyed by Kind DISPLAY name. Extend here only.
 const META_MAP: Record<string, { family: KindFamily; icon: Component }> = {
   // Workloads
   Deployment: { family: 'workloads', icon: Layers },

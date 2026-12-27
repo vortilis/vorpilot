@@ -24,6 +24,12 @@ app tells its users after an update is not this file but its own notes,
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-27
+
+### Server CE — changed
+
+- An empty cluster list says who gives access.
+
 ## [0.19.0] - 2026-12-26
 
 ### Desktop and Server CE — added

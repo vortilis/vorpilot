@@ -299,7 +299,7 @@ describe('contextStore — wake event listener', () => {
       expect(mockClient.watchResources).not.toHaveBeenCalled()
     })
 
-    // See clustersStore for the smoke run this guards against: after a real
+    // See the clustersStore test for what this guards against: after a real
     // sleep the stream looks fresh but the cluster connections are dead.
     test('wake is never guarded, however fresh the stream looks', () => {
       mockClient.watchResources.mockReturnValue(vi.fn())
@@ -332,7 +332,7 @@ describe('contextStore — wake event listener', () => {
     })
 
     /**
-     * Regression for the smoke run on a real 10-minute sleep: 'wake' arrived,
+     * Regression seen on a real 10-minute sleep: 'wake' arrived,
      * then 'visible' a second later, and this store resubscribed on BOTH. The
      * freshness marker was only touched by incoming events, so right after the
      * wake resubscribe it still held its pre-sleep value and the second event

@@ -81,7 +81,7 @@ func (ds *DebugServer) handleSessions(w http.ResponseWriter, r *http.Request) {
 
 // createdAtOf extracts CreatedAt via an interface probe so the helper does
 // not depend on *session.ExecSession / *session.PortForwardSession concrete
-// types. Every session type currently implements CreatedAt (shipped in RM-A);
+// types. Every session type currently implements CreatedAt;
 // returning zero time for missing accessor leaves AgeSeconds=0, which the
 // handler treats as "unknown".
 func createdAtOf(s session.Session) time.Time {

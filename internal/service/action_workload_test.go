@@ -202,7 +202,7 @@ func TestValidateWorkloadActionRequest(t *testing.T) {
 			wantError: false,
 		},
 
-		// RESTART validation (Week 2)
+		// RESTART validation
 		{
 			name: "RESTART - no params required",
 			req: &pbv1.WorkloadActionRequest{
@@ -217,7 +217,7 @@ func TestValidateWorkloadActionRequest(t *testing.T) {
 			wantError: false,
 		},
 
-		// SET_IMAGE validation (Week 3)
+		// SET_IMAGE validation
 		{
 			name: "SET_IMAGE - valid params",
 			req: &pbv1.WorkloadActionRequest{
@@ -293,7 +293,7 @@ func TestValidateWorkloadActionRequest(t *testing.T) {
 			errorMsg:  "image is required",
 		},
 
-		// SET_ENV validation (Week 4)
+		// SET_ENV validation
 		{
 			name: "SET_ENV - valid add operation",
 			req: &pbv1.WorkloadActionRequest{

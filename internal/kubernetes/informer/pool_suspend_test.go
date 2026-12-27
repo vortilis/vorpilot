@@ -4,7 +4,7 @@
 // stops a cluster's reflectors (close stopCh) WITHOUT deleting the ManagedInformer
 // entry (the indexer cache survives for stale display), and resume clears
 // ONLY the soft-hold flag — it performs NO proactive watch rebuild (reconnect is
-// the vorp frontend's job via re-subscribe). This file augments the
+// the frontend's job via re-subscribe). This file augments the
 // baseline contract tests (which cover handleError's routing) by exercising the
 // pool side the contracts mock out.
 package informer

@@ -222,7 +222,7 @@ func TestExecRequiresInteractiveAcquire(t *testing.T) {
 		})
 	}
 
-	// Nil-receiver guard (S2): must not panic and must return false even for a
+	// Nil-receiver guard: must not panic and must return false even for a
 	// LikelyInteractive plugin — the cm==nil guard returns false ahead of
 	// classification.
 	t.Run("nil cm → false", func(t *testing.T) {

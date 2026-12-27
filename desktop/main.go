@@ -221,7 +221,7 @@ func main() {
 		// C2 — fired from navigationCompleted, which is also where wails makes
 		// the window visible (chromium.Show + ShowWindowMaximised, a few lines
 		// below the callback). On Windows this probe IS the moment the user
-		// sees the app, which makes C2 − A1 the ~10s being investigated.
+		// sees the app, which makes C2 − A1 the start-up time they notice.
 		OnDomReady: func(_ context.Context) {
 			backend.StartupProbe("C2", "wails-ondomready")
 		},

@@ -58,7 +58,7 @@ type ScoutBackend struct {
 	cloud *cloudService
 
 	// Embedded mode optimizations (set during NewScoutBackend)
-	localDownloadEnabled bool // AllowLocalTargetPath — Scout writes to disk, VorP gets progress only
+	localDownloadEnabled bool // AllowLocalTargetPath — Scout writes to disk, the app gets progress only
 
 	// Guard against duplicate RestartApp invocations. On slow machines
 	// the user can click Restart / Reload multiple times in the window
@@ -254,7 +254,7 @@ func desktopScoutConfig() *embedded.Config {
 	cfg.Lifecycle.Upload.AllowLocalFilePath = true
 
 	// === Download: enable local target path for embedded mode ===
-	// Scout writes directly to .tmp path provided by VorP (no data over gRPC).
+	// Scout writes directly to .tmp path provided by the app (no data over gRPC).
 	cfg.Lifecycle.Download.AllowLocalTargetPath = true
 
 	return cfg

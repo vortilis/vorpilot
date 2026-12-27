@@ -107,11 +107,10 @@ func TestManifestMappersClassifySentinelsBeforeText(t *testing.T) {
 	}
 }
 
-// TestMapApplyManifestError_updateOptimisticLockAborted asserts the S1 UPDATE
+// TestMapApplyManifestError_updateOptimisticLockAborted asserts the UPDATE
 // optimistic-lock conflict (wrapped typed *StatusError carrying the "optimistic
 // lock" signature) maps to codes.Aborted — NOT codes.AlreadyExists (which is the
-// defensive SSA single-resource fallback). Pins the APPLY-015 contract at the unit
-// level (the integration test needs a live cluster).
+// defensive SSA single-resource fallback).
 func TestMapApplyManifestError_updateOptimisticLockAborted(t *testing.T) {
 	s := &ActionService{}
 	conflict := newConflictStatusError(".data.key1")

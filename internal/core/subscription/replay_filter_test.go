@@ -109,8 +109,7 @@ func TestPrepare_AReplayOfASourceInErrorIsFiltered(t *testing.T) {
 }
 
 // A synchronous replay that overflows the buffer loses objects no bulk sync
-// would send on a source in error: sendReplay sends the cache instead (audit
-// P1-1).
+// would send on a source in error: sendReplay sends the cache instead.
 func TestPrepare_AnOverflowedReplayOfASourceInErrorSendsTheCache(t *testing.T) {
 	sm := setupBatchTestManager(t)
 	stream := &MockServerStream{ctx: context.Background()}

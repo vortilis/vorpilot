@@ -39,7 +39,7 @@ func NewClusterNotFoundError(clusterID string) error {
 // All credential resolution now flows through the eager GetExecRestConfig
 // (exec_resolve.go), which disarms ExecProvider + injects creds into native
 // rest.Config fields via the engine's GetCredsEager. The bypass predicate
-// shouldBypassBuiltinAuth + buildAuthCluster survive — GetExecRestConfig's M6
+// shouldBypassBuiltinAuth + buildAuthCluster survive — GetExecRestConfig's non-exec
 // short-circuit uses shouldBypassBuiltinAuth, and the eager single-flight uses
 // buildAuthCluster.
 
@@ -244,9 +244,9 @@ const (
 	// profileLongLived — informers and unbounded streams. Keeps the explicitly
 	// configured OS keepalive AND keeps CertFile/KeyFile as PATHS so client-go's
 	// cachingCertificateLoader picks up a rotated credential at handshake. Cost: such
-	// a config is never tlsTransportCache-cacheable. Exactly TWO production consumers:
-	// informer/pool_informer.go (buildSharedInformer, shared by create and revive) and
-	// caller_credential.go (GetCallerClientNoTimeout).
+	// a config is never tlsTransportCache-cacheable. Its consumers are listed at
+	// GetExecRestConfigLongLived; a remote cluster read with its own credential
+	// (own_credential_config.go) takes the profile too.
 	profileLongLived
 )
 
@@ -267,7 +267,7 @@ func (cm *ClusterManager) rawRestConfigForContext(contextName string, profile tr
 
 	// Embedded mode: return the cached buffconn-derived restConfig as-is.
 	// Invariant: embeddedRestConfig never carries ExecProvider (buffconn does not
-	// use exec-credential auth) — the eager resolver's M6 short-circuit treats it
+	// use exec-credential auth) — the eager resolver's short-circuit treats it
 	// as a non-exec no-op.
 	//
 	// 🔴 This early return hands back a SHARED pointer and it

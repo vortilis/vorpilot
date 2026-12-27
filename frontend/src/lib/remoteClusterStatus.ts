@@ -1,7 +1,7 @@
 /**
  * remoteClusterStatus.ts — the one projection of a remote cluster's list
  * record (CLUSTER_PROVIDER_REMOTE: a cluster an extension serves outside the
- * kubeconfig) into what VorP shows. The cluster switcher chip, the working
+ * kubeconfig) into what the UI shows. The cluster switcher chip, the working
  * views (table footers, Cluster Dashboard, exec, port-forward) and an
  * extension's own pages all read this function, so they cannot disagree.
  *

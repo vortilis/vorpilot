@@ -8,11 +8,11 @@
 //     namespaces the access scope says the caller may read, kept in step with
 //     the scope (new namespace → Add, lost one → Delete);
 //   - the namespaces stream is served by a NamespaceListSource — the scope's
-//     accessible namespaces (S6);
+//     accessible namespaces;
 //   - any other cluster-scoped one gets a DeniedSource, so the refusal arrives
 //     inside the stream as PERMISSION_DENIED;
 //   - a scope that cannot decide or be evaluated now gets a failed source: a
-//     retryable error that ends the stream (stage 2).
+//     retryable error that ends the stream.
 //
 // Everything else — a namespace in the request, no scope (no registry, a
 // caller no extension acts as), a cluster-wide right — keeps the single
@@ -43,10 +43,10 @@ const (
 	sourceSingle sourceKind = iota
 	sourceNamespaceSet
 	sourceDenied
-	// sourceNamespaceList: the namespaces stream itself, served from the scope (S6).
+	// sourceNamespaceList: the namespaces stream itself, served from the scope.
 	sourceNamespaceList
 	// sourceFailed: the scope could not decide or be evaluated now — a
-	// retryable error that ends the stream (stage 2, review 2, N1, N6).
+	// retryable error that ends the stream.
 	sourceFailed
 )
 
@@ -57,7 +57,7 @@ type sourceMode struct {
 	scope *access.Scope
 	// releaseScope gives back the reference on scope. Only the kinds that
 	// follow the scope (a namespace set, the namespace list) keep one; it goes
-	// with the subscription's source (review 1, R7).
+	// with the subscription's source.
 	releaseScope func()
 	// clusterWide: an all-namespaces request served by one cluster-wide informer.
 	clusterWide bool
@@ -80,7 +80,7 @@ type scopeSnapshot struct {
 // scopeState holds a subscription's current scopeSnapshot.
 type scopeState struct{ current atomic.Pointer[scopeSnapshot] }
 
-// chooseSourceMode decides the source before enrichers are acquired (R6). A
+// chooseSourceMode decides the source before enrichers are acquired. A
 // returned mode of a kind that follows the scope carries a reference on it
 // (releaseScope); every other mode has given it back already.
 func (sm *SubscriptionManager) chooseSourceMode(ctx context.Context, request SubscribeRequest) sourceMode {
@@ -166,7 +166,7 @@ func (sm *SubscriptionManager) limitedMode(
 //   - Scout's own credential: by the user's own right; an unknown answer keeps the
 //     cluster-wide path, whose reads the API server authorizes (one user, no
 //     shared informers).
-//   - callers (review 2, N1): by the groups set's right first — cached per
+//   - callers: by the groups set's right first — cached per
 //     scope, the same for everyone in the set, and a shared informer is
 //     then safe to share; then by the caller's own (personal bindings). An
 //     unknown answer never opens the cluster-wide informer: unknown for the
@@ -190,7 +190,7 @@ func (sm *SubscriptionManager) limitedFor(ctx context.Context, scope *access.Sco
 }
 
 // failedSource is the source of a mode or scope that failed now: retryable,
-// and it ends the stream for the client to reconnect (review 2, N6).
+// and it ends the stream for the client to reconnect.
 func failedSource(subscription *Subscription, cause error) informer.Source {
 	subscription.setRelease(func() {})
 	if !apierrors.IsServiceUnavailable(cause) {
@@ -342,7 +342,7 @@ var (
 // no refused informer, no acquire wait. False for callers (no such registry) and
 // when the review cannot answer.
 func (sm *SubscriptionManager) podsRefusedClusterWide(cluster string) bool {
-	// Held only for the call (review 2, N10).
+	// Held only for the call.
 	scope, release := sm.accessRegistry.Acquire(sm.ctx, cluster)
 	defer release()
 	if scope == nil {
@@ -405,7 +405,7 @@ func (sm *SubscriptionManager) followScope(subscription *Subscription, set *info
 	if subscription.ctx.Err() != nil {
 		return
 	}
-	// The caller's identity on the subscription's lifetime (B1).
+	// The caller's identity on the subscription's lifetime.
 	ctx, cancel := context.WithTimeout(subscription.identity.callerContext(subscription.ctx), sm.accessRegistry.Config().EvaluationTimeout)
 	defer cancel()
 	namespaces, truncated, err := mode.scope.NamespacesFor(ctx, mode.gvr)

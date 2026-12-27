@@ -223,7 +223,7 @@ describe('cluster catalog fields', () => {
 
 describe('remote-cluster health', () => {
   const remote = {
-    ...baseProto, name: 'orb-spoke', context: 'remote-1', id: 'remote-1', provider: 2, phase: 2,
+    ...baseProto, name: 'edge-lab', context: 'remote-1', id: 'remote-1', provider: 2, phase: 2,
   }
 
   it('DEGRADED rides both paths', () => {

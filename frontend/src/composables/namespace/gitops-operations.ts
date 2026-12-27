@@ -269,7 +269,7 @@ export async function restoreGitOps(clusterId: string, namespace: string): Promi
   const client = useScoutClient()
   const annotations = await readNamespaceAnnotations(clusterId, namespace)
 
-  // Early return if GitOps was not suspended by vorp
+  // Early return if GitOps was not suspended by VorPilot
   if (annotations[ANN_GITOPS_SUSPENDED] !== 'true') {
     return // Nothing to restore
   }

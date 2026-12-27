@@ -235,7 +235,7 @@ func TestCredentialsRejected(t *testing.T) {
 	}
 }
 
-// The VorP client tells a rejected credential from a cluster not ready yet by
+// The frontend tells a rejected credential from a cluster not ready yet by
 // this text; its copy must be the same.
 func TestClusterCredentialsRejected_MatchesTheFrontend(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("..", "..", "frontend", "src", "services", "adapters", "logStreamErrors.ts"))

@@ -394,7 +394,7 @@ describe('clustersStore — wake event listener', () => {
     })
 
     /**
-     * Regression for the smoke run on a real 10-minute sleep: a validation pass
+     * Regression seen on a real 10-minute sleep: a validation pass
      * that spanned the sleep flushed "cluster still unhealthy" events 830ms
      * before the wake tick, so the stream looked fresh and the guard suppressed
      * the reconnect entirely — clusters stayed red for about a minute. Stream

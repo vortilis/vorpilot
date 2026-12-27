@@ -87,7 +87,7 @@ func TestDefaultConfig(t *testing.T) {
 func TestDefaultConfigModification(t *testing.T) {
 	cfg := DefaultConfig()
 
-	// Modify config for vorp use case
+	// Modify config as an embedding app may
 	cfg.Logger.Level = "INFO"
 	cfg.Logger.Output = "stdout"
 	cfg.Debug.Enabled = true

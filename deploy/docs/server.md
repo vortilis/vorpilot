@@ -4,9 +4,9 @@ Server SE is the edition of VorPilot Server for teams in production. It runs the
 same web UI as [Server CE](https://github.com/vortilis/vorpilot/blob/main/deploy/docs/server-ce.md), built on the code of this repository,
 and adds what a team needs to give many people access to many clusters safely.
 Its charts and images are published by VorPilot; the edition is used under the
-[Server SE EULA](https://vortilis.com/eula/). During the beta it is free: up to 10 people at
-a time without a license key, more with a free one, no account, no registration
-(see [License](#7-license)). Its charts call it
+[Server SE EULA](https://vortilis.com/eula/). It is in beta and free until February 28, 2028;
+the beta may be extended. Up to 10 people at a time need no license key, more people a
+free one: no account, no registration (see [License](#7-license)). Its charts call it
 Server Standard (online license) and Server Pro (air-gapped license): the
 software is the same.
 
@@ -245,6 +245,8 @@ In a few minutes `kubectl -n "$NS" get pods` shows every pod ready.
 option with what it does; the chart checks them and stops with a message if
 something is missing or inconsistent.
 
+- If users open the hub on a port other than 443, put it in
+  `oauth2Proxy.config.redirectUrl`: port forwards go to the same port.
 - `gateway.controllerNamespace` is the namespace of the Envoy Gateway
   controller: the controller runs the hub's Gateway proxies there, and the
   chart puts their VerticalPodAutoscalers next to them.
@@ -309,20 +311,22 @@ admins.
 The hub works without a license: every feature, for up to 10 people at a time.
 Nothing about it is sent to us, and there is nothing to do in this step.
 
-**More people.** During the beta Server SE is free, and so is a key for up to 99
-people at a time: in **Admins area → License** choose **Get a free key**. The hub
+**The beta.** Server SE is in beta and free until February 28, 2028. The beta may be
+extended. If the terms change, we'll announce it well in advance. A hub without a key
+keeps working with every feature, for up to 10 people at a time.
+
+**More people.** A key for up to 99 people at a time is free too: in
+**Admins area → License** choose **Get a free key**. The hub
 sends us its ID and the version of the [EULA](https://vortilis.com/eula/) you
 accept with it, and nothing else: no email address, no account. After that it
 confirms the key with us when it starts and about every two days, and more often
 once the key has ended or while it is not confirmed; it sends the key and its ID.
-The key belongs to this hub. Free keys are valid until February 28, 2028, and
-we'll publish prices well before anyone has to pay. We remove the free key of a
-hub that has not contacted us for 90 days; it can get one again the same way.
+The key belongs to this hub and is valid until the end of the beta. We remove the
+free key of a hub that has not contacted us for 90 days; it can get one again the
+same way.
 
-A key we sent by email before stays valid; enter it with **Activate license**. To
-use it on another hub, for example after rebuilding the cluster, sign in to the
-license portal, [lic.vortilis.com](https://lic.vortilis.com), choose **Free this
-hub** and activate the key on the new one.
+A new hub, for example after rebuilding the cluster, gets a key of its own the same
+way; there is nothing to free on the old one.
 
 **Who counts.** A person holds one seat, whatever they use: the web UI, a port
 forward or `kubectl` through the hub. The seat is free a few minutes after the
@@ -350,12 +354,9 @@ For a hub without internet access that needs more than 10 people there is an
 air-gapped license: a file issued for the hub's ID shown on the License tab,
 entered with **Activate license**. Ask support@vortilis.com for one.
 
-Server SE is built on the open-source code of this repository. If you use it
-commercially, you can ask support@vortilis.com for access to the rest of its
-source, for example for a security review, under an NDA.
-
-<sub>Expected prices after the beta, not final: up to $8 per user, less with
-more seats.</sub>
+Server SE is built on the open-source code of this repository. You can ask
+support@vortilis.com for access to the rest of its source, for example for a
+security review, under an NDA.
 
 ## 8. Connect clusters
 
@@ -370,9 +371,98 @@ Connect every cluster through an agent, the hub's own cluster too.
    cluster-admin context. The token in it is shown once.
 
 The cluster appears in **Cluster agents** as Pending, then Active and Healthy,
-and in the cluster list for everyone its visibility allows. The agent connects
+and in the cluster list for everyone its visibility allows: admins only, until
+an admin opens it or sets the default access for all clusters (step 10). The
+agent connects
 out only and verifies the hub; the hub verifies the agent's certificate, which
 the agent renews by itself. Its namespace is `vorp-agent`.
+
+### Connect clusters from CI
+
+A pipeline can connect clusters without the UI. It makes a random token,
+hands it to the hub as a Secret in the hub's registry namespace, and installs
+the agent with the same token. The hub keeps the token's hash until it expires
+and deletes the Secret, so nothing piles up.
+
+1. Turn it on in the hub's values, naming the identity the pipeline has on the
+   **hub's** cluster:
+
+   ```yaml
+   agents:
+     gateway:
+       enrollment:
+         requests:
+           enabled: true
+           subjects:
+           - {kind: ServiceAccount, name: ci, namespace: ci}
+           # or {kind: User, name: ...}, {kind: Group, name: ...}
+   ```
+
+2. **Admins area → Cluster agents → Connect clusters from CI** then shows the
+   pipeline's two commands with your hub's addresses, certificate and versions
+   filled in. The first one, with `HUB_CONTEXT` the kubectl context of the
+   hub's cluster, is:
+
+   ```bash
+   TOKEN=$(openssl rand -hex 32)
+   kubectl --context "${HUB_CONTEXT:?}" create -f - <<EOF
+   apiVersion: v1
+   kind: Secret
+   metadata:
+     generateName: enroll-
+     namespace: vorp-agent-registry
+     labels:
+       agents.vortilis.com/enrollment-request: "true"
+     annotations:
+       agents.vortilis.com/ttl: 1h
+       agents.vortilis.com/installations: "1"
+   stringData:
+     token: "${TOKEN:?}"
+   EOF
+   ```
+
+   The second one installs the agent on the new cluster with the same token. On
+   a cluster that already has the agent it restarts the agent and replaces the
+   release's values, group bindings included.
+
+| Part of the Secret | Rule |
+|---|---|
+| Name | starts with `enroll-` |
+| `token` | 32 to 256 characters, random, the only key; not starting with `v1.` |
+| `agents.vortilis.com/ttl` | one number with `s`, `m` or `h`, from `1m` to `agents.gateway.enrollment.tokenMaxTtl`; `1h` when absent; counted from the Secret's creation |
+| `agents.vortilis.com/installations` | how many clusters the token may register, up to `tokenMaxInstallations`; `1` when absent |
+
+The Secret is of type `Opaque`, without finalizers. A request that breaks a rule
+is refused by `kubectl create` with the reason. The hub checks it once more,
+without the spaces and line ends around the token, and deletes what it cannot
+accept; that reason is in the log of `scout-tunnel-gateway`. Make a new token for
+every request: a repeated one keeps its first expiry and limit. The agent may be
+installed before the hub has read the token; it tries again by itself.
+
+- **Whoever may create these requests connects clusters to the hub.** The
+  listed identities get `create` on Secrets in the registry namespace and can
+  read nothing there. A `ValidatingAdmissionPolicy` of the chart limits them to
+  requests, because that namespace also holds the agents' credentials. Whoever
+  installs the chart needs the permission to create such a policy; if the
+  upgrade fails on it, roll the release back, or the identities keep `create`
+  on Secrets there without the limit.
+  With a default access for a group (step 10), a cluster they connect shows up
+  for that group at once, with no admin in between.
+- With `subjects` empty, only someone who may already create Secrets in that
+  namespace can make a request, such as a cluster admin.
+- The token is listed in **Cluster agents** as "enrollment request enroll-…"
+  and can be revoked there. The hub logs each accepted and refused request, and
+  the token's ID with each agent it registers (`log_type` `AUTH`), never the
+  token.
+- A tool that keeps the Secret in place, such as Argo CD, creates it again each
+  time the hub deletes it: make the request from the pipeline, not from Git.
+- The hub's CA in the second command is public and valid for 10 years: keep it
+  in the pipeline as a plain variable. Its key is in the Secret `scout-agent-ca`
+  of the hub's namespace. **Do not lose that Secret**: with a new CA the agents
+  already installed no longer trust the hub, and the pipeline's variable is
+  wrong. The connected clusters themselves are recorded in the registry
+  namespace (`vorp-agent-registry`): a hub rebuilt without it knows none of
+  them, whatever its CA, and each has to be connected again.
 
 ## 9. Permissions on the clusters
 
@@ -475,21 +565,50 @@ those prefixed names.
 ## 10. The Admins area
 
 - **Cluster visibility**: which groups see each cluster, and who may use kubectl
-  on it (admins only by default).
+  on it. **Default access** on top of the page is the rule of every cluster
+  without one of its own, connected now or later; the dialog lists what it
+  opens and closes before you save it. Until you set one, admins alone see the
+  clusters with an agent and every signed-in user sees the direct ones (step
+  11); kubectl is for admins only. Removing a cluster with an agent removes its
+  rules: connected again, it gets the default access. The rules of a direct
+  cluster that is gone stay, in case it comes back, in a row marked Orphan;
+  Reset removes them.
 - **Cluster agents**: the connected clusters, their enrollment tokens, renaming,
   revoking.
 - **kubectl access**: the users' tokens and leases, and how a lease is renewed.
-- **Users**: who holds a seat now and with what, freeing a seat, blocking a user
-  from the UI and `kubectl`.
+- **Users**: who holds a seat now and with what, freeing a seat,
+  [blocking a user](#blocking-a-user).
 - **Sign-in**: with users' groups from your own source, who may sign in.
 - **Chart sources**: the Helm repositories and registries of the Helm pages.
+
+### Blocking a user
+
+**Block user** ends the person's web session, terminals, port forwards and
+`kubectl` access through the hub at once. They cannot come back until an admin
+unblocks them on the same page; a restart or an upgrade of the hub changes
+nothing. A block is the hub's alone: to remove someone for good, also disable
+them in your identity provider.
+
+You cannot block yourself. If a blocked admin was the last one, unblock them
+with `kubectl` on the hub's cluster. Write the name in lower case; the command
+needs `jq` 1.6 or later:
+
+```bash
+kubectl -n "$NS" get secret scout-cluster-visibility -o json \
+  | jq '.data["policies.json"] |= (@base64d | fromjson | del(.access.blocked["admin@example.com"]) | tojson | @base64)' \
+  | kubectl -n "$NS" replace -f -
+```
+
+Do not delete this Secret: it also holds the rules of Cluster visibility and
+`kubectl`, and without it every blocked user gets back in.
 
 ## 11. Direct clusters, if an agent is not an option
 
 A direct cluster is one the hub reaches over the network with a ServiceAccount
 token kept in the hub's Secret `scout-kubeconfig`. It is the less safe way: the
 token does not expire, it sits on the hub, and the hub needs a route to the
-cluster's API server. Use it only where an agent cannot run.
+cluster's API server. Use it only where an agent cannot run (see
+[Security](#security-what-the-hub-can-do-on-your-clusters)).
 
 `add-direct-clusters.sh`, a file of each Server release, does it for contexts
 of your kubeconfig: it installs `vorpilot-rbac-bootstrap` on each cluster (the
@@ -543,8 +662,8 @@ refuses a cluster that runs an agent.
   |---|---|
   | macOS 12+, Apple Silicon or Intel | [vorpf-darwin-universal.dmg](https://github.com/vortilis/vorpf/releases/latest/download/vorpf-darwin-universal.dmg) |
   | Windows 10 or 11, x64 | [vorpf-windows-amd64-setup.exe](https://github.com/vortilis/vorpf/releases/latest/download/vorpf-windows-amd64-setup.exe) |
-  | Linux amd64 | [.deb](https://github.com/vortilis/vorpf/releases/latest/download/vorpf-linux-amd64.deb), [.rpm](https://github.com/vortilis/vorpf/releases/latest/download/vorpf-linux-amd64.rpm), [AppImage](https://github.com/vortilis/vorpf/releases/latest/download/vorpf-linux-amd64.AppImage) |
-  | Linux arm64 | [.deb](https://github.com/vortilis/vorpf/releases/latest/download/vorpf-linux-arm64.deb), [.rpm](https://github.com/vortilis/vorpf/releases/latest/download/vorpf-linux-arm64.rpm), [AppImage](https://github.com/vortilis/vorpf/releases/latest/download/vorpf-linux-arm64.AppImage) |
+  | Linux amd64 | [.deb](https://github.com/vortilis/vorpf/releases/latest/download/vorpf-linux-amd64.deb), [.rpm](https://github.com/vortilis/vorpf/releases/latest/download/vorpf-linux-amd64.rpm) |
+  | Linux arm64 | [.deb](https://github.com/vortilis/vorpf/releases/latest/download/vorpf-linux-arm64.deb), [.rpm](https://github.com/vortilis/vorpf/releases/latest/download/vorpf-linux-arm64.rpm) |
 
   `SHA256SUMS` beside them lists their hashes. A port forward opened in the
   browser then shows up as a local port on the user's computer.
@@ -571,6 +690,54 @@ refuses a cluster that runs an agent.
 - **Desktop.** People who prefer the desktop app can keep using
   [VorPilot Desktop](https://vortilis.com/download/) with the hub's kubeconfig.
 
+## Security: what the hub can do on your clusters
+
+The hub is trusted by every cluster connected to it. Protect it like a
+cluster-admin account of all of them.
+
+**How it works.** On each cluster the hub has a ServiceAccount: `vorp-access`
+with an agent, `scout-impersonator` on a direct cluster. With it the hub sends
+each user's request as that user and their groups, and the cluster's RBAC
+decides. The hub never sends a user or group name that starts with `system:`.
+
+**What the cluster does not check.** That last rule is the hub's own. The
+ServiceAccount may act as any user and any group, so whoever takes over the hub,
+or reads its tokens, has full access to every connected cluster. This is true for
+every Kubernetes version: constrained impersonation, on by default since 1.36,
+can refuse `system:masters`, but not other names that lead to the same access.
+
+| | With an agent | Direct cluster |
+|---|---|---|
+| Token on the hub | Secret in `vorp-agent-registry` | Secret `scout-kubeconfig` in the hub's namespace |
+| A copied token works for | up to 1 hour by default | until you delete it |
+| Without acting as anyone, it reads | pods, nodes, services, role bindings, metrics | most resources, all Secrets included |
+
+**Protect the hub**
+
+- Run it on a cluster that only administrators can change.
+- Let nobody else read Secrets, run `exec` or create pods in the hub's namespace
+  and in `vorp-agent-registry`.
+- Turn on encryption of Secrets at rest on the hub's cluster, and protect its
+  etcd backups.
+- Connect clusters through agents; use direct clusters only where an agent
+  cannot run.
+- Keep the clusters' audit logs outside the hub. They name both the
+  ServiceAccount and the user it acted as.
+
+**Cut the hub off.** If you suspect the hub, stop it first, then remove its
+access on each cluster. Run this with your own kubeconfig, not through the hub:
+
+```bash
+kubectl -n "$NS" scale deployment --all --replicas=0       # on the hub's cluster
+helm uninstall vorp-agent -n vorp-agent                    # a cluster with an agent
+helm uninstall vorpilot-rbac-bootstrap -n kube-system      # a direct cluster
+```
+
+A copied token stops working at once, but a request already open with it, such
+as a watch or a shell, goes on until it ends: restart the cluster's API server if
+you can. Then look in the audit logs for what these ServiceAccounts did, and
+replace the Secrets they could have read.
+
 ## Upgrades
 
 Upgrade with the values file you installed with, or with
@@ -592,26 +759,27 @@ keepalive field stops with `gateway.clientKeepalive.timeout (30s) must be below
 its interval`: the values file or `--reset-then-reuse-values` takes the new
 default, 29s.
 
+### Default access and older versions
+
+A hub of 0.19 or earlier keeps the default access you have set (step 10) but
+does not apply it: clusters without a rule of their own go back to
+"admins only" with an agent and to "every signed-in user" for direct clusters.
+It does apply the kubectl part: with "Everyone who sees the cluster", every
+signed-in user has kubectl on those direct clusters too. Set the default after
+the upgrade has finished on every pod. Before you roll back to such a version,
+give the direct clusters that must stay closed rules of their own.
+
 ### Upgrading from 0.17 or earlier
 
 From 0.18 a license belongs to one hub: its cluster and its namespace. The hub's
-ID (HWID) changes with that, so the license has to be activated once more. The
-hub is not blocked meanwhile: it works for up to 10 people at a time, and
-`kubectl` leases last at most 72 hours.
+ID (HWID) changes with that, so the hub needs a new key. It is not blocked
+meanwhile: it works for up to 10 people at a time, and `kubectl` leases last at
+most 72 hours.
 
 When the rollout has finished (`kubectl -n "$NS" rollout status deploy/scout`),
-open **Admins area → License** and choose one of:
-
-- **Get a free key**, if the hub ran on a free license: a new key for this hub, up
-  to 99 people. The old key stays unused.
-- **Activate license**, to keep the key you have. First free the old activation:
-  sign in to the license portal, [lic.vortilis.com](https://lic.vortilis.com),
-  with the email the license was sent to, and choose **Free this hub**. If the
-  activation says that the license is active on another hub, or on this one from
-  before its upgrade, this was not done.
-
-If more than 10 people work at the time of the upgrade, free the license in the
-portal right before it and enter the key right after it.
+open **Admins area → License** and choose **Get a free key**: a key for this hub,
+up to 99 people. The old key stays unused. If more than 10 people work at the time
+of the upgrade, do it right away.
 
 With `scout.licensing.uiHidden: true` there is no License tab: upgrade with
 `false`, do the above, then set `true` again. An air-gapped license needs a new
@@ -620,10 +788,6 @@ file, issued for the ID the License tab shows after the upgrade.
 `kubectl` through the hub now counts as a use of the hub: a person who works only
 in `kubectl` holds a seat too. Where the CRDs belong to a `vorpilot-crds`
 release, upgrade that release first.
-
-After a rollback to 0.17 or earlier the hub has its old ID and needs its license
-again: free it in the portal and activate the same key. An older hub is blocked
-until then, and a key got with **Get a free key** does not work there.
 
 ### Upgrading from 0.16 or earlier
 

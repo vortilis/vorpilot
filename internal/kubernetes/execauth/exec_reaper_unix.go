@@ -7,7 +7,7 @@
 // macOS. The tree-kill itself is identical POSIX on both: the marked plugin was
 // launched Setpgid=true, so its pid IS the pgid and Kill(-pgid, SIGKILL) reaps the
 // plugin + its non-detached grandchildren (gcloud/tsh helpers) but NOT a browser
-// the plugin detached into a new session (N4 boundary). Mirrors the engine's own
+// the plugin detached into a new session. Mirrors the engine's own
 // subprocess_unix.go primitive.
 package execauth
 

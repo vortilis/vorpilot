@@ -5,7 +5,7 @@
  * Consumers MUST import from here — do not duplicate string literals inline.
  *
  * Domain history:
- *   - Before the domain change: legacy VorPilot-branded domain (vorp dot io)
+ *   - Before the domain change: an earlier domain of the product
  *   - Current: 'vortilis.com/*' (corporate domain alignment)
  *
  * Pre-migration clusters with legacy-annotated suspended resources are

@@ -3,8 +3,8 @@
 // and the licence service — and starts and stops it. The Licence comes from
 // the extension (LicenceProvider), which builds it and reads more of it in its
 // own parts (whom to impersonate among them). The free core has none
-// — no deployment block, no LicenseService (Unimplemented), and unsigned
-// diagnostics.
+// — no deployment block, no LicenseService (Unimplemented), and diagnostics
+// that name no licence.
 //
 // Contract of building a Licence: nothing starts (Start does) — work the
 // extension runs on its own schedule is registered with its instance during
@@ -29,7 +29,7 @@ type Licence interface {
 	OnChange(fn func())
 	// DeploymentPolicy is the server's licence admission (nil = none).
 	DeploymentPolicy() server.DeploymentPolicy
-	// Diagnostics is MetaService's licence half (nil = unsigned free-core
+	// Diagnostics is MetaService's licence half (nil = the free core's own
 	// diagnostics).
 	Diagnostics() service.LicenseDiagnostics
 	// RegisterServices registers the licence's services (who may import a

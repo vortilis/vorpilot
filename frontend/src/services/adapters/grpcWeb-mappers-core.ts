@@ -5,7 +5,7 @@
  *
  * The WatchClusters stream mapper (mapClusterUpdate) is also the gRPC-Web
  * transport's only filter on that stream, so it may DROP an update.
- * The parity it owes the Wails transport (vorp/backend/clusters.go
+ * The parity it owes the Wails transport (desktop/backend/clusters.go
  * WatchClusters) is in the resulting cluster state, not in what reaches the
  * store. Wails drops an event without a cluster at its nil-Cluster guard, but
  * forwards an unknown Action that carries one as a numeric string ("5"),

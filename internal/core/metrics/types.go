@@ -80,7 +80,7 @@ type NodeSpecMetrics struct {
 	// Limits — per-resource sum of pod limits on the node (same coverage as Requests).
 	Limits corev1.ResourceList
 	// Allocatable — node.Status.Allocatable as a full ResourceList (the % base the
-	// vorp Capacity/Allocatable card needs for non-cpu/mem resources).
+	// UI's Capacity/Allocatable card needs for non-cpu/mem resources).
 	Allocatable corev1.ResourceList
 
 	// PodCountCurrent - current number of pods on the node

@@ -293,7 +293,7 @@ export function computeCronJobKpis(
 }
 
 // =============================================================================
-// P3 niche resource KPI functions
+// KPI functions of the less common kinds
 // =============================================================================
 
 /** ServiceAccount KPIs: imagePullSecrets count, secrets count. */
@@ -441,7 +441,7 @@ export function computeReplicationControllerKpis(
 }
 
 // =============================================================================
-// P1/P2 dedicated resource KPI functions
+// KPI functions of autoscalers, volumes and budgets
 // =============================================================================
 
 /**

@@ -387,7 +387,7 @@ describe('discoveryStore — wake event listener and doSubscribe', () => {
       expect(mockClient.watchKubernetesApiDiscovery).toHaveBeenCalled()
     })
 
-    // See clustersStore for the smoke run this guards against: after a real
+    // See the clustersStore test for what this guards against: after a real
     // sleep the stream looks fresh but the cluster connections are dead.
     test('wake is never guarded, however fresh the stream looks', async () => {
       await subscribedStore()

@@ -720,12 +720,12 @@ func buildFieldCauses(err error) []*scoutv1.FieldCause {
 // applyResourceWithResult applies a single resource and returns ResourceApplyResult.
 // This is a wrapper around applyResource that captures results in proto format.
 //
-// The second return value carries the typed error ONLY for UPDATE-mode failures
-// (S1): UPDATE is a single-resource full-PUT primitive whose errors must surface
+// The second return value carries the typed error ONLY for UPDATE-mode
+// failures: UPDATE is a single-resource full-PUT primitive whose errors must surface
 // as gRPC status codes (optimistic-lock conflict → Aborted, missing-RV →
 // InvalidArgument) rather than being swallowed into a FAILED response. For the
 // SSA path it is always nil — a force=false conflict stays a normal FAILED
-// response carrying conflicts[] (S2), so SSA best-effort multi-doc aggregation is
+// response carrying conflicts[], so SSA best-effort multi-doc aggregation is
 // unchanged.
 func (h *OperationHandler) applyResourceWithResult(
 	ctx context.Context,
@@ -785,7 +785,7 @@ func (h *OperationHandler) documentResult(
 			"error":          err.Error(),
 		}).Warn("Failed to apply resource in multi-doc manifest")
 
-		// UPDATE-mode (S1): surface the typed error so the service maps it to a
+		// UPDATE-mode: surface the typed error so the service maps it to a
 		// gRPC status code. SSA force=false conflicts return nil here (handled as a
 		// normal FAILED response with conflicts[]).
 		if mode == scoutv1.ApplyMode_UPDATE {

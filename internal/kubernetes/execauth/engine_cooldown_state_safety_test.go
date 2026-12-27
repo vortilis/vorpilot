@@ -219,7 +219,7 @@ func TestEngine_Cooldown_ConcurrentGateAndEpisodeAccess(t *testing.T) {
 // The clock is dereferenced on every gate READ, i.e. on a path only reached once a
 // cluster is already broken — so an engine constructed with a nil clock would pass every
 // happy-path test in the repository and panic in production, at the worst possible
-// moment, for the very clusters this issue exists to rescue. WithClock therefore IGNORES
+// moment, for the very clusters the cooldown TTL is for. WithClock therefore IGNORES
 // a nil f rather than storing it.
 //
 // ⚠️ MUTATION-VERIFIED. Mutation: remove the `if f == nil { return }` guard from

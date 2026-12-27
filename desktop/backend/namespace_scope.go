@@ -1,5 +1,5 @@
 /**
- * namespace_scope.go - VorP backend wrapper for Scout AuthService namespace scope
+ * namespace_scope.go - Desktop backend wrapper for Scout AuthService namespace scope
  *
  * A kubeconfig user with rights in only some namespaces cannot list them.
  * The frontend registers the namespaces it works in (hints) and reads back

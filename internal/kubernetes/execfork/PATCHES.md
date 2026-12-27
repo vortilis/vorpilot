@@ -467,7 +467,7 @@ pid between start and wait.
    cooldownActive, clearOnSuccess)` GATE signature + body (re-apply that, NOT the
    roundTripper struct or any `Install/UpdateTransportConfig` threading). Diff the new
    upstream against the previous version first — if upstream moved the launch site (P4),
-   changed the cache/metrics shape (P2/P3), or changed `getCreds` (P7/P9), adjust
+   changed the cache/metrics shape (P2, P3), or changed `getCreds` (P7, P9), adjust
    accordingly. The vendored `exec.go` no longer imports `rest`/`transport`/`connrotation`/
    `net/http`/`utilnet` — the upstream copy WILL still import them (it has the
    roundTripper); drop those imports when re-applying the de-fork (they become unused
