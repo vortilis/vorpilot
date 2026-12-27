@@ -1,8 +1,8 @@
 // Package operations provides file copy operations.
 //
 // This file implements FileCopyHandler - coordinator for file copy operations:
-// - DOWNLOAD: Copy file from pod to client (Week 3)
-// - UPLOAD: Copy file from client to pod (Week 4)
+// - DOWNLOAD: Copy file from pod to client
+// - UPLOAD: Copy file from client to pod
 //
 // The handler uses Kubernetes exec API with tar for reliable file transfer.
 // Supports chunked streaming for large files with configurable chunk sizes.
@@ -80,7 +80,7 @@ func NewFileCopyHandler(handler *OperationHandler, logger *logpkg.Logger, metric
 // Returns:
 //   - error: gRPC error if operation fails
 //
-// Implementation is in download.go (Week 3).
+// Implementation is in download.go.
 func (fch *FileCopyHandler) ExecuteDownload(
 	req *pbv1.DownloadFileRequest,
 	stream pbv1.ActionService_DownloadFileServer,

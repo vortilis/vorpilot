@@ -32,7 +32,7 @@
  * param, the cluster page's `context` — which leaves for the Clusters report —
  * or either side of the compare page): an admin removing a
  * remote cluster on an extension's admin page stays there. Port-forward sessions are not touched
- * by design: VorP never closes them, they live on in Scout and the local helper.
+ * by design: this rule never closes them, they live on in Scout and the local helper.
  *
  * The URL naming a cluster the live catalog lacks (deep link, restored route,
  * Back into history) gets the same treatment, and a cluster that already left

@@ -1,5 +1,5 @@
 /**
- * permissions.go - VorP backend wrapper for Scout AuthService
+ * permissions.go - Desktop backend wrapper for Scout AuthService
  *
  * Provides Go bindings for permission report API:
  * - GetAllPermissions: the full report, or some of its namespaces

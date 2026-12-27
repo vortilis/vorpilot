@@ -145,7 +145,7 @@ func (r *subscriptionRegistry) RemoveOnExit(subID string) {
 // Caller stores the context's cancel function for explicit reaper shutdown via
 // Shutdown(); ctx.Done() is the canonical termination path.
 //
-// Single instance per registry — R6 risk (reaper itself leaks) is structurally
+// Single instance per registry — a leak of the reaper itself is structurally
 // impossible because the goroutine has only one termination edge (ctx.Done).
 func (r *subscriptionRegistry) StartReaper(ctx context.Context, tick, ttl time.Duration) {
 	go func() {

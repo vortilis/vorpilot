@@ -1,5 +1,5 @@
 /**
- * helm_sources.go - VorP backend wrapper for the HelmService chart sources
+ * helm_sources.go - Desktop backend wrapper for the HelmService chart sources
  * RPCs (unary): the sources in effect (the user's Helm repositories on
  * Desktop), which charts have newer versions, and a chart's versions per
  * source. Structs mirror types-helm.ts.

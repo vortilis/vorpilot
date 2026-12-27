@@ -40,7 +40,6 @@ import (
 //   - InvalidArgument: Missing or invalid required fields
 //   - NotFound: No CronJobs matched selector
 //   - Internal: Kubernetes API errors or handler failures
-//   - Unimplemented: TRIGGER action (Week 2 implementation)
 //
 // The operation uses continue-on-error approach:
 // Failed CronJobs don't abort the entire operation.
@@ -106,8 +105,7 @@ func (s *ActionService) validateCronJobActionRequest(req *pbv1.CronJobActionRequ
 		// No additional validation needed
 
 	case pbv1.CronJobActionRequest_TRIGGER:
-		// TRIGGER requires trigger_options (Week 2 implementation)
-		// For now, just log a warning if options are missing
+		// TRIGGER without trigger_options is only logged
 		if req.TriggerOptions == nil {
 			s.logger.TypedWithFields(logpkg.LogTypeGRPC, map[string]any{
 				"cluster_id": req.ClusterId,
@@ -217,7 +215,6 @@ func (s *ActionService) validateJobActionRequest(req *pbv1.JobActionRequest) err
 }
 
 // DownloadFile downloads a file from a pod to the client.
-// Week 3 implementation.
 //
 // Parameters:
 //   - req: DownloadFileRequest with pod and file details

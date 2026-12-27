@@ -387,7 +387,7 @@ func TestNamespaceSet_ErrorEpisodeContract(t *testing.T) {
 		t.Fatalf("one member recovering must close the episode: recoveries=%d inError=%v", recoveries, set.IsInError())
 	}
 
-	// A refusal following an outage (seen only through OnRetrying) still excludes (R25).
+	// A refusal following an outage (seen only through OnRetrying) still excludes.
 	refusal := apierrors.NewForbidden(schema.GroupResource{Resource: "pods"}, "", errors.New(`User "u" cannot watch`))
 	b.OnRetrying(refusal)
 	waitNamespaces(t, set, "team-a")
@@ -406,7 +406,7 @@ func TestNamespaceSet_NotSyncedBeforeFirstSet(t *testing.T) {
 	pool, _ := newReviveTestPool(t)
 	set := &NamespaceSetInformer{pool: pool, members: map[string]*setMember{}}
 	if set.HasSynced() {
-		t.Fatal("a set whose first namespaces are not applied yet must not report synced (R23)")
+		t.Fatal("a set whose first namespaces are not applied yet must not report synced")
 	}
 }
 

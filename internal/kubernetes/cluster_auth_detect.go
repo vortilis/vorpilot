@@ -245,7 +245,7 @@ func (cm *ClusterManager) softHoldOnSignInExpired(clusterID string, cause error)
 	// `if cm == nil || cm.informerPool == nil` is SPLIT: only the cm==nil receiver
 	// guard precedes the owner-flip; the informerPool==nil guard moves DOWN to
 	// protect just the informer projection. The owner must be authoritative even
-	// when there is no informer projection — the skip-tick vectors (A2–A7, B1) read
+	// when there is no informer projection — the skip-tick vectors read
 	// the owner via IsBackgroundPaused, not via the informer.
 	if cm == nil {
 		return
@@ -431,7 +431,7 @@ func (cm *ClusterManager) ResumeOnSilentSuccess(clusterID string) {
 	wasSuspended := cm.informerPool != nil && cm.informerPool.IsSuspended(clusterID)
 
 	// FLIP-OUT: clear NeedsAuth on the owner FIRST so
-	// IsBackgroundPaused flips to false and ALL skip-tick vectors (A2–A7, B1)
+	// IsBackgroundPaused flips to false and ALL skip-tick vectors
 	// resume on their next tick — not just the informer. Resets the arm.
 	// Runs regardless of informerPool (the owner is authoritative); the informer
 	// PROJECTION below is guarded by pool availability. Deliberately UNCONDITIONAL:

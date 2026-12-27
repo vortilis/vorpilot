@@ -257,11 +257,9 @@ export async function withExecSession<T>(
 // ============================================================
 
 /**
- * Lightweight telemetry counter for canary validation in
- * production. Counts close-failures from {@link withExecSession} (both
- * thrown rejections and — via no-op close on TERMINATED — benign failures
- * that arrive as `{success:false}` are NOT counted here; only rejections
- * reach this catch block).
+ * Counter of close failures from {@link withExecSession}, kept in memory only.
+ * Only thrown rejections are counted: a benign failure that arrives as
+ * `{success:false}` (a no-op close on TERMINATED) never reaches the catch block.
  *
  * Memory: bounded — `byOperation` keys are a finite set of string literals
  * passed by call sites (`'list files'`, `'delete files'`, `'upload file'`),

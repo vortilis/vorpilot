@@ -273,7 +273,7 @@ func (s replayingSource) AddEventHandlerWithRegistration(handler informer.EventH
 	return nil, nil
 }
 
-// F4 of the plan review: a replay during registration lands in the bulk
+// A replay during registration lands in the bulk
 // buffer, which the bulk sync clears — nothing reaches the client before
 // BULK_SYNC_START, and every object goes out once.
 func TestPrepare_ASynchronousReplayIsNotSentBeforeTheBulkSync(t *testing.T) {

@@ -17,17 +17,17 @@ import (
 var _ pbv1.MetaServiceServer = (*MetaService)(nil)
 
 // MetaService implements gRPC service for diagnostics. The licence half — the
-// signed diagnostics payload — comes through LicenseDiagnostics.
+// payload that names a licence — comes through LicenseDiagnostics.
 type MetaService struct {
 	pbv1.UnimplementedMetaServiceServer
 
-	license  LicenseDiagnostics // nil = free core: unsigned diagnostics
-	embedded bool               // embedded Scout: the mode of the unsigned diagnostics
+	license  LicenseDiagnostics // nil = free core: its own diagnostics
+	embedded bool               // embedded Scout: the mode of the core's diagnostics
 	logger   *logpkg.Logger
 }
 
 // NewMetaService creates a new MetaService. license is the licence half; nil —
-// the free core — answers SyncDiagnostics with an unsigned payload whose mode
+// the free core — answers SyncDiagnostics with the core's payload, whose mode
 // embedded selects.
 func NewMetaService(license LicenseDiagnostics, embedded bool, logger *logpkg.Logger) *MetaService {
 	return &MetaService{
@@ -37,25 +37,17 @@ func NewMetaService(license LicenseDiagnostics, embedded bool, logger *logpkg.Lo
 	}
 }
 
-// SyncDiagnostics returns the signed diagnostics payload built by the licence
-// half (LicenseDiagnostics); without one, the unsigned payload.
-func (s *MetaService) SyncDiagnostics(ctx context.Context, req *pbv1.DiagnosticsRequest) (*pbv1.DiagnosticsResponse, error) {
-	nonce := req.GetNonce()
-
-	if len(nonce) != 16 {
-		return nil, status.Errorf(codes.InvalidArgument, "nonce must be 16 bytes, got %d", len(nonce))
-	}
-
-	s.logger.TypedWithFields(logpkg.LogTypeLicensing, map[string]any{
-		"nonce_len": len(nonce),
-	}).Info("SyncDiagnostics request")
+// SyncDiagnostics returns the diagnostics payload built by the licence half
+// (LicenseDiagnostics); without one, the core's.
+func (s *MetaService) SyncDiagnostics(ctx context.Context, _ *pbv1.DiagnosticsRequest) (*pbv1.DiagnosticsResponse, error) {
+	s.logger.TypedWithFields(logpkg.LogTypeLicensing, map[string]any{}).Info("SyncDiagnostics request")
 
 	var resp *pbv1.DiagnosticsResponse
 	var err error
 	if s.license == nil {
-		resp, err = unsignedDiagnostics(s.embedded)
+		resp, err = coreDiagnostics(s.embedded)
 	} else {
-		resp, err = s.license.Diagnostics(ctx, nonce)
+		resp, err = s.license.Diagnostics(ctx)
 	}
 	if err != nil {
 		s.logger.TypedWithFields(logpkg.LogTypeLicensing, map[string]any{

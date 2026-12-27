@@ -401,7 +401,7 @@ func TestScoutAuth401RT_Silent_ReResolvesAndRetries(t *testing.T) {
 	res, err := rt.RoundTrip(req)
 	require.NoError(t, err)
 	require.Equal(t, http.StatusOK, res.StatusCode,
-		"Silent 401 must be silently re-resolved + retried → 200 (no NeedsAuth, GAP A)")
+		"Silent 401 must be silently re-resolved + retried → 200 (no NeedsAuth)")
 	require.Equal(t, 2, base.calls, "exactly one retry after the silent re-resolve")
 }
 
@@ -694,7 +694,7 @@ func TestGetExecRestConfigStampsImpersonationOnce(t *testing.T) {
 // that, net/http has the whole small response sitting in the connection reader before
 // RoundTrip returns, the caller's read never touches the wire, and a cancelled request
 // context is unobservable — the test then passes on the BUGGY code too. That was measured,
-// not reasoned: see the negative acceptance criterion below.
+// not reasoned.
 type exec401BodyServer struct {
 	mu                   sync.Mutex
 	bodies               [][]byte

@@ -1,8 +1,9 @@
 // core_language_test.go pins the language of the core's sources: English only,
 // and no references that make sense only inside the team that wrote them —
 // issue numbers, plan labels (phases, stages, audit and review findings, risk
-// and decision labels), internal documents, the maintainers' instruction files,
-// "the owner" as the source of a rule, and the extension's name. Comments
+// and decision labels, acceptance criteria), internal documents, the
+// maintainers' instruction files, "the owner" as the source of a rule, the
+// extension's name, and the name the product had before VorPilot. Comments
 // explain the code itself. Cyrillic stays only as test data in the files that
 // exercise Unicode handling and keyboard layouts.
 package boundary
@@ -26,7 +27,8 @@ var languageScanned = []string{
 }
 
 // languageScannedNames are files without a scanned extension that are read too.
-var languageScannedNames = []string{"Makefile", ".gitignore", "go-toolchain", "NOTES.txt", ".helmignore", "LICENSE", "NOTICE"}
+var languageScannedNames = []string{"Makefile", ".gitignore", "NOTES.txt", ".helmignore", "LICENSE", "NOTICE",
+	"go-toolchain", "price-data", "release-notes", "upgrade-data", "webview2-setup"}
 
 // languageSkipped are generated or third-party files that are not read.
 var languageSkipped = []string{"package-lock.json", "frontend/public/sw.js"}
@@ -47,20 +49,38 @@ var namesMaintainerFiles = []string{".gitignore", "internal/boundary/core_tree_t
 
 var (
 	cyrillic   = regexp.MustCompile(`[\x{0400}-\x{04FF}]`)
-	issueRef   = regexp.MustCompile(`\b(?:vorp|vorpilot|vorpilot-se|scout|vorpf|vsb)#\d+|\b[Ii]ssues? #\d+|\b[Ii]ssue \d{3,}|\(#\d+[),]|\bpre-#\d+|#\d+-shape`)
+	issueRef   = regexp.MustCompile(`\b(?:vorp|vorpilot|vorpilot-se|scout|vorpf|vsb)#\d+|\b[Ii]ssues? #\d+|\b[Ii]ssue \d{3,}|\(#\d+[),]|\b[Pp]re-#\d+|#\d+-shape|\b(?i:see|closes?|fix(?:es)?) #\d+|\b(?i:bug)(?:[ -]#\d+|-\d+| \d{1,2})\b|\bissue(?:-\d| §)`)
 	bareNumber = regexp.MustCompile(`#\d{2,6}`)
 	planLabel  = regexp.MustCompile(`\b(?:RCT|TASK)-\d+|\bWS\d\b|\b(?:OQ|AC|RV|NFR)-\w+|\bR-\d+\b|\bGuard \d\b|\bTrap-\d` +
-		`|\b(?:re-)?audit (?:[A-Z]{1,2}-?\d|finding|doc)|\breview (?:[A-Z]{1,2}-?\d|pass)` +
-		`|\b(?:Phase|Stage|Wave) \d|\bStage [A-Z]\b|\bVariant [A-Z]\b`)
+		`|\b[Aa]udit (?:[A-Z]{1,2}-?\d|finding|doc|fix|caught)|\b[Rr]eview (?:[A-Z]{1,2}-?\d|\d|pass)|\bpass-\d review` +
+		`|\b(?:Phase|Stage|Wave) \d|\((?:phase|stage) \d|\b(?:Stage|Wave|Variant) [A-Z]\b|\bP[0-3]-\d\b|\bRM-[A-Z]\b` +
+		`|\b[Dd]ecision [A-Z]\d|\b(?:spec|plan|pre)[ -]S\d|\b(?:Week|PHASE|TASK) \d|\bP[0-3](?:/P[0-3]| niche)\b` +
+		`|\b(?:APPLY|PATCH|INV)-\d+\b|\bGAP[- ][A-Z]\b|\b[Aa]cceptance(?: criteri|-\d)|\bcriterion #?\d|\bDoD\b` +
+		// A label in brackets, or in front of a comment or a test's name. S3, N1, N2 and
+		// N4 are what clouds call their storage and machines, F1 is a key.
+		`|\((?:[RTDB]\d{1,2}|S[124-9]|N[35-9]|N1\d)[,)]|\bN(?:[35-9]|1\d)\b|(?://|\*|\(|['"])\s*[RTDBUNAQM]\d{1,2}: `)
+	// labelWords are in every plan label that has no digit: the pattern is slow, and
+	// most lines have neither.
+	labelWords  = []string{"udit ", "eview pass", "Stage ", "Wave ", "Variant ", "RM-", "OQ-", "AC-", "RV-", "NFR-", "GAP", "cceptance ", "DoD"}
 	internalDoc = regexp.MustCompile(`_devdoc|_devroad|_scoutdoc|__spec_|docs/guides|docs/legacy|test/integration` +
-		`|CONSTRAINTS §|\bTODO\.md\b|\broadmap\b|RELEASE\.md|deployment-modes-map`)
+		`|CONSTRAINTS §|\b(?:plan|spec),? §|\bTODO\.md\b|\b[Rr]oadmap\b|RELEASE\.md|deployment-modes-map|\bdecision\.yaml`)
 	maintainerFile = regexp.MustCompile(`CONSTRAINTS\.md|CLAUDE\.md|AGENTS\.md`)
 	ownerRule      = regexp.MustCompile(`\(owner, \d{4}-\d{2}-\d{2}\)|\bowner(?:'s)? (?:decision|choice)|\bthe owner (?:decided|asked|wants|chose)`)
 	// Whole words only: the hub's chart vorpilot-server is published under that name and
 	// documented in the core; it is not the extension's repository.
 	extensionName = regexp.MustCompile(`\bVorPilot SE\b|\bvorpilot-se\b`)
-	cssColour     = regexp.MustCompile(`(?i)[\w-]*(?:color|background|border|fill|stroke|shadow|outline|foreground|cursor|selection)[\w-]*['"]?\s*:|srgb|oklch|rgba?\(`)
+	// vorp-*, vorp:* and VORP_* stay: names of Kubernetes objects, browser storage
+	// and environment variables.
+	oldName   = regexp.MustCompile(`\bVor[Pp]\b|\bVORP\b|\bvorp(?:$|[\s/,;)]|'s|\.(?:\s|$))`)
+	cssColour = regexp.MustCompile(`(?i)[\w-]*(?:color|background|border|fill|stroke|shadow|outline|foreground|cursor|selection)[\w-]*['"]?\s*:|srgb|oklch|rgba?\(`)
 )
+
+// hasPlanLabel is planLabel behind a cheap look for what every label has.
+func hasPlanLabel(line string) bool {
+	return (strings.ContainsAny(line, "0123456789") ||
+		slices.ContainsFunc(labelWords, func(word string) bool { return strings.Contains(line, word) })) &&
+		planLabel.MatchString(line)
+}
 
 // bareIssueNumber reports a `#123` that reads as an issue number: not a colour
 // (`'#264f78'`, `color: #000;`), an HTML entity, a URL fragment or `%#v`.
@@ -146,7 +166,7 @@ func TestCore_EnglishWithoutInternalReferences(t *testing.T) {
 			if issueRef.MatchString(line) || bareIssueNumber(line) {
 				kinds = append(kinds, "issue number")
 			}
-			if planLabel.MatchString(line) {
+			if hasPlanLabel(line) {
 				kinds = append(kinds, "plan label")
 			}
 			if internalDoc.MatchString(line) || (maintainerFile.MatchString(line) && !slices.Contains(namesMaintainerFiles, rel)) {
@@ -158,6 +178,9 @@ func TestCore_EnglishWithoutInternalReferences(t *testing.T) {
 			// The boundary tests name the extension as data: what the core must not say.
 			if extensionName.MatchString(line) && !boundaryData {
 				kinds = append(kinds, "the extension's name")
+			}
+			if oldName.MatchString(line) {
+				kinds = append(kinds, "an old name")
 			}
 			if len(kinds) > 0 {
 				hits = append(hits, rel+":"+strconv.Itoa(number)+" ("+strings.Join(kinds, ", ")+")")
@@ -171,5 +194,55 @@ func TestCore_EnglishWithoutInternalReferences(t *testing.T) {
 	if len(hits) > 0 {
 		t.Errorf("%d lines in the core are not plain English without internal references — "+
 			"translate them, or say what the reference meant in words:\n%s", len(hits), strings.Join(hits, "\n"))
+	}
+}
+
+// TestLanguageRules_Detect pins the rules themselves: what each must catch and
+// what it must leave alone.
+func TestLanguageRules_Detect(t *testing.T) {
+	issue := func(line string) bool { return issueRef.MatchString(line) || bareIssueNumber(line) }
+	for name, rule := range map[string]struct {
+		found  func(string) bool
+		catch  []string
+		ignore []string
+	}{
+		"issue number": {issue,
+			[]string{"scout#12", "issue #7", "issue 123", "(#4)", "Pre-#4 the", "a #5-shape race", "// FIX #4: cache", "since #123 the",
+				"BUG-2 fix", "bug #1", "bug 3", "regression: issue-33", "issue §4.4"},
+			[]string{"color: #000;", "'#264f78'", "&#039;", "%#v", "page#12", "issue 7 pods", "a debug 1 level", "Chromium bug 12345"}},
+		"plan label": {hasPlanLabel,
+			[]string{"TASK-1", "RCT-2", "WS3", "OQ-2", "AC-x", "RV-a", "NFR-b", "R-7", "Guard 2", "Trap-1", "Audit P1-1:", "audit finding",
+				"re-audit doc", "(review 2, N1)", "review P2", "review pass", "pass-2 review", "Phase 2", "(stage 2)", "Stage B", "Wave C",
+				"Variant B", "fixed P3-1", "RM-B", "Decision D3", "pre-S8", "(Week 3)", "PHASE 3.2", "TASK 2.4", "P1/P2 kinds", "P3 niche",
+				"APPLY-015", "PATCH-001", "the INV-1 case", "the audit fix", "the audit caught", "(S1)", "(R10)", "(N12)", "the N11 defer",
+				"// U6: the update", "it('R18: a list", "the GAP-F stream", "(GAP A)", "acceptance criteria", "the acceptance-4 table",
+				"criterion #5", "the DoD"},
+			[]string{"the first phase", "Amazon (S3)", "Google (N1)", "Google's N1 machines", "Google's N4 machines", "HTTP/2 (H2)", "(F1) help",
+				"F1: help", "a pod under review", "the audit level", "step 2", "SHA-256", "a week 3 times", "a GAP event", "acceptance of a file"}},
+		"internal document": {internalDoc.MatchString,
+			[]string{"_devdoc/x", "_devroad", "_scoutdoc", "__spec_uni", "docs/guides/x.md", "docs/legacy", "test/integration", "CONSTRAINTS §2",
+				"in Roadmap A", "TODO.md", "plan §3", "RELEASE.md", "deployment-modes-map", "(decision.yaml)"},
+			[]string{"README.md", "RFC 7230 §3.2", "// TODO: none"}},
+		"a maintainers' file": {maintainerFile.MatchString,
+			[]string{"CONSTRAINTS.md", "CLAUDE.md", "AGENTS.md"}, []string{"CONTRIBUTING.md"}},
+		"the owner as a rule": {ownerRule.MatchString,
+			[]string{"(owner, 2026-01-02)", "owner's decision", "the owner decided"},
+			[]string{"the file's owner", "owner references"}},
+		"the extension's name": {extensionName.MatchString,
+			[]string{"VorPilot SE", "vorpilot-se"}, []string{"vorpilot-server", "VorPilot Server"}},
+		"an old name": {oldName.MatchString,
+			[]string{"what VorP shows", "this Vorp-side test", "VORP", "suspended by vorp", "vorp/backend/x.go", "what vorp's list", "set by vorp."},
+			[]string{"VorPilot", "vorp-agent", "vorp.example.test", "vorp:connection-recover", "VORP_APP_VERSION"}},
+	} {
+		for _, line := range rule.catch {
+			if !rule.found(line) {
+				t.Errorf("%s: %q is not caught", name, line)
+			}
+		}
+		for _, line := range rule.ignore {
+			if rule.found(line) {
+				t.Errorf("%s: %q is caught", name, line)
+			}
+		}
 	}
 }

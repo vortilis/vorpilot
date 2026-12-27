@@ -1,9 +1,9 @@
 // Package operations provides node-specific operations.
 //
 // This file implements NodeHandler - coordinator for node operations:
-// - CORDON: Mark node as unschedulable (Week 1)
-// - UNCORDON: Remove unschedulable from node (Week 1)
-// - DRAIN: Safely evict all pods from node (Week 2)
+// - CORDON: Mark node as unschedulable
+// - UNCORDON: Remove unschedulable from node
+// - DRAIN: Safely evict all pods from node
 //
 // The handler routes requests to specialized operation implementations
 // and provides common functionality for node management.
@@ -62,9 +62,9 @@ func NewNodeHandler(handler *OperationHandler, logger *logpkg.Logger, metrics in
 //   - error: gRPC error if operation fails
 //
 // Routing:
-//   - CORDON → executeCordon (Week 1)
-//   - UNCORDON → executeUncordon (Week 1)
-//   - DRAIN → executeDrain (Week 2)
+//   - CORDON → executeCordon
+//   - UNCORDON → executeUncordon
+//   - DRAIN → executeDrain
 //
 // Error handling:
 //   - InvalidArgument: Missing or invalid required fields

@@ -407,8 +407,8 @@ func TestRemint_NeverDowngradesCacheHitToError(t *testing.T) {
 // place, one layer too low and without the class information to do it safely.
 //
 // ⚠️ MUTATION-VERIFIED, with a NEW mutation. The old one — appending `&& !remintNow` to
-// the gate condition — no longer distinguishes anything, because that IS approximately
-// what O1 does, only at the right layer and class-scoped. The new mutation is: make
+// the gate condition — no longer distinguishes anything, because it is close to
+// what the cooldown TTL does, only at the right layer and class-scoped. The new mutation is: make
 // getCreds consult cooldownActive only when `staleOK` is false. The gate then stops
 // applying on exactly the path this case drives, the launch happens, and this case
 // FAILS. Reverted afterwards.
@@ -479,12 +479,12 @@ func TestRemint_IntervalZeroLeavesNoState(t *testing.T) {
 // ⚠️ AND WHAT THIS CASE DOES NOT PIN. It asserts ONE half of the invariant: that a gate which
 // opens lets the re-mint through. It never calls ClearCooldown — it flips a boolean —
 // so it would stay GREEN if ClearCooldown were made conditional, which is the change
-// the invariant most fears. The SUBSET half lives elsewhere, deliberately, and a
-// reviewer re-arguing it must look at all three:
+// the invariant most fears. The SUBSET half lives elsewhere, deliberately, and
+// whoever questions it must look at all three:
 //
 //   - this case                                     — a gate that opens is honoured;
 //   - TestEngine_Cooldown_ClearEndsTheEpisode       — ClearCooldown still drops the gate;
-//   - the criterion "ClearCooldown's body contains NO if" — it drops it
+//   - ClearCooldown's body, which has no `if`       — it drops the gate
 //     UNCONDITIONALLY, which is the property that makes the new shut window a subset.
 //
 // Do not restate this case's name as proof of the whole invariant. It is named for the

@@ -1,4 +1,4 @@
-<!-- vorp/frontend/src/features/resources/components/details/ResourceKindRail.vue -->
+<!-- ResourceKindRail.vue — the kinds of a set of resources, grouped by family. -->
 <template>
   <nav class="kind-rail" aria-label="Resource kinds">
     <div v-for="fam in renderedFamilies" :key="fam.family" class="rail-family">

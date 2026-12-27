@@ -23,7 +23,7 @@
  * one directory: navigating away or a failed listing drops both, so names
  * picked in one directory are never joined to another.
  *
- * Pattern: Composition API (standard vorp pattern)
+ * Pattern: Composition API, as in the other stores
  * Key state: context, currentPath, files, selectedFiles, activeOperation, progress
  */
 import { defineStore } from 'pinia'
@@ -725,7 +725,7 @@ export const useFileBrowserStore = defineStore('fileBrowser', () => {
   // ─────────────────────────────────────────────────────────────────────────
 
   return {
-    // State (exposed directly - standard vorp pattern)
+    // State (exposed directly, as in the other stores)
     context,
     currentPath,
     files,

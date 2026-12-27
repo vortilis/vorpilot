@@ -26,9 +26,8 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type MetaServiceClient interface {
-	// SyncDiagnostics returns signed + encrypted license state.
-	// Client sends random nonce, server signs response binding nonce + payload + timestamp.
-	// Prevents response mocking/replay by requiring valid Ed25519 signature.
+	// SyncDiagnostics returns the deployment state. It only informs the
+	// frontend: whatever the server allows or refuses, it decides itself.
 	SyncDiagnostics(ctx context.Context, in *DiagnosticsRequest, opts ...grpc.CallOption) (*DiagnosticsResponse, error)
 }
 
@@ -53,9 +52,8 @@ func (c *metaServiceClient) SyncDiagnostics(ctx context.Context, in *Diagnostics
 // All implementations must embed UnimplementedMetaServiceServer
 // for forward compatibility
 type MetaServiceServer interface {
-	// SyncDiagnostics returns signed + encrypted license state.
-	// Client sends random nonce, server signs response binding nonce + payload + timestamp.
-	// Prevents response mocking/replay by requiring valid Ed25519 signature.
+	// SyncDiagnostics returns the deployment state. It only informs the
+	// frontend: whatever the server allows or refuses, it decides itself.
 	SyncDiagnostics(context.Context, *DiagnosticsRequest) (*DiagnosticsResponse, error)
 	mustEmbedUnimplementedMetaServiceServer()
 }

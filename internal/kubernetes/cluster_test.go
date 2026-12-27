@@ -1011,8 +1011,8 @@ users:
 
 // TestDiffClusters_NoFalseStatusChanges verifies that diffClusters doesn't
 // report STATUS_ONLY changes when status is preserved (no actual change).
-// This tests the fix for BUG #2: after RefreshConfig with preserveHealthData,
-// unchanged clusters should not appear in the diff result.
+// After RefreshConfig with preserveHealthData, unchanged clusters should not
+// appear in the diff result.
 func TestDiffClusters_NoFalseStatusChanges(t *testing.T) {
 	now := time.Now()
 

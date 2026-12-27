@@ -12,7 +12,7 @@ import "testing"
 
 // TestNewEmbedded_HasNoLicence: Desktop is free and built from the free core.
 // Even when the host asks for licensing, an embedded Scout has no licence:
-// no impersonation, no block, unsigned diagnostics. Its port-forward is local and asks
+// no impersonation, no block, no licence in the diagnostics. Its port-forward is local and asks
 // no licence (the authority runs only on a hub).
 func TestNewEmbedded_HasNoLicence(t *testing.T) {
 	cfg := DefaultConfig()

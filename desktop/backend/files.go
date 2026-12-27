@@ -291,7 +291,7 @@ func (b *ScoutBackend) DownloadFileToDisk(req DownloadFileRequest) string {
 			return
 		}
 
-		// Standard mode: Scout streams chunk data, VorP writes to disk
+		// Standard mode: Scout streams chunk data, the app writes to disk
 		stream, err := b.actionClient.DownloadFile(ctx, protoReq)
 		if err != nil {
 			runtime.EventsEmit(b.wailsCtx, "scout:file:error", FileErrorEvent{
@@ -668,14 +668,14 @@ func (b *ScoutBackend) SelectFilesForUpload() ([]string, error) {
 }
 
 // isLocalDownloadEnabled returns true when embedded mode download optimization is active.
-// Scout writes file to disk directly; VorP receives only progress messages.
+// Scout writes file to disk directly; the app receives only progress messages.
 func (b *ScoutBackend) isLocalDownloadEnabled() bool {
 	return b.localDownloadEnabled
 }
 
 // downloadFileToDiskLocal performs download in embedded mode:
 // passes .tmp path to Scout, receives only progress messages (no data).
-// Scout writes the file; VorP handles rename on success, cleanup on error.
+// Scout writes the file; the app handles rename on success, cleanup on error.
 //
 // Called from DownloadFileToDisk goroutine — watcher cleanup is handled
 // by the caller's defer, so watchKey/myGen are not needed here.

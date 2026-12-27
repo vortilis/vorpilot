@@ -418,7 +418,7 @@ export class WailsAdapter implements ScoutClientAdapter {
   }
 
   // User-initiated probe for an UNVERIFIED cluster.
-  // The Go binding (vorp/backend/clusters.go:ProbeCluster) returns either
+  // The Go binding (desktop/backend/clusters.go:ProbeCluster) returns either
   // nil (success) or an error string carrying Scout's error_message
   // (auth denied, exec plugin missing, deadline exceeded, ...).
   async probeCluster(clusterId: string): Promise<void> {

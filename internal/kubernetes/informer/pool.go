@@ -540,8 +540,8 @@ func (p *InformerPool) SuspendCluster(clusterName string) error {
 // (AddEventHandler + AddEventHandlerWithRegistration) are re-registered onto the
 // fresh informer — so all co-holders, including the Namespace/Workload metrics
 // aggregators, recover centrally without per-aggregator changes. The revive is
-// lazy: it fires only when a holder re-asks via GetOrCreate (driven by the vorp
-// frontend re-subscribe after the cluster returns green), so there is
+// lazy: it fires only when a holder re-asks via GetOrCreate (driven by the
+// frontend's re-subscribe after the cluster returns green), so there is
 // no proactive re-watch of resources nobody is viewing. Until that re-subscribe,
 // the retained indexer cache continues to serve last-known data. Idempotent.
 func (p *InformerPool) ResumeCluster(clusterName string) {

@@ -1,6 +1,6 @@
 // cluster_client_transport_test.go — regression guard for the transportProfile
 // split in rawRestConfigForContext (cluster_client.go). Proves the three properties the
-// fix rests on: a TICK build sets no Dial and reuses ONE cached *http.Transport across
+// split rests on: a TICK build sets no Dial and reuses ONE cached *http.Transport across
 // rebuilds; a tick build inlines file-based client certificates so client-go never sets
 // ReloadTLSFiles and never spawns the unstoppable dynamicCertDialer goroutines; and a
 // LONG-LIVED build keeps both the explicit TCP keepalive and the cert PATHS so rotation
@@ -168,9 +168,9 @@ func reloadTLSFiles(t *testing.T, rc *rest.Config) bool {
 	return tc.TLS.ReloadTLSFiles
 }
 
-// TestTickProfile_NoDialAndTransportIsReused is the core fix: two consecutive tick
-// builds for one context must produce ONE cached *http.Transport. Pre-#488 the
-// unconditional restConfig.Dial made client-go allocate a fresh DialHolder per call
+// TestTickProfile_NoDialAndTransportIsReused: two consecutive tick builds for one
+// context must produce ONE cached *http.Transport. An unconditional restConfig.Dial
+// would make client-go allocate a fresh DialHolder per call
 // (rest/transport.go:114-116), which enters tlsCacheKey by POINTER
 // (transport/cache.go:163-171) — a permanent miss, i.e. a new transport per tick.
 func TestTickProfile_NoDialAndTransportIsReused(t *testing.T) {
@@ -190,8 +190,8 @@ func TestTickProfile_NoDialAndTransportIsReused(t *testing.T) {
 		"two tick builds for one context must share ONE cached transport")
 }
 
-// TestTickProfile_InlinesCertSoReloadTLSFilesIsFalse locks the mechanism behind the
-// goroutine half of the fix: with CertData populated, loadTLSFiles never sets
+// TestTickProfile_InlinesCertSoReloadTLSFilesIsFalse locks why a tick build
+// starts no goroutine: with CertData populated, loadTLSFiles never sets
 // ReloadTLSFiles (transport/transport.go:221-222), so the gate at transport/cache.go:119
 // never opens and transport/cache.go:126 (`go dynamicCertDialer.run(DialerStopCh)`) is
 // unreachable.
@@ -210,9 +210,8 @@ func TestTickProfile_InlinesCertSoReloadTLSFilesIsFalse(t *testing.T) {
 
 // TestTickProfile_FileCertBuildLeaksNoGoroutines is the guard proper:
 // five tick builds against a file-cert kubeconfig, each taken all the way to a real
-// transport, must leave zero goroutines behind. This is what fails before the fix and
-// passes after it, and it bites here because the package goleak gate does not ignore
-// the dynamicClientCert family.
+// transport, must leave zero goroutines behind. It bites here because the package
+// goleak gate does not ignore the dynamicClientCert family.
 func TestTickProfile_FileCertBuildLeaksNoGoroutines(t *testing.T) {
 	const id = "tick-goleak"
 	cm := newProfileTestCM(t, id)

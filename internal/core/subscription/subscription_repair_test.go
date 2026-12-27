@@ -233,7 +233,7 @@ func queuedLive(eventType string, obj *unstructured.Unstructured) ResourceEvent 
 	return ResourceEvent{Type: eventType, Object: obj, TransitionApplied: true}
 }
 
-// Audit P1-1: a queued older event must not reach the client after the repair
+// A queued older event must not reach the client after the repair
 // sent the newer version — the repair drains the queue before its snapshot.
 func TestRepair_DrainsQueueBeforeSnapshot(t *testing.T) {
 	stream := &MockServerStream{ctx: context.Background()}
@@ -250,7 +250,7 @@ func TestRepair_DrainsQueueBeforeSnapshot(t *testing.T) {
 	}
 }
 
-// Audit P1-1: an event the informer delivered after the snapshot is older than
+// An event the informer delivered after the snapshot is older than
 // what the repair recorded; sending it from the queue would roll the client back.
 func TestProcessSubscriptionEvent_SkipsSupersededQueuedEvent(t *testing.T) {
 	sm := setupBatchTestManager(t)
@@ -270,7 +270,7 @@ func TestProcessSubscriptionEvent_SkipsSupersededQueuedEvent(t *testing.T) {
 	}
 }
 
-// Audit P3-1: a pod recreated under the same name (StatefulSet) — the old UID
+// A pod recreated under the same name (StatefulSet) — the old UID
 // is forgotten without a DELETED, which would remove the new pod's row.
 func TestRepair_VanishedReplacedUnderSameName(t *testing.T) {
 	sub := newRepairTestSubscription(&MockServerStream{ctx: context.Background()})
@@ -286,7 +286,7 @@ func TestRepair_VanishedReplacedUnderSameName(t *testing.T) {
 	}
 }
 
-// Audit P2-1: recoveries caused by overflow are spaced by ResyncGap.
+// Recoveries caused by overflow are spaced by ResyncGap.
 func TestRepair_OverflowWaitsForResyncGap(t *testing.T) {
 	sm := setupBatchTestManager(t)
 	sm.lifecycleConfig.SubscriptionRepair.ResyncGap = time.Minute
@@ -309,7 +309,7 @@ func TestRepair_OverflowWaitsForResyncGap(t *testing.T) {
 	}
 }
 
-// Audit P2-2: marks taken by a repair that could not run are put back.
+// Marks taken by a repair that could not run are put back.
 func TestRestoreDirty(t *testing.T) {
 	sub := newRepairTestSubscription(&MockServerStream{ctx: context.Background()})
 	defer sub.cancel()

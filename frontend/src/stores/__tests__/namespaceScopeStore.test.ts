@@ -72,7 +72,7 @@ describe('register', () => {
     expect(client.setNamespaceScope).not.toHaveBeenCalled()
   })
 
-  test('re-reads storage before sending — another window wrote meanwhile (R34)', async () => {
+  test('re-reads storage before sending — another window wrote meanwhile', async () => {
     const store = useNamespaceScopeStore()
     localStorage.setItem(KEY, JSON.stringify({ c1: ['team-c', 'team-b'] }))
     await store.register('c1')
@@ -80,7 +80,7 @@ describe('register', () => {
     expect(store.scopes.c1?.namespaces.map(n => n.name)).toEqual(['team-a', 'team-b', 'team-c'])
   })
 
-  test('off Desktop no hints are sent, but the scope is read (Server, stage 2)', async () => {
+  test('off Desktop no hints are sent, but the scope is read (Server)', async () => {
     platform.desktop = false
     localStorage.setItem(KEY, JSON.stringify({ c1: ['team-b'] }))
     const store = useNamespaceScopeStore()
@@ -193,7 +193,7 @@ describe('load / errors / forget', () => {
     expect(store.scopes.c1).toBeUndefined()
   })
 
-  test('an identity change forgets what was answered for the old groups (N14)', async () => {
+  test('an identity change forgets what was answered for the old groups', async () => {
     const store = useNamespaceScopeStore()
     await store.load('c1')
     client.getNamespaceScope.mockRejectedValueOnce(new ConnectError('no scope', Code.FailedPrecondition))

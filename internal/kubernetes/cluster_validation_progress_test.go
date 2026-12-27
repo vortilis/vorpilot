@@ -115,7 +115,7 @@ func TestValidationProgress_NormalPass_MonotonicConstantTotalOneTerminal(t *test
 			finished++
 		}
 	}
-	assert.Equal(t, 1, finished, "exactly one finished=true per pass (acceptance criterion #1)")
+	assert.Equal(t, 1, finished, "exactly one finished=true per pass")
 	assert.True(t, events[len(events)-1].Progress.Finished, "the terminal is the LAST event")
 }
 
@@ -262,9 +262,9 @@ func TestValidationProgress_KindMatchesProductionTrigger(t *testing.T) {
 	})
 }
 
-// TestValidationProgress_EventCarriesNoClusterPayload covers acceptance criterion
-// #5: the event is Cluster-less, exactly like HEARTBEAT, so an old client that
-// does not know the Action ignores it instead of mis-rendering a cluster.
+// TestValidationProgress_EventCarriesNoClusterPayload checks that the event is
+// Cluster-less, exactly like HEARTBEAT, so an old client that does not know
+// the Action ignores it instead of mis-rendering a cluster.
 func TestValidationProgress_EventCarriesNoClusterPayload(t *testing.T) {
 	cm := createTestClusterManager(t, map[string]*Cluster{
 		"c1": mockCluster("c1", pbv1.ClusterStatus_CLUSTER_STATUS_UNKNOWN),

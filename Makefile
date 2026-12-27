@@ -37,7 +37,7 @@
         test test-scripts upgrade-data upgrade-data-eks price-data webview2-setup test-coverage test-frontend boundary lint lint-platform vulncheck audit-frontend fmt fmt-check proto notices clean version
 
 # Machine-specific settings, never committed (local.mk is gitignored): e.g.
-#   export TMPDIR := /Volumes/data/tmp
+#   export TMPDIR := /Volumes/External/tmp
 # to keep the build's temporary files off a small system disk.
 -include local.mk
 

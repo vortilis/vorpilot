@@ -110,7 +110,7 @@ describe('isItemActive', () => {
     expect(isItemActive('apps.deployments')).toBe(true)
   })
 
-  test('returns false via endsWith when collision exists (regression: issue-33)', () => {
+  test('returns false via endsWith when collision exists', () => {
     // 'events' is ambiguous: exists in core and events.k8s.io
     mockResourceType.value = 'events'
     mockCollisions.value = new Set(['events'])
@@ -127,7 +127,7 @@ describe('isItemActive', () => {
     expect(isItemActive('events')).toBe(true)
   })
 
-  test('does not activate wrong item on collision (full regression: issue-33)', () => {
+  test('does not activate wrong item on collision', () => {
     // Navigate to 'events' (core). Both 'events' and 'events.k8s.io.events' exist.
     mockResourceType.value = 'events'
     mockCollisions.value = new Set(['events'])

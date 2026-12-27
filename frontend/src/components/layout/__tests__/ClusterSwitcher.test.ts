@@ -695,7 +695,7 @@ describe('ClusterSwitcher — remote cluster', () => {
     expect(wrapper.find('.font-semibold').text()).toBe('spoke')
   })
 
-  // Audit A1.1: scout reports no version for a remote cluster, and the version
+  // Scout reports no version for a remote cluster, and the version
   // fallback used to read "No cluster selected" under the selected cluster.
   const SUBTITLE = '[data-testid="cluster-switcher-subtitle"]'
 

@@ -17,8 +17,8 @@ import (
 	clienttesting "k8s.io/client-go/testing"
 )
 
-// rbacDenial is the apiserver authorizer's 403 for a named user: request-local
-// since S0, so it takes the ordinary error path (errorState, OnError).
+// rbacDenial is the apiserver authorizer's 403 for a named user:
+// request-local, so it takes the ordinary error path (errorState, OnError).
 func rbacDenial() error {
 	return apierrors.NewForbidden(schema.GroupResource{Resource: "pods"}, "",
 		errors.New(`User "system:serviceaccount:team-a:limited" cannot list resource "pods" in API group "" in the namespace "team-c"`))

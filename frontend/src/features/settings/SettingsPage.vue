@@ -138,7 +138,7 @@ function saveAndReconnect(): void {
               <Input
                 id="grpc-url"
                 v-model="localUrl"
-                placeholder="https://vorp.example.com (default: current origin)"
+                placeholder="https://vorpilot.example.com (default: current origin)"
                 class="font-mono"
               />
               <p class="text-xs text-muted-foreground">

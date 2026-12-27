@@ -320,7 +320,7 @@ func (s *ActionService) mapApplyManifestError(err error, clusterID string) error
 		return status.Errorf(k8sstatus.UnauthorizedCode(clusterID), "cluster rejected credentials: %v", err)
 	}
 
-	// S1 UPDATE optimistic-lock conflict → codes.Aborted (distinct from the SSA
+	// UPDATE optimistic-lock conflict → codes.Aborted (distinct from the SSA
 	// defensive fallback below). The UPDATE branch wraps the typed *StatusError
 	// with the "optimistic lock" signature (apply.go), so we route it to Aborted
 	// BEFORE the generic IsConflict→AlreadyExists branch that old SSA single-

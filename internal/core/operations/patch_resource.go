@@ -127,7 +127,7 @@ func (h *OperationHandler) patchResourceWithClient(
 }
 
 // resolvePatchType maps the proto PatchType to a Kubernetes apimachinery patch
-// type. MERGE/JSON only — StrategicMergePatch is out of scope (decision.yaml).
+// type. MERGE/JSON only — StrategicMergePatch is not supported.
 func resolvePatchType(pt scoutv1.PatchResourceRequest_PatchType) (types.PatchType, error) {
 	switch pt {
 	case scoutv1.PatchResourceRequest_MERGE:

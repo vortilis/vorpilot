@@ -366,7 +366,7 @@ describe('clustersStore.probeAndSwitch', () => {
  * Regression: an UNVERIFIED cluster retains its status across an idle
  * observation window (5min — ~10 heartbeat ticks, ~5 reconnect-threshold
  * windows). Scout's periodic refresh does
- * NOT auto-re-probe unverified clusters; this Vorp-side test pins the
+ * NOT auto-re-probe unverified clusters; this frontend test pins the
  * invariant so we catch any future code path (e.g. someone adding a
  * "kick stale unverified to HEALTHY" timer) that would silently regress.
  */

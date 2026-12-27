@@ -139,7 +139,7 @@ func TestPatchResource_gvrFromResourceType(t *testing.T) {
 
 // patchAnnotations digs metadata.annotations out of the patched object returned
 // in the PatchResourceResponse. It also asserts the response actually carries the
-// object (the PATCH-001 contract: "returns the patched object").
+// object, as the RPC promises.
 func patchAnnotations(t *testing.T, resp *scoutv1.PatchResourceResponse) map[string]any {
 	t.Helper()
 	if resp.Object == nil {
@@ -155,7 +155,7 @@ func patchAnnotations(t *testing.T, resp *scoutv1.PatchResourceResponse) map[str
 // against a fake dynamic client: a merge patch adds one annotation, keeps an
 // unrelated one, and removes a third via JSON null (RFC 7386). This covers the
 // apiserver-facing core of PatchResource that the early-return validation tests
-// cannot reach. Flow against a real cluster is PATCH-001 in the integration matrix.
+// cannot reach.
 func TestPatchResourceWithClient_mergeAddsAndRemovesKey(t *testing.T) {
 	handler := createTestHandler()
 

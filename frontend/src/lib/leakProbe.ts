@@ -9,7 +9,7 @@
  * nothing until called, so it works on a deployment running the production image
  * and in Safari Web Inspector on a release Desktop. Each counter answers one
  * leak finding:
- * - monaco.models — +2 per diff entry before the fix; 0–1 with YAML closed
+ * - monaco.models — +2 per diff entry when they leak; 0–1 with YAML closed
  * - panel.mountedTabs vs panel.openTabs — closed tabs kept alive by KeepAlive
  * - terminals / logsTerminals vs open tabs — terminals outliving their view
  * - keyboardLayers — layers registered by components that are gone

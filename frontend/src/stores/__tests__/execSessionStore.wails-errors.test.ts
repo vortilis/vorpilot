@@ -35,7 +35,7 @@ vi.mock('@/services/scoutClient', () => ({
   isWailsMode: true,
 }))
 
-const resource = { clusterId: 'orb-spoke', namespace: 'default', name: 'shell', kind: 'Pod' }
+const resource = { clusterId: 'remote-1', namespace: 'default', name: 'shell', kind: 'Pod' }
 
 async function connectedSession(tabId: string, shell: string, sessionId: string) {
   mockClient.createExecSession.mockResolvedValueOnce({ sessionId, status: 'READY' })

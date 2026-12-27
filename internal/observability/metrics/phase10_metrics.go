@@ -2,7 +2,7 @@
 //
 // This file implements metrics collection for:
 // - CronJob operations (SUSPEND, RESUME, TRIGGER)
-// - File copy operations (DOWNLOAD, UPLOAD) - Week 3-4
+// - File copy operations (DOWNLOAD, UPLOAD)
 //
 // Metrics:
 // - scout_cronjob_operations_total: Total number of CronJob operations
@@ -31,7 +31,7 @@ type Phase10Metrics struct {
 	cronJobErrors          *prometheus.CounterVec
 	cronJobTriggeredJobs   *prometheus.CounterVec
 
-	// File Copy operations (Week 3-4)
+	// File Copy operations
 	fileCopyBytesTotal *prometheus.CounterVec
 	fileCopyDuration   *prometheus.HistogramVec
 	fileCopyErrors     *prometheus.CounterVec
@@ -86,7 +86,7 @@ func NewPhase10Metrics() *Phase10Metrics {
 			[]string{"target_cluster", "cronjob_name"},
 		),
 
-		// File Copy operations (Week 3-4)
+		// File Copy operations
 		fileCopyBytesTotal: prometheus.NewCounterVec(
 			prometheus.CounterOpts{
 				Name: "scout_file_copy_bytes_total",
@@ -186,17 +186,17 @@ func (m *Phase10Metrics) RecordTriggeredJob(cluster, cronJobName string) {
 	m.cronJobTriggeredJobs.WithLabelValues(cluster, cronJobName).Inc()
 }
 
-// RecordFileCopyBytes records bytes transferred via file copy. (Week 3-4)
+// RecordFileCopyBytes records bytes transferred via file copy.
 func (m *Phase10Metrics) RecordFileCopyBytes(cluster, operation string, bytes int64) {
 	m.fileCopyBytesTotal.WithLabelValues(cluster, operation).Add(float64(bytes))
 }
 
-// RecordFileCopyDuration records file copy duration. (Week 3-4)
+// RecordFileCopyDuration records file copy duration.
 func (m *Phase10Metrics) RecordFileCopyDuration(cluster, operation string, duration float64) {
 	m.fileCopyDuration.WithLabelValues(cluster, operation).Observe(duration)
 }
 
-// RecordFileCopyError records a file copy error. (Week 3-4)
+// RecordFileCopyError records a file copy error.
 func (m *Phase10Metrics) RecordFileCopyError(cluster, operation, errorType string) {
 	m.fileCopyErrors.WithLabelValues(cluster, operation, errorType).Inc()
 }

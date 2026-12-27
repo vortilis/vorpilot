@@ -1,4 +1,4 @@
-<!-- vorp/frontend/src/features/resources/components/details/KindItemsTable.vue -->
+<!-- KindItemsTable.vue — the items of the kind picked in ResourceKindRail. -->
 <template>
   <div class="kind-items-pane" style="min-width: 0">
     <div v-if="!selected" class="state-message text-muted-foreground">

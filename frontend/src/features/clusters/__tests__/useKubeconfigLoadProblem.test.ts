@@ -8,7 +8,7 @@
  * dropped. And the placeholder shown with no cluster says it only when no
  * cluster is listed, with the ways to Settings and the Kubeconfig page; with
  * the files loading and no cluster listed it offers the add-from-cloud
- * wizard, on Desktop only.
+ * wizard, on Desktop only; a server's empty list says who gives access.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, reactive } from 'vue'
@@ -219,11 +219,24 @@ describe('ClusterPlaceholder', () => {
     expect(routerPush).toHaveBeenLastCalledWith('/kubeconfig/cloud')
   })
 
-  it('offers no wizard outside Desktop', async () => {
+  it('says who gives access when a server lists no cluster, and offers no wizard', async () => {
     delete (window as unknown as { go?: object }).go
     const wrapper = mount(ClusterPlaceholder)
     await flushPromises()
     expect(wrapper.find('[data-testid="no-clusters-add-from-cloud"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="no-clusters-server"]').text()).toContain('an administrator connects them or gives you access')
+    expect(wrapper.text()).not.toContain('Select a cluster')
+
+    store.clusters = [{ context: 'prod' }]
+    await nextTick()
     expect(wrapper.text()).toContain('Select a cluster')
+  })
+
+  it('does not call the list empty while a server still loads it', async () => {
+    delete (window as unknown as { go?: object }).go
+    store.status = 'loading'
+    const wrapper = mount(ClusterPlaceholder)
+    await flushPromises()
+    expect(wrapper.find('[data-testid="no-clusters-server"]').exists()).toBe(false)
   })
 })

@@ -33,7 +33,7 @@ import (
 )
 
 // ============================================================================
-// PHASE 3.2 - TASK 2.4: DEGRADATION/RESTORATION FLOW TESTS
+// DEGRADATION/RESTORATION FLOW TESTS
 // ============================================================================
 
 // mockStream for testing

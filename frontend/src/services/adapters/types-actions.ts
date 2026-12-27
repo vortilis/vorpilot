@@ -140,7 +140,7 @@ export interface FieldCause {
 export interface FieldConflict {
   /** e.g. "spec.replicas" */
   fieldPath: string
-  /** owning field manager; empty string → render "another controller" (D5). */
+  /** owning field manager; empty string → render "another controller". */
   manager: string
 }
 

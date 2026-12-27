@@ -1,5 +1,5 @@
 /**
- * statusKpiUtils.wave1.test.ts — Unit tests for the partial-resource KPI compute functions.
+ * statusKpiUtils.core.test.ts — Unit tests for the KPI compute functions of the core kinds.
  *
  * Tests computePodStatusKpis, computeServiceKpis, computeNodeKpis,
  * computeNamespaceKpis, computeSecretKpis.

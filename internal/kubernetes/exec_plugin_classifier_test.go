@@ -120,7 +120,7 @@ func TestClassifyExecPlugin(t *testing.T) {
 		{"row12_pinniped_browser_authcode", &clientcmdapi.ExecConfig{
 			Command: "pinniped", Args: []string{"login", "oidc", "--upstream-identity-provider-flow=browser_authcode"},
 		}, LikelyInteractive},
-		// Row 13: MSAL Azure (Unknown — intentionally omitted, Q3 lock).
+		// Row 13: MSAL Azure (Unknown — intentionally omitted).
 		{"row13_msal_unknown", &clientcmdapi.ExecConfig{
 			Command: "msal-auth", Args: []string{"--tenant=x"},
 		}, Unknown},

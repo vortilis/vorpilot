@@ -1,19 +1,17 @@
 // Package operations — unit tests for applyResourceWithResult, the per-document
 // wrapper around applyResource that builds the proto ResourceApplyResult.
 //
-// These cover the parts that need NO live cluster but were previously only
-// exercised by the integration matrix:
-//   - UPDATE-mode error propagation (S1): missing-RV + optimistic-lock conflict
+// These cover the parts that need NO live cluster:
+//   - UPDATE-mode error propagation: missing-RV + optimistic-lock conflict
 //     must surface as the second (typed) return so the service maps them to
 //     gRPC status codes (InvalidArgument / Aborted) instead of a silent FAILED.
-//   - S2 conflict-detail wiring: a force=false SSA conflict stays a FAILED
+//   - conflict-detail wiring: a force=false SSA conflict stays a FAILED
 //     response (second return nil) while conflicts[] is populated from the typed
 //     *StatusError — field_path STRICT, manager BEST-EFFORT, and the HARD
 //     INVARIANT that an empty manager never flips FAILED→SUCCESS.
 //
 // The apiserver conflict shape is simulated with a fake-client reactor returning
-// a synthetic *apierrors.StatusError; the real apiserver shape is validated by
-// the integration matrix (APPLY-018/019).
+// a synthetic *apierrors.StatusError; the real shape takes a live cluster.
 package operations
 
 import (

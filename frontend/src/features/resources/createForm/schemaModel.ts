@@ -19,7 +19,7 @@
  *
  * Nested ObjectMeta (template.metadata, volumeClaimTemplates[].metadata) is a
  * trimmed sub-form: labels and annotations, plus name in list items. The root
- * metadata is not part of this model: the fields of stage 1 set it.
+ * metadata is not part of this model: the form's own fields above it set it.
  */
 
 export type JsonSchema = Record<string, unknown>
@@ -38,7 +38,7 @@ export const MAX_DEPTH = 8
 const REF_PREFIX = '#/components/schemas/'
 const OBJECT_META = 'io.k8s.apimachinery.pkg.apis.meta.v1.ObjectMeta'
 const QUANTITY = 'io.k8s.apimachinery.pkg.api.resource.Quantity'
-/** Root properties the stage 1 fields own or the form never sets. */
+/** Root properties the form's own fields set, or the form never does. */
 const ROOT_EXCLUDED = new Set(['apiVersion', 'kind', 'metadata', 'status'])
 /** A property name a Kubernetes field path cannot carry. */
 const UNSAFE_NAME = /[.[\]]/

@@ -208,7 +208,7 @@ func (sm *SubscriptionManager) acquireRekeyed(subscription *Subscription, target
 }
 
 // checkRekeyRace: the bindings moved between computing the subscription's
-// identity and recording it — recompute (review 2 of the plan, P2-2).
+// identity and recording it — recompute.
 func (sm *SubscriptionManager) checkRekeyRace(subscription *Subscription, generation access.SubjectsGeneration) {
 	registry := sm.callerRegistry()
 	if registry == nil {

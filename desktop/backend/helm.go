@@ -1,5 +1,5 @@
 /**
- * helm.go - VorP backend wrapper for Scout HelmService (Helm releases,
+ * helm.go - Desktop backend wrapper for Scout HelmService (Helm releases,
  * read-only): the release table, a release's history, one revision in full and
  * the failure reason of a revision. Structs mirror types-helm.ts; timestamps
  * travel as RFC 3339 strings ("" for none). Errors pass through unchanged, so

@@ -151,7 +151,7 @@ func TestResumeOnSilentSuccess_NilPoolNoOp(t *testing.T) {
 //
 //	(1) RESUME contract — success→1 resume, disallowed→0 resume (no false-green),
 //	(2) BROWSERLESS contract — gateForIntent(ExecIntentBackground) is interactive=false
-//	    for every exec class (the M-7 seam; this is the no-browser proof, NOT a
+//	    for every exec class (this is the no-browser proof, NOT a
 //	    phantom launch counter on the silent-reval path).
 func TestSilentReval_NoPluginLaunch_OnDisallowedAndSuccess(t *testing.T) {
 	t.Run("success path resumes (resume contract)", func(t *testing.T) {
@@ -262,7 +262,7 @@ func TestResumeOnSilentSuccess_OwnerNotNeedsAuth_SkipsProjection(t *testing.T) {
 
 // TestResumeOnSilentSuccess_OwnerFlipsEvenWhenProjectionSkipped proves the gate did not
 // eat the un-pause. Even on the skipped-projection path OnSuccess must have run, so
-// every skip-tick vector (A2–A7, B1) resumes on its next tick. This is the test that
+// every skip-tick vector resumes on its next tick. This is the test that
 // fails if someone "simplifies" the gate into an early return placed BEFORE OnSuccess.
 //
 // The discriminating assertion is the PHASE, read directly under the lock. Acquiring is

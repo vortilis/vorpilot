@@ -121,12 +121,12 @@ func TestHandleError_NonSignIn_NormalPath(t *testing.T) {
 	}
 }
 
-// TestR6_SignInExpiredSurvivesListWatchWrap is a regression test: the sign-in
+// TestSignInExpiredSurvivesListWatchWrap is a regression test: the sign-in
 // sentinel keeps identity across the SAME %w wrap shape the production ListFunc /
 // WatchFunc use (pool_informer.go returns the resourceInterface.List/Watch error
 // wrapped). If this fails, handleError's branch would not fire and the storm
 // returns.
-func TestR6_SignInExpiredSurvivesListWatchWrap(t *testing.T) {
+func TestSignInExpiredSurvivesListWatchWrap(t *testing.T) {
 	// Raw fork sentinel as RoundTrip emits it (%w), then the reflector List wrap (%w).
 	roundTripWrapped := fmt.Errorf("getting credentials: %w", execfork.ErrAcquireDisallowed)
 	listWrapped := fmt.Errorf("failed to list pods: %w", roundTripWrapped)

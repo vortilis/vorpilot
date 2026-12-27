@@ -61,7 +61,7 @@ func TestProbeExecInteractive(t *testing.T) {
 			wantInteractive: true,
 		},
 		{
-			// S1 basename: full-path interactive plugin classifies LikelyInteractive
+			// By basename: a full-path interactive plugin classifies LikelyInteractive
 			// and keeps InteractiveMode (shares the data-path Authenticator).
 			name:            "full-path kubelogin --login=interactive shares data-path",
 			exec:            &clientcmdapi.ExecConfig{Command: "/opt/homebrew/bin/kubelogin", Args: []string{"get-token", "--login=interactive"}},

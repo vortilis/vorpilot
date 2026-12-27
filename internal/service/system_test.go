@@ -3,6 +3,7 @@ package service
 
 import (
 	"context"
+	"runtime"
 	"testing"
 
 	pbv1 "vortilis.com/vorpilot/gen/go/scout/v1"
@@ -23,20 +24,14 @@ func newTestLogger(t *testing.T) *logger.Logger {
 	return log
 }
 
-// TestGetVersion_ReportsTheGoVersionTheBuildSet verifies GetVersion answers
-// with the Go version the build set, not the runtime's (which an obfuscating
-// build reports as "unknown").
-func TestGetVersion_ReportsTheGoVersionTheBuildSet(t *testing.T) {
-	previous := version.GoVersion
-	version.GoVersion = "go1.99.1"
-	t.Cleanup(func() { version.GoVersion = previous })
-
+// TestGetVersion verifies GetVersion answers with the build's version and Go.
+func TestGetVersion(t *testing.T) {
 	resp, err := NewSystemService(newTestLogger(t), nil).GetVersion(context.Background(), &pbv1.GetVersionRequest{})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if resp.GoVersion != "go1.99.1" {
-		t.Errorf("GoVersion: expected the build's go1.99.1, got %q", resp.GoVersion)
+	if resp.Version != version.Version || resp.GoVersion != runtime.Version() {
+		t.Errorf("GetVersion = %q, %q; want %q, %q", resp.Version, resp.GoVersion, version.Version, runtime.Version())
 	}
 }
 

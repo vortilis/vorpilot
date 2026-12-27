@@ -6,7 +6,7 @@
  * namespace" editor, validation, chips with removal, added namespaces that are
  * not accessible listed apart, "Refresh access"), the scope read when the
  * selector opens, the full list of a user who may list namespaces with the
- * unreadable ones marked (R10), and on Server: no editor, unlisted namespaces
+ * unreadable ones marked, and on Server: no editor, unlisted namespaces
  * marked by unlistedNoAccess, Scout's problem shown. The component and
  * useNamespaceScope run for real over the real namespaceScopeStore; Scout is a
  * mocked client.
@@ -261,7 +261,7 @@ describe('NamespaceSelector — limited namespace scope', () => {
     expect(client.getNamespaceScope).toHaveBeenCalledWith('c1', true)
   })
 
-  it('R18: a namespace list change re-reads the scope once, after it settles', async () => {
+  it('a namespace list change re-reads the scope once, after it settles', async () => {
     ctx.namespacesLimited.value = true
     ctx.namespaces.value = ['team-a']
     const wrapper = await mountSelector()
@@ -284,7 +284,7 @@ describe('NamespaceSelector — limited namespace scope', () => {
     }
   })
 
-  it('F6: a recomputed list with the same names does not re-read the scope', async () => {
+  it('a recomputed list with the same names does not re-read the scope', async () => {
     ctx.namespacesLimited.value = true
     ctx.namespaces.value = ['team-a']
     const wrapper = await mountSelector()
@@ -302,7 +302,7 @@ describe('NamespaceSelector — limited namespace scope', () => {
     }
   })
 
-  it('F3: a user with full rights opening the selector costs no scope evaluation', async () => {
+  it('a user with full rights opening the selector costs no scope evaluation', async () => {
     ctx.namespaces.value = ['default', 'team-a']
     const wrapper = await mountSelector()
     await openPopover(wrapper)
@@ -310,7 +310,7 @@ describe('NamespaceSelector — limited namespace scope', () => {
     expect(client.setNamespaceScope).not.toHaveBeenCalled()
   })
 
-  it('R10: a user who may list namespaces but read a kind only in some sees the full list with unreadable ones marked', async () => {
+  it('a user who may list namespaces but read a kind only in some sees the full list with unreadable ones marked', async () => {
     ctx.namespaces.value = ['team-a', 'team-x']
     // A table of the cluster is served from the readable namespaces.
     const cache = useClusterCacheStore()
@@ -346,7 +346,7 @@ describe('NamespaceSelector — Server', () => {
     expect(client.setNamespaceScope).not.toHaveBeenCalled()
   })
 
-  it('R1: namespaces missing from the scope are marked only when Scout says unlisted ones are unreadable', async () => {
+  it('namespaces missing from the scope are marked only when Scout says unlisted ones are unreadable', async () => {
     platform.desktop = false
     ctx.namespaces.value = ['team-a', 'team-x']
     const cache = useClusterCacheStore()
@@ -360,7 +360,7 @@ describe('NamespaceSelector — Server', () => {
     expect(wrapper.find('[data-value="team-a"] [aria-label="No access"]').exists()).toBe(false)
     wrapper.unmount()
 
-    // A group with cluster-wide view: nothing is marked (review 1, R1).
+    // A group with cluster-wide view: nothing is marked.
     setActivePinia(createPinia())
     const fresh = useClusterCacheStore()
     fresh.getResourceSlot('c1', 'core/v1/secrets/ns:*').scope = { kind: 'NAMESPACES', namespaces: [], truncated: false }

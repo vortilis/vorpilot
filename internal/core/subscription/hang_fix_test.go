@@ -1,11 +1,9 @@
-// Package subscription - Unit tests for subscription hang / deadlock fix
-//
-// Tests for all 5 bugs fixed in the subscription-hang-fix feature:
-// - Bug #1: HasSynced timeout → STATE_ERROR + cancel
-// - Bug #2: Heartbeat from STATE_SYNCHRONIZING
-// - Bug #3: sendBulkSyncEvent failure → cancel + ctx guard
-// - Bug #4: TrySendEvent drop handling (data race fix + rate-limited logging)
-// - Bug #5: Event loop ok flag check on closed channel
+// Package subscription - unit tests that a subscription never hangs:
+// - HasSynced timeout → STATE_ERROR + cancel
+// - Heartbeat from STATE_SYNCHRONIZING
+// - sendBulkSyncEvent failure → cancel + ctx guard
+// - TrySendEvent drop handling (no data race, rate-limited logging)
+// - Event loop ok flag check on closed channel
 package subscription
 
 import (
@@ -48,7 +46,7 @@ func newTestLogger(t *testing.T) *logpkg.Logger {
 }
 
 // ============================================================================
-// BUG #1: HasSynced timeout → STATE_ERROR + cancel
+// HasSynced timeout → STATE_ERROR + cancel
 // ============================================================================
 
 func TestHasSyncedTimeout_TransitionsToError(t *testing.T) {
@@ -156,7 +154,7 @@ func TestHasSyncedTimeout_CancelUnblocksDone(t *testing.T) {
 }
 
 // ============================================================================
-// BUG #2: Heartbeat from STATE_SYNCHRONIZING
+// Heartbeat from STATE_SYNCHRONIZING
 // ============================================================================
 
 func TestManageHeartbeat_StartsFromSynchronizing(t *testing.T) {
@@ -250,7 +248,7 @@ func TestManageHeartbeat_StopsOnError(t *testing.T) {
 }
 
 // ============================================================================
-// BUG #3: sendBulkSyncEvent failure → cancel + ctx guard
+// sendBulkSyncEvent failure → cancel + ctx guard
 // ============================================================================
 
 func TestPerformBulkSyncCycle_BulkSyncStartFailure_CancelsSubscription(t *testing.T) {
@@ -431,7 +429,7 @@ func mi_empty(t *testing.T) *informer.ManagedInformer {
 }
 
 // ============================================================================
-// BUG #4: TrySendEvent drop handling
+// TrySendEvent drop handling
 // ============================================================================
 
 func TestTrySendEvent_FullBuffer_IncrementsDropCounter(t *testing.T) {
@@ -534,7 +532,7 @@ func TestDropWarnRateLimit(t *testing.T) {
 }
 
 // ============================================================================
-// BUG #5: Event loop ok check on closed channel
+// Event loop ok check on closed channel
 // ============================================================================
 
 func TestEventLoop_ClosedChannel_GracefulExit(t *testing.T) {

@@ -148,7 +148,7 @@ func TestServerNamespaceScope_TheGroupsSetsNamespaces(t *testing.T) {
 	scope, err := svc.GetNamespaceScope(visUserCtx(), &pbv1.GetNamespaceScopeRequest{ClusterId: "prod"})
 	require.NoError(t, err)
 	// public binds every authenticated user but grants nothing readable: its
-	// name is not the caller's to learn (N12). open-read does grant: kept.
+	// name is not the caller's to learn. open-read does grant: kept.
 	assert.Equal(t, []string{"open-read", "team-a", "team-b"}, names(scope))
 	state, _ := stateOf(scope, "team-a")
 	assert.Equal(t, pbv1.NamespaceAccessState_NAMESPACE_ACCESS_STATE_ACCESSIBLE, state)

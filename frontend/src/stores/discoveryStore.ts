@@ -154,8 +154,8 @@ export const useDiscoveryStore = defineStore('discovery', () => {
     lastEventTime = Date.now()
     heartbeatInterval = setInterval(() => {
       const silentDuration = Date.now() - lastEventTime
-      // FIX #3: removed `&& status.value === 'ready'` guard.
-      // Heartbeat must trigger reconnect even when status is 'loading' --
+      // No `&& status.value === 'ready'` guard here: the
+      // heartbeat must trigger reconnect even when status is 'loading' --
       // otherwise a hang during initial subscription is never detected.
       // Safe: lastEventTime is reset to Date.now() in startHeartbeat(),
       // which is called from doSubscribe(), so the HEARTBEAT_TIMEOUT
@@ -188,8 +188,7 @@ export const useDiscoveryStore = defineStore('discovery', () => {
    * `undefined` — it bought one microtask and no ordering whatsoever. What that
    * microtask did buy was a scheduler yield between reading and writing
    * `unsubscribe`, which let two concurrent callers each blind-write the field
-   * and strand a live stream with no reference to it (2 orphans in 1169 cycles
-   * over 26h in production).
+   * and strand a live stream with no reference to it.
    *
    * Nor is the ordering needed. Stop targets one subscription by UUID
    * (backend/discovery.go), so overlapping Stop(old)/Watch(new) is safe by

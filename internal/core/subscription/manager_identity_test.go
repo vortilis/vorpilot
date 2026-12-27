@@ -217,7 +217,7 @@ func requireFromOwnCache(t *testing.T, sub *Subscription, cache *informer.Manage
 	assert.NotSame(t, cached, objects[0], "the shared cache object itself was sent, not a copy")
 }
 
-// U5: the stream's informer identity follows the impersonation decision —
+// The stream's informer identity follows the impersonation decision —
 // without a Server registry, every group of the token as the user (never
 // the identity of whoever created a shared informer).
 func TestSubscribe_KeyFollowsTheImpersonationDecision(t *testing.T) {
@@ -356,7 +356,7 @@ func TestSubscribe_ServerKeysByRBACNamedGroups(t *testing.T) {
 	assert.Contains(t, aliceOwn.GetKey(), "/p:")
 }
 
-// U6: node metrics fan-out — the subscription whose own cache lacks the node
+// Node metrics fan-out — the subscription whose own cache lacks the node
 // gets nothing, even though a ServiceAccount (hash-less) informer holds it;
 // the one whose cache holds it gets a copy of its own cache's object.
 func TestFanOut_NodeMetricsOnlyToSubscriptionsWhoseCacheHoldsTheNode(t *testing.T) {
@@ -374,7 +374,7 @@ func TestFanOut_NodeMetricsOnlyToSubscriptionsWhoseCacheHoldsTheNode(t *testing.
 	assert.Empty(t, drainedNames(refused), "a ServiceAccount-read node reached a subscription that may not see it")
 }
 
-// U6: a subscription listed before its own cache is published (Subscribe
+// A subscription listed before its own cache is published (Subscribe
 // wires enrichers, then GetOrCreate) gets nothing — not the ServiceAccount's
 // object.
 func TestFanOut_NothingBeforeTheOwnCacheIsPublished(t *testing.T) {
@@ -388,7 +388,7 @@ func TestFanOut_NothingBeforeTheOwnCacheIsPublished(t *testing.T) {
 	assert.Empty(t, drainedNames(pending))
 }
 
-// U6: namespaces — the update comes from the subscriber's own cache (a
+// Namespaces — the update comes from the subscriber's own cache (a
 // deployment that tells users apart usually has no hash-less namespaces
 // informer at all), never from a
 // ServiceAccount informer that holds the namespace.
@@ -407,7 +407,7 @@ func TestFanOut_NamespaceMetricsFromTheSubscribersCache(t *testing.T) {
 	assert.Empty(t, drainedNames(refused))
 }
 
-// U6: workloads.
+// The same for workloads.
 func TestFanOut_WorkloadMetricsOnlyFromTheSubscribersCache(t *testing.T) {
 	manager, pool := newIdentityManager(t, true)
 	syncedInformer(t, pool, "c1", "deployments", "default", "") // a ServiceAccount informer that holds d1
@@ -423,7 +423,7 @@ func TestFanOut_WorkloadMetricsOnlyFromTheSubscribersCache(t *testing.T) {
 	assert.Empty(t, drainedNames(refused))
 }
 
-// U6: endpoints → services.
+// The same for endpoints → services.
 func TestFanOut_EndpointChangeOnlyFromTheSubscribersCache(t *testing.T) {
 	manager, pool := newIdentityManager(t, true)
 	syncedInformer(t, pool, "c1", "services", "default", "") // a ServiceAccount informer that holds s1
@@ -439,7 +439,7 @@ func TestFanOut_EndpointChangeOnlyFromTheSubscribersCache(t *testing.T) {
 	assert.Empty(t, drainedNames(refused))
 }
 
-// U6: METRICS_UPDATE of pods carries only pods the subscription's cache holds.
+// METRICS_UPDATE of pods carries only pods the subscription's cache holds.
 func TestMetricsPolled_OnlyPodsInTheSubscribersCache(t *testing.T) {
 	manager, pool := newIdentityManager(t, true)
 	sub := fanOutSubscription(t, manager, "pods", "pods", "", syncedInformer(t, pool, "c1", "pods", "", "user-a"))
@@ -455,7 +455,7 @@ func TestMetricsPolled_OnlyPodsInTheSubscribersCache(t *testing.T) {
 	assert.Equal(t, []string{"default/p1"}, batchPodNames(stream.sentMessages[0]), "metrics of a pod outside the subscriber's cache were sent")
 }
 
-// U6: the same for the METRICS_UPDATE that follows a metrics-server
+// The same for the METRICS_UPDATE that follows a metrics-server
 // restoration (that path used to filter by namespace only).
 func TestMetricsRestored_OnlyPodsInTheSubscribersCache(t *testing.T) {
 	sm := testSubscriptionManager()

@@ -157,7 +157,7 @@ func TestOfferSwap_ReleasesExactlyOnce(t *testing.T) {
 	assert.EqualValues(t, 0, second.GetRefCount(), "and never twice")
 }
 
-// Audit P1-1: a swap offered while the subscription is still setting up is
+// A swap offered while the subscription is still setting up is
 // released when the handler ends, whatever path it ends on.
 func TestSubscriptionEventHandler_ReleasesAPendingSwap(t *testing.T) {
 	manager, pool := newIdentityManager(t, false)
@@ -175,7 +175,7 @@ func TestSubscriptionEventHandler_ReleasesAPendingSwap(t *testing.T) {
 	assert.EqualValues(t, 0, pending.GetRefCount(), "the handler ended: the offered informer is released")
 }
 
-// Audit P3-A: an error callback racing the retirement either acts before it
+// An error callback racing the retirement either acts before it
 // or not at all — never a timeout close after it.
 func TestRetire_RacesErrorCallbacks(t *testing.T) {
 	sm := setupBatchTestManager(t)

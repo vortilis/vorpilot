@@ -294,7 +294,7 @@ func TestNodeMetricsEnricher_GetMetrics_Ready(t *testing.T) {
 	}
 
 	// Nested generic maps present alongside the 12 flat keys.
-	// Type is map[string]any (string leaves) — the structpb-safe emission type (P3-1).
+	// Type is map[string]any (string leaves) — the structpb-safe emission type.
 	for _, nested := range []string{"requests", "limits", "allocatable"} {
 		m, ok := result[nested].(map[string]any)
 		if !ok {

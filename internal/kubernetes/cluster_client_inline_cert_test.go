@@ -1,19 +1,15 @@
-// cluster_client_inline_cert_test.go — AUGMENTED coverage, on top of the
-// baseline contract cases in cluster_client_transport_test.go. It exists as a SEPARATE
-// file on purpose: the baseline file is closed to additions and augmentation goes here.
-//
-// What it closes, measured with `go test ./... -coverprofile`: the only
-// in-scope statements of the fix that no baseline case reaches.
+// cluster_client_inline_cert_test.go — the two branches of inlineClientCertFiles
+// that no case of cluster_client_transport_test.go reaches.
 //
 //  1. inlineClientCertFiles' PRE-POPULATED-DATA guard (cluster_client.go). The
-//     baseline TestExecCertMode_EagerCertDataSurvivesTickInlining asserts the same
+//     case TestExecCertMode_EagerCertDataSurvivesTickInlining there asserts the same
 //     invariant END-TO-END, but it cannot execute this branch: the eager exec path
 //     writes CertData DOWNSTREAM of the raw builder (exec_resolve.go), so by
 //     the time the guard would matter the helper has already run with empty Data.
 //     The guard is what makes that ordering safe if the two ever swap, and it was
 //     never executed by any test.
 //  2. inlineClientCertFiles' KEY-file read failure (cluster_client.go). The
-//     baseline covers the CERT-file failure only; the key arm has its own WARN with a
+//     cases there cover the CERT-file failure only; the key arm has its own WARN with a
 //     different field name (key_file) and its own error text, and the rule that the WARN must
 //     name the offending path applies to it identically.
 //
@@ -40,8 +36,8 @@ import (
 )
 
 // warnCapturingCM returns a ClusterManager whose logger writes WARN records to a file,
-// plus a reader for what was logged. Mirrors the pattern the baseline file uses inline
-// (cluster_client_transport_test.go, the unreadable-cert case) — factored out here
+// plus a reader for what was logged. Mirrors what the unreadable-cert case does inline
+// (cluster_client_transport_test.go) — factored out here
 // because two cases in this file need it.
 func warnCapturingCM(t *testing.T, clusterID string) (*ClusterManager, func() string) {
 	t.Helper()

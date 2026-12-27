@@ -127,8 +127,8 @@ func newSkipFixtureCM(t *testing.T) (cm *ClusterManager, logPath string, assertR
 	return cm, logPath, assertRouting
 }
 
-// TestPassSkips_SkippedClusterIsNamedWithReason is the case the whole issue is
-// about: the pass that drops a cluster now says WHICH cluster and WHY, in one
+// TestPassSkips_SkippedClusterIsNamedWithReason is the main
+// case: the pass that drops a cluster now says WHICH cluster and WHY, in one
 // record, at Info.
 //
 // ⚠️ MUTATION-VERIFIED. Mutation: delete `skips.add(clusterID, reason)` from the
@@ -349,7 +349,7 @@ func TestPassSkips_ForcedPassDispatchesCooldownCluster(t *testing.T) {
 	cm, logPath, _ := newSkipFixtureCM(t)
 
 	// ANTI-VACUITY PIN. assertRouting() is deliberately NOT used here: it asserts the
-	// PRE-O2 routing ("only full-ctx may be full-validated"), and the whole point of
+	// routing of an unforced pass ("only full-ctx may be full-validated"), and the whole point of
 	// this case is that skipFixtureCtx now joins the full bucket on a FORCED pass — so
 	// it fails by construction on a correct implementation. The property that actually
 	// needs pinning is that the fixture still places the cluster on arm 4 and nowhere
@@ -389,7 +389,7 @@ func TestPassSkips_InitialPassDispatchesCooldownCluster(t *testing.T) {
 
 // TestPassSkips_PeriodicPassStillSkipsCooldownCluster is what makes the kind split
 // FALSIFIABLE. Without it, an implementation that dispatched on EVERY kind would pass
-// both cases above and would silently be variant B — no limiter at all on the expiry
+// both cases above and would silently have no limiter at all on the expiry
 // path. PERIODIC is the background cadence and its full-skip behaviour is unchanged.
 func TestPassSkips_PeriodicPassStillSkipsCooldownCluster(t *testing.T) {
 	cm, logPath, assertRouting := newSkipFixtureCM(t)

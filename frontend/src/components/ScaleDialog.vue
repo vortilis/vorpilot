@@ -69,7 +69,7 @@ const MAX_REPLICAS = 100
 // Replica count input
 const newReplicas = ref(0)
 
-// Input ref for auto-focus (B2: focus on input field, not confirm button)
+// Input ref for auto-focus (on the input field, not the confirm button)
 const inputRef = ref<ComponentPublicInstance | null>(null)
 
 // Safe timeout with auto-cleanup on unmount
@@ -112,7 +112,7 @@ watch(() => props.open, (open) => {
     // Set smart default
     newReplicas.value = smartDefault.value
 
-    // Focus input field and select text (B2: user can immediately type new value)
+    // Focus input field and select text (user can immediately type new value)
     focusTimeout.set(() => {
       const el = inputRef.value?.$el as HTMLInputElement | undefined
       if (el) {

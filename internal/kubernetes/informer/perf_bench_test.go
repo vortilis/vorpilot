@@ -1,5 +1,5 @@
 // perf_bench_test.go — benchmarks of the paths the compact cache
-// changes, comparable stage to stage without a stand. A synthetic pod list
+// touches, comparable from one version to the next without a cluster. A synthetic pod list
 // (several containers, env, probes, volumes, managedFields) stands in for a
 // cluster; run with -benchmem.
 //

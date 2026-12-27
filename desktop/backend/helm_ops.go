@@ -1,5 +1,5 @@
 /**
- * helm_ops.go - VorP backend wrapper for the HelmService operations: the plan
+ * helm_ops.go - Desktop backend wrapper for the HelmService operations: the plan
  * of an operation and the values and chart-upgrade previews (unary) and the
  * operation itself (rollback, uninstall, values or chart upgrade, the mapping
  * of APIs the cluster no longer serves), streamed as

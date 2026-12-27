@@ -25,7 +25,7 @@ export class StreamSaverSink implements ChunkSink {
 
   constructor(fileName: string) {
     // Self-hosted MITM page — required for Service Worker registration.
-    // Use BASE_URL for deployments under a subpath (e.g. /vorp/).
+    // Use BASE_URL for deployments under a subpath (e.g. /vorpilot/).
     streamSaver.mitm = `${import.meta.env.BASE_URL}mitm.html`
 
     const fileStream = streamSaver.createWriteStream(fileName)

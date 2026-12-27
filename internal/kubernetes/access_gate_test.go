@@ -30,7 +30,7 @@ import (
 
 const gateTestAdminGroup = "scout-admins"
 
-// fakeAccessGate follows the AccessGate contract the production gate (T6)
+// fakeAccessGate follows the AccessGate contract the production gate
 // implements: no OIDC identity → visible, admin group → visible, otherwise the
 // configured outcome per cluster ID (missing = invisible).
 type fakeAccessGate struct {

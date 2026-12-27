@@ -5,7 +5,7 @@
  * - 4 themes: dark (default), light, monokai, dracula
  * - Switched via data-theme attribute on <html>
  * - Uses oklch colors for shadcn-vue compatibility
- * - VorP semantic tokens mapped to shadcn variables
+ * - Semantic tokens mapped to shadcn variables
  */
 @import "tailwindcss";
 @config "../../tailwind.config.ts";
@@ -59,7 +59,7 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 
-  /* VorP semantic tokens */
+  /* Semantic tokens */
   --color-surface-primary: var(--background);
   --color-surface-secondary: var(--muted);
   --color-surface-elevated: var(--card);
@@ -127,7 +127,7 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
-  /* VorP status colors (light) */
+  /* Status colors (light) */
   --status-success: oklch(0.7 0.15 145);
   --status-warning: oklch(0.75 0.15 60);
   --status-error: oklch(0.6 0.2 25);
@@ -180,7 +180,7 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
-  /* VorP status colors (dark) */
+  /* Status colors (dark) */
   --status-success: oklch(0.75 0.18 162);
   --status-warning: oklch(0.8 0.15 85);
   --status-error: oklch(0.65 0.25 25);
@@ -232,7 +232,7 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(85.61% 0.00218 14.747);
-  /* VorP status colors (light) */
+  /* Status colors (light) */
   --status-success: oklch(0.7 0.15 145);
   --status-warning: oklch(0.75 0.15 60);
   --status-error: oklch(0.6 0.2 25);
@@ -286,7 +286,7 @@
   --sidebar-accent-foreground: oklch(0.95 0.01 100);
   --sidebar-border: oklch(0.35 0.02 85);
   --sidebar-ring: oklch(0.8 0.22 128);
-  /* VorP status colors (monokai) */
+  /* Status colors (monokai) */
   --status-success: oklch(0.8 0.22 128);
   --status-warning: oklch(0.85 0.15 85);
   --status-error: oklch(0.65 0.28 350);
@@ -338,7 +338,7 @@
   --sidebar-accent-foreground: oklch(0.95 0.01 280);
   --sidebar-border: oklch(0.4 0.04 270);
   --sidebar-ring: oklch(0.75 0.2 300);
-  /* VorP status colors (dracula) */
+  /* Status colors (dracula) */
   --status-success: oklch(0.75 0.22 150);
   --status-warning: oklch(0.85 0.18 60);
   --status-error: oklch(0.65 0.25 15);

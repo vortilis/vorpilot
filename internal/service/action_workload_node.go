@@ -43,7 +43,6 @@ import (
 //   - InvalidArgument: Missing or invalid required fields
 //   - NotFound: No workloads matched selector
 //   - Internal: Kubernetes API errors or handler failures
-//   - Unimplemented: Action not yet implemented (RESTART, SET_IMAGE, SET_ENV in Week 1)
 //
 // The operation uses continue-on-error approach:
 // Failed workloads don't abort the entire operation.
@@ -206,7 +205,6 @@ func validateResumeParams(p *pbv1.ResumeParams) error {
 //   - InvalidArgument: Missing or invalid required fields
 //   - NotFound: No nodes matched selector
 //   - Internal: Kubernetes API errors or handler failures
-//   - Unimplemented: DRAIN action (Week 2 implementation)
 //
 // The operation uses continue-on-error approach:
 // Failed nodes don't abort the entire operation.
@@ -286,8 +284,7 @@ func (s *ActionService) validateNodeActionRequest(req *pbv1.NodeActionRequest) e
 		// No additional validation needed
 
 	case pbv1.NodeActionRequest_DRAIN:
-		// DRAIN requires drain_options (Week 2 implementation)
-		// For now, just log a warning if options are missing
+		// DRAIN without drain_options is only logged
 		if req.DrainOptions == nil {
 			s.logger.TypedWithFields(logpkg.LogTypeGRPC, map[string]any{
 				"cluster_id": req.ClusterId,

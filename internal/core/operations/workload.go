@@ -435,8 +435,8 @@ func targetWorkloadsError(err error, clusterID string) error {
 // Validation rules:
 //   - SCALE: scale params required
 //   - RESTART: no params required (but ReplicaSet not allowed)
-//   - SET_IMAGE: image params required (Week 3)
-//   - SET_ENV: env params required (Week 4)
+//   - SET_IMAGE: image params required
+//   - SET_ENV: env params required
 //   - SUSPEND: params optional; RESUME: params optional, default_replicas >= 0
 func (wh *WorkloadHandler) validateActionParams(req *pbv1.WorkloadActionRequest) error {
 	switch req.Action {
@@ -456,13 +456,11 @@ func (wh *WorkloadHandler) validateActionParams(req *pbv1.WorkloadActionRequest)
 		}
 
 	case pbv1.WorkloadActionType_SET_IMAGE:
-		// Week 3: SET_IMAGE validation
 		if req.GetImage() == nil {
 			return status.Error(codes.InvalidArgument, "image params required for SET_IMAGE action")
 		}
 
 	case pbv1.WorkloadActionType_SET_ENV:
-		// Week 4: SET_ENV validation
 		if req.GetEnv() == nil {
 			return status.Error(codes.InvalidArgument, "env params required for SET_ENV action")
 		}
