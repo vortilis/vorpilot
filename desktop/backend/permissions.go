@@ -5,7 +5,7 @@
  * - GetAllPermissions: the full report, or some of its namespaces
  * - GetPermissionsSummary: quick cluster-scope only
  * - CheckCreateAccess: may the caller create one resource type in one
- *   namespace (the create form) — one review, no licence feature
+ *   namespace (the create form) — one review, no license feature
  */
 package backend
 

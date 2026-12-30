@@ -2,7 +2,7 @@
 // cluster's TLS and a user's credentials, and what is wrong with them, with
 // no secret in it.
 //
-// Certificates (public by nature) are summarised: subject, organizations (the
+// Certificates (public by nature) are summarized: subject, organizations (the
 // Kubernetes groups of a client certificate), issuer, the earliest expiry. A
 // token is decoded only for its JWT claims (iss, sub, exp; never verified,
 // never shown). Keys, passwords, auth-provider values and the token itself
@@ -88,7 +88,7 @@ type KubeconfigViewUser struct {
 	Used            bool     `json:"used"`
 }
 
-// KubeconfigViewCertificate summarises a PEM bundle by its first certificate.
+// KubeconfigViewCertificate summarizes a PEM bundle by its first certificate.
 type KubeconfigViewCertificate struct {
 	CommonName    string   `json:"commonName"`
 	Organizations []string `json:"organizations"`
@@ -234,7 +234,7 @@ func userAuthKind(u *clientcmdapi.AuthInfo) string {
 	}
 }
 
-// clientCertificate summarises u's client certificate and checks it has its key.
+// clientCertificate summarizes u's client certificate and checks it has its key.
 func (b *kubeconfigViewBuilder) clientCertificate(view *KubeconfigViewUser, u *clientcmdapi.AuthInfo) []credentialIssue {
 	hasCertificate := len(u.ClientCertificateData) > 0 || u.ClientCertificate != ""
 	hasKey := len(u.ClientKeyData) > 0 || u.ClientKey != ""
@@ -255,7 +255,7 @@ func (b *kubeconfigViewBuilder) clientCertificate(view *KubeconfigViewUser, u *c
 	return append(issues, certificateIssues...)
 }
 
-// bearerToken summarises u's static token and checks its token file.
+// bearerToken summarizes u's static token and checks its token file.
 func (b *kubeconfigViewBuilder) bearerToken(view *KubeconfigViewUser, u *clientcmdapi.AuthInfo) []credentialIssue {
 	var issues []credentialIssue
 	if u.Token != "" {
@@ -271,7 +271,7 @@ func (b *kubeconfigViewBuilder) bearerToken(view *KubeconfigViewUser, u *clientc
 	return issues
 }
 
-// certificate summarises a PEM source — data, else file — named what in
+// certificate summarizes a PEM source — data, else file — named what in
 // messages; nil without either. role decides which expiry counts.
 func (b *kubeconfigViewBuilder) certificate(what string, role certificateRole, data []byte, file string) (*KubeconfigViewCertificate, []credentialIssue) {
 	if len(data) == 0 && file == "" {
@@ -337,7 +337,7 @@ func readCertificateSource(data []byte, file string) certificateSummary {
 	return summary
 }
 
-// parseCertificates summarises the CERTIFICATE blocks of a PEM bundle; the
+// parseCertificates summarizes the CERTIFICATE blocks of a PEM bundle; the
 // view's NotAfter is left to the caller, who knows the bundle's role.
 func parseCertificates(data []byte) (certificateSummary, error) {
 	var summary certificateSummary

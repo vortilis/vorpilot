@@ -4,7 +4,7 @@
  * Coverage:
  * - Desktop: "VorPilot · vX" — no edition label, lock or trial badge; the
  *   text leads to Settings → About → What's new
- * - Server: useAppEdition's edition label ("CE" for the core alone, an
+ * - Server: useAppEdition's edition label ("Server CE" for the core alone, an
  *   extension's own otherwise), or the edition source's footer label in its
  *   tone (a trial's days left come from the extension's edition source,
  *   tested there)
@@ -21,7 +21,7 @@ const mockEditionState = reactive<{
   editionLabel: string
   footerLabel: { text: string; tone: FooterTone } | null
 }>({
-  editionLabel: 'CE',
+  editionLabel: 'Server CE',
   footerLabel: null,
 })
 
@@ -49,7 +49,7 @@ const version = `v${import.meta.env.VITE_APP_VERSION ?? 'dev'}`
 
 beforeEach(() => {
   platform.desktop = false
-  mockEditionState.editionLabel = 'CE'
+  mockEditionState.editionLabel = 'Server CE'
   mockEditionState.footerLabel = null
 })
 
@@ -57,7 +57,7 @@ function mountFooter() {
   return mount(SidebarVersionFooter)
 }
 
-describe('Desktop (free, no licence)', () => {
+describe('Desktop (free, no license)', () => {
   beforeEach(() => {
     platform.desktop = true
     mockEditionState.editionLabel = ''
@@ -82,10 +82,10 @@ describe('Desktop (free, no licence)', () => {
 })
 
 describe('Server editionLabel', () => {
-  test('"CE" → "VorPilot CE · vX"', () => {
+  test('"Server CE" → "VorPilot Server CE · vX"', () => {
     const footer = mountFooter()
-    expect(footer.text()).toContain(`VorPilot CE · ${version}`)
-    expect(footer.get('span').attributes('title')).toBe(`VorPilot CE · ${version}`)
+    expect(footer.text()).toContain(`VorPilot Server CE · ${version}`)
+    expect(footer.get('span').attributes('title')).toBe(`VorPilot Server CE · ${version}`)
   })
 
   test('an extension\'s label is shown as given', () => {

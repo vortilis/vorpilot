@@ -66,7 +66,7 @@ func TestCurrentSupportFinding(t *testing.T) {
 	require.Equal(t, SeverityInfo, finding.Severity)
 	require.Contains(t, finding.Detail, "maintenance support lasts until")
 
-	// AKS 1.31: the second phase's end is unknown — no judgement.
+	// AKS 1.31: the second phase's end is unknown — no judgment.
 	aks := support.Product(productAKS)
 	_, ok = currentSupportFinding(aks, release(aks, "1.31"), time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
 	require.False(t, ok)

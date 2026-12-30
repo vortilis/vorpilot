@@ -97,13 +97,13 @@ func (e *portForwardExtension) PortForward(deps PortForwardDeps) (PortForwardRun
 	return e.runtime, e.err
 }
 
-// licensedPortForwardExtension also provides a Licence.
+// licensedPortForwardExtension also provides a License.
 type licensedPortForwardExtension struct {
 	portForwardExtension
-	licence *testLicence
+	license *testLicense
 }
 
-func (e *licensedPortForwardExtension) Licence(LicenceDeps) (Licence, error) { return e.licence, nil }
+func (e *licensedPortForwardExtension) License(LicenseDeps) (License, error) { return e.license, nil }
 
 // extensionRole is a process role the core does not know; an extension may
 // claim it (AppRoleProvider).
@@ -311,8 +311,8 @@ func TestNewWithConfigAndExtension_PortForwardRuntimeLifecycle(t *testing.T) {
 	}
 	deps := ext.deps[0]
 	if deps.Config != cfg || deps.Sessions != application.sessionManager || deps.SessionService != application.sessionService ||
-		deps.Log == nil || deps.Licence != nil {
-		t.Fatalf("PortForwardDeps = %+v, want the App's config, sessions, session service and logger, no licence", deps)
+		deps.Log == nil || deps.License != nil {
+		t.Fatalf("PortForwardDeps = %+v, want the App's config, sessions, session service and logger, no license", deps)
 	}
 	if application.portForwardRuntime != PortForwardRuntime(runtime) {
 		t.Fatal("the App does not hold the provider's runtime")
@@ -364,14 +364,14 @@ func (e *failingWireExtension) Prepare(PrepareDeps) (Instance, error) {
 	return failingWireInstance{}, nil
 }
 
-// A construction error after the runtime was built releases it: the licence's
+// A construction error after the runtime was built releases it: the license's
 // RegisterServices and the extension's Wire.
 func TestNewWithConfigAndExtension_ConstructionErrorStopsTheRuntime(t *testing.T) {
 	for name, build := range map[string]func(*fakePortForwardRuntime) Extension{
 		"RegisterServices": func(runtime *fakePortForwardRuntime) Extension {
 			return &licensedPortForwardExtension{
 				portForwardExtension: portForwardExtension{runtime: runtime},
-				licence:              &testLicence{registerErr: errors.New("register refused")},
+				license:              &testLicense{registerErr: errors.New("register refused")},
 			}
 		},
 		"Wire": func(runtime *fakePortForwardRuntime) Extension {

@@ -1,5 +1,5 @@
 // clusters_test.go — coverage for the buildClusterInfo pure helper, its catalog
-// fields and enum normalisation, plus buildValidationProgress.
+// fields and enum normalization, plus buildValidationProgress.
 //
 // What this file tests:
 //   - buildClusterInfo maps the Scout cluster reason enum onto the

@@ -193,7 +193,7 @@ export const RELEASES: readonly ReleaseEntry[] = [
       },
     ],
     also: [
-      'Azure kubelogin sign-in modes are recognised however the flag is written',
+      'Azure kubelogin sign-in modes are recognized however the flag is written',
       'GKE: a step to clear the sign-in plugin\'s token cache when a new sign-in is still rejected',
       'A Service\'s endpoints follow an EndpointSlice moved to another Service',
       'After a reload, the previous page stops its data streams within seconds',

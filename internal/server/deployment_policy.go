@@ -1,9 +1,9 @@
 // deployment_policy.go declares the deployment-wide admission the server takes
-// from outside: an extension's licence — a standalone server
+// from outside: an extension's license — a standalone server
 // without one serves nothing. The free core (Desktop, Server CE) sets no
 // policy; Server CE has no remote port-forward because no provider exists. The
 // server only chains the policy's interceptors and closes every stream when
-// the deployment becomes blocked; it knows nothing about licences.
+// the deployment becomes blocked; it knows nothing about licenses.
 package server
 
 import "google.golang.org/grpc"

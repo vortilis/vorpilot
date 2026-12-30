@@ -15,7 +15,7 @@ func TestNewForApp_RealUpdaterWithARepository(t *testing.T) {
 	if !NewBinding(u, "1.0.0").Enabled() {
 		t.Fatal("binding over a real updater must report Enabled")
 	}
-	// Check() is not called — it would make a network request; its behaviour
+	// Check() is not called — it would make a network request; its behavior
 	// is covered by the updater package tests.
 }
 

@@ -1,10 +1,10 @@
 // engine_cooldown_state_safety_test.go — the STATE-SAFETY half of the cooldown
-// state machine, as opposed to engine_cooldown_test.go's BEHAVIOUR half.
+// state machine, as opposed to engine_cooldown_test.go's BEHAVIOR half.
 //
 // The cooldown TTL turned one guarded map[string]bool into two pieces of shared mutable state —
 // a deadline map and an episode generation counter — both read and written under killMu
 // from three different goroutines: the caller, the fork's SetNewCmd closure, and the
-// detect-timer AfterFunc. Behaviour tests exercise the state machine one call at a time and
+// detect-timer AfterFunc. Behavior tests exercise the state machine one call at a time and
 // would stay green through a lock that was dropped, a map that was forgotten in
 // ForgetCluster, or an option that left the clock nil. What is pinned here:
 //
@@ -156,7 +156,7 @@ func TestEngine_Cooldown_ForgetDropsEveryPerClusterMap(t *testing.T) {
 //
 // The TTL change replaced a bool with a deadline that is COMPARED against e.now() on the read
 // path, so a read now dereferences the clock while an arm writes the map. All of it must
-// stay under killMu; a single unguarded access is a data race that no behaviour test can
+// stay under killMu; a single unguarded access is a data race that no behavior test can
 // see, because every one of them is sequential.
 //
 // This case asserts no outcome beyond "no panic, no residue" — it is a -race probe, and

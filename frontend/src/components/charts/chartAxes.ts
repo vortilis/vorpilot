@@ -83,6 +83,6 @@ function roundTime(from: Date, minutes: number, i: number): Date {
 /** A day's tick is its date even where the clock change leaves the day no midnight. */
 function tickText(at: Date, day: boolean): string {
   return day || (at.getHours() === 0 && at.getMinutes() === 0)
-    ? at.toLocaleDateString([], { month: 'short', day: 'numeric' })
+    ? at.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
     : at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 }

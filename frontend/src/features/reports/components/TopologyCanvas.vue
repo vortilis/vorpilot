@@ -170,7 +170,7 @@ const STROKES: Record<EdgeTone, string> = {
   allowed: 'var(--color-status-success)',
 }
 
-/** The colour of an edge by what the NetworkPolicies say about it. */
+/** The color of an edge by what the NetworkPolicies say about it. */
 function strokeOf(edge: DrawnEdge): string | undefined {
   return edge.note && STROKES[edge.note.tone]
 }

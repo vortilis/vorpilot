@@ -1149,9 +1149,9 @@ type ApplyManifestRequest struct {
 	// The owner the fields are written under.
 	// Default: "kubectl-client-side-apply" if not set
 	FieldManager string `protobuf:"bytes,5,opt,name=field_manager,json=fieldManager,proto3" json:"field_manager,omitempty"`
-	// Mutation mode: SERVER_SIDE_APPLY (default, the current behaviour), UPDATE (full PUT)
+	// Mutation mode: SERVER_SIDE_APPLY (default, the current behavior), UPDATE (full PUT)
 	// or CREATE (create only).
-	// mode=0 SERVER_SIDE_APPLY keeps the existing SSA behaviour for all old clients.
+	// mode=0 SERVER_SIDE_APPLY keeps the existing SSA behavior for all old clients.
 	// UPDATE replaces the whole object; the status subresource is not touched (Update targets the main resource).
 	// CREATE never touches an existing object: a taken name is a FAILED document
 	// with reason "AlreadyExists"; force has no effect in this mode.
@@ -4513,7 +4513,7 @@ type DownloadFileRequest struct {
 	// Local path on host filesystem to write the file to (embedded mode only).
 	// When set: Scout writes file directly to this path, sends progress messages only (no data).
 	// The path is a .tmp file managed by the client: it renames on success, removes on error.
-	// Security: only honoured when AllowLocalTargetPath = true in DownloadConfig.
+	// Security: only honored when AllowLocalTargetPath = true in DownloadConfig.
 	// Web/standalone mode: always empty — full chunk streaming is used.
 	LocalTargetPath string `protobuf:"bytes,11,opt,name=local_target_path,json=localTargetPath,proto3" json:"local_target_path,omitempty"`
 }

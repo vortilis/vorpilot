@@ -706,7 +706,7 @@ func TestHandlers_UpdateWithTheSameObjectIsANoOp(t *testing.T) {
 	}
 }
 
-// A slice relabelled to another service, or unlabelled, leaves the old
+// A slice relabeled to another service, or unlabeled, leaves the old
 // service's row; the old row gets an update so its subscribers see it.
 func TestEndpointSliceOnUpdate_RelabelLeavesTheOldService(t *testing.T) {
 	e := newTestEnricher()
@@ -724,7 +724,7 @@ func TestEndpointSliceOnUpdate_RelabelLeavesTheOldService(t *testing.T) {
 	time.Sleep(20 * time.Millisecond)
 
 	if got := e.GetEndpoints("c", "default", "old"); got != nil {
-		t.Fatalf("the old service kept the relabelled slice: %+v", got)
+		t.Fatalf("the old service kept the relabeled slice: %+v", got)
 	}
 	if got := e.GetEndpoints("c", "default", "new"); len(got) != 1 || got[0].IP != "10.0.0.1" {
 		t.Fatalf("the new service = %+v, want the slice's address", got)
@@ -735,11 +735,11 @@ func TestEndpointSliceOnUpdate_RelabelLeavesTheOldService(t *testing.T) {
 	}
 	mu.Unlock()
 
-	unlabelled := endpointSliceObject("", "slice-1", "10.0.0.1")
-	delete(unlabelled.Object["metadata"].(map[string]any), "labels")
-	h.OnUpdate(moved, unlabelled)
+	unlabeled := endpointSliceObject("", "slice-1", "10.0.0.1")
+	delete(unlabeled.Object["metadata"].(map[string]any), "labels")
+	h.OnUpdate(moved, unlabeled)
 	if got := e.GetEndpoints("c", "default", "new"); got != nil {
-		t.Fatalf("an unlabelled slice stayed in its former service: %+v", got)
+		t.Fatalf("an unlabeled slice stayed in its former service: %+v", got)
 	}
 }
 

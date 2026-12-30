@@ -8,7 +8,7 @@
 //
 // The fork is class-AGNOSTIC: it gates purely on (expired && !acquireAllowed).
 // The LikelyInteractive-only policy is enforced at the Scout layer, so
-// at the fork level the "silent classes pass" contract is modelled as
+// at the fork level the "silent classes pass" contract is modeled as
 // acquireAllowed=true (which this file's acquire-allowed case covers).
 package execfork
 

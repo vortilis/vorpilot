@@ -10,7 +10,7 @@
 //
 // POSIX-only (real sh children + process-group kill); mirrors the Windows skip in
 // engine_marker_kill_test.go. The Windows reaper (exec_reaper_windows.go) is gated
-// by the GOOS=windows cross-compile, not a behavioural test here.
+// by the GOOS=windows cross-compile, not a behavioral test here.
 package execauth
 
 import (
@@ -90,7 +90,7 @@ func alive(pid int) bool {
 func skipNonPOSIX(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
-		t.Skip("reaper behavioural tests are POSIX-only (Windows is the cross-compile gate)")
+		t.Skip("reaper behavioral tests are POSIX-only (Windows is the cross-compile gate)")
 	}
 }
 
@@ -208,7 +208,7 @@ func TestNewExecReaper_ReadsEnvKnobs(t *testing.T) {
 		t.Fatal("a nil logger must fall back to noopLogger, not stay nil")
 	}
 	if r.done == nil {
-		t.Fatal("done channel must be initialised so Stop() can block on it")
+		t.Fatal("done channel must be initialized so Stop() can block on it")
 	}
 }
 

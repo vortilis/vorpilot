@@ -1,6 +1,6 @@
 <!--
   CloudScopeList — one identity's scopes (projects) to choose from: a filter,
-  a virtualized list with check boxes (an organisation can have thousands),
+  a virtualized list with check boxes (an organization can have thousands),
   all of the filtered ones chosen or cleared at once, and a scope typed by
   hand (one the identity sees without being able to list it). "All, and new
   ones" lists every scope the identity sees when the listing runs, so the

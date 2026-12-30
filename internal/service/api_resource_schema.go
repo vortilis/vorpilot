@@ -7,7 +7,7 @@
 // resourceschema.Fetcher: streamed, bounded, one read per document for callers
 // that come at the same time, nothing kept afterwards. The client is a
 // Background one, so opening a form never starts an interactive exec plugin on
-// Desktop. Not licence-gated, any replica answers.
+// Desktop. Not license-gated, any replica answers.
 //
 // Codes: an unknown group-version or kind is NotFound; an oversized document
 // or answer is ResourceExhausted; other failures follow k8sstatus (never

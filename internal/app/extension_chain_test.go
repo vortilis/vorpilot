@@ -1,6 +1,6 @@
 // extension_chain_test.go checks the App side of the extension's chain links
 // on a real App: the instance's links are asked once with the
-// licence's deployment policy and reach the App's gRPC server, and a
+// license's deployment policy and reach the App's gRPC server, and a
 // licensed standalone App whose instance brings no authentication is refused
 // before the server is built, its instance released.
 package app
@@ -33,7 +33,7 @@ func (noopPolicy) StreamInterceptor() grpc.StreamServerInterceptor {
 func (noopPolicy) Blocked() bool    { return false }
 func (noopPolicy) OnBlocked(func()) {}
 
-func TestNewWithConfigAndExtension_LinksReachTheServerWithTheLicencePolicy(t *testing.T) {
+func TestNewWithConfigAndExtension_LinksReachTheServerWithTheLicensePolicy(t *testing.T) {
 	var hits []string
 	record := func(name string) grpc.UnaryServerInterceptor {
 		return func(ctx context.Context, req any, _ *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
@@ -48,7 +48,7 @@ func TestNewWithConfigAndExtension_LinksReachTheServerWithTheLicencePolicy(t *te
 	}}
 	ext := &licensedRecordingExtension{
 		recordingExtension: &recordingExtension{instance: instance},
-		licence:            &testLicence{policy: policy},
+		license:            &testLicense{policy: policy},
 	}
 	application, err := NewWithConfigAndExtension(loadTestConfig(t), newIsolatedClusterManager(t), ext)
 	if err != nil {
@@ -56,7 +56,7 @@ func TestNewWithConfigAndExtension_LinksReachTheServerWithTheLicencePolicy(t *te
 	}
 	t.Cleanup(func() { _ = application.Shutdown() })
 	if len(instance.policies) != 1 || instance.policies[0] != policy {
-		t.Fatalf("Interceptors got %v, want the licence's policy once", instance.policies)
+		t.Fatalf("Interceptors got %v, want the license's policy once", instance.policies)
 	}
 
 	listener := bufconn.Listen(1 << 20)

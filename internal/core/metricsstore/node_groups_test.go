@@ -85,7 +85,7 @@ func TestMatchNodeLabels(t *testing.T) {
 			t.Fatalf("got %+v", got)
 		}
 	})
-	t.Run("a node relabelled since the scrape does not hide the label", func(t *testing.T) {
+	t.Run("a node relabeled since the scrape does not hide the label", func(t *testing.T) {
 		series := []Sample{node("n1", zoneLabel, "a"), node("n2", zoneLabel, "a"), node("n3", zoneLabel, "c")}
 		if got := find(t, series, zoneKey); got.StoreLabel != zoneLabel {
 			t.Fatalf("got %+v", got)
@@ -149,9 +149,9 @@ func live(names ...string) *liveNodes {
 	return liveOf(nodes)
 }
 
-// liveOf are nodes with nothing labelled yet.
+// liveOf are nodes with nothing labeled yet.
 func liveOf(nodes map[string]liveNode) *liveNodes {
-	out := &liveNodes{nodes: make(map[string]liveNode), labelled: make(map[string][]string)}
+	out := &liveNodes{nodes: make(map[string]liveNode), labeled: make(map[string][]string)}
 	for name, node := range nodes {
 		node.index = len(out.nodes)
 		out.nodes[name] = node
@@ -160,10 +160,10 @@ func liveOf(nodes map[string]liveNode) *liveNodes {
 }
 
 func (l *liveNodes) label(node, label, value string) {
-	if l.labelled[label] == nil {
-		l.labelled[label] = make([]string, len(l.nodes))
+	if l.labeled[label] == nil {
+		l.labeled[label] = make([]string, len(l.nodes))
 	}
-	l.labelled[label][l.nodes[node].index] = value
+	l.labeled[label][l.nodes[node].index] = value
 }
 
 // onPoints is a series with value at the points from..to.
@@ -216,13 +216,13 @@ func TestGroupMembers_NodesMoveBetweenGroups(t *testing.T) {
 	w := groupWindow()
 	members := newGroupMembers([]RangeSeries{
 		onPoints(0, 9, 1, "node", "stays", "pool", "blue"),
-		onPoints(0, 4, 1, "node", "relabelled", "pool", "blue"),
-		onPoints(5, 9, 1, "node", "relabelled", "pool", "green"),
+		onPoints(0, 4, 1, "node", "relabeled", "pool", "blue"),
+		onPoints(5, 9, 1, "node", "relabeled", "pool", "green"),
 		onPoints(0, 2, 1, "node", "removed", "pool", "red"),
 		onPoints(0, 9, 1, "node", "bare"),
 	}, []string{"pool"}, nil, w)
 	groups := cpuGroups(members,
-		onPoints(0, 9, 1, "node", "stays"), onPoints(0, 9, 2, "node", "relabelled"),
+		onPoints(0, 9, 1, "node", "stays"), onPoints(0, 9, 2, "node", "relabeled"),
 		onPoints(0, 2, 3, "node", "removed"), onPoints(0, 9, 4, "node", "bare"), onPoints(0, 9, 5, "node", "stranger"))
 	if members.since != 0 || len(groups) != 4 {
 		t.Fatalf("since %d, groups %+v", members.since, groups)

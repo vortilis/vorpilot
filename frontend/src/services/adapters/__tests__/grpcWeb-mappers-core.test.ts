@@ -9,7 +9,7 @@
  * Reason: locks Desktop⇄Server parity: the typed `reason` must ride BOTH the
  * snapshot (mapClusterInfo) and the stream (mapClusterInfoFromUpdate via
  * mapClusterUpdate) gRPC-Web paths. Also locks the auto-clear base: any
- * non-1 reason normalises to UNSPECIFIED so the gray surfaces clear on re-heal.
+ * non-1 reason normalizes to UNSPECIFIED so the gray surfaces clear on re-heal.
  *
  * Updates: locks which WatchClusters updates may reach the store at all. An
  * unknown Action, or a cluster Action without its cluster, maps to null (the

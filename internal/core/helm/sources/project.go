@@ -69,19 +69,19 @@ func MatchProject(project Project, versions []Version, installed string) Match {
 // repositoryHosts count an address by its repository: host/owner/repo.
 var repositoryHosts = map[string]bool{"github.com": true, "gitlab.com": true}
 
-// addresses normalises URLs for comparison.
+// addresses normalizes URLs for comparison.
 func addresses(home string, sources []string) map[string]bool {
 	out := map[string]bool{}
 	for _, raw := range append([]string{home}, sources...) {
-		if a := normaliseAddress(raw); a != "" {
+		if a := normalizeAddress(raw); a != "" {
 			out[a] = true
 		}
 	}
 	return out
 }
 
-// normaliseAddress is raw as host/path, lower case; "" for nothing usable.
-func normaliseAddress(raw string) string {
+// normalizeAddress is raw as host/path, lower case; "" for nothing usable.
+func normalizeAddress(raw string) string {
 	raw = strings.ToLower(strings.TrimSpace(raw))
 	if raw == "" {
 		return ""

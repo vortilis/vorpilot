@@ -33,7 +33,7 @@ func (a *App) Shutdown() error {
 	a.logger.TypedInfo(logpkg.LogTypeSystem, "Performing graceful shutdown")
 	a.closeRequestIngress()
 	a.stopExtension()
-	a.stopLicence()
+	a.stopLicense()
 	a.stopObservability()
 	a.stopWatchAndPools()
 	a.stopSessionSubsystems()
@@ -63,7 +63,7 @@ func (a *App) closeRequestIngress() {
 }
 
 // stopExtension ends the extension runtime's background work (Runtime.Stop)
-// before the licence and the session subsystems, so none of its work runs into
+// before the license and the session subsystems, so none of its work runs into
 // a SessionManager shutting down; its clients close after the gRPC server
 // drained (stopGRPCSubsystems).
 func (a *App) stopExtension() {
@@ -74,10 +74,10 @@ func (a *App) stopExtension() {
 	a.logger.TypedInfo(logpkg.LogTypeAuth, "Extension runtime stopped")
 }
 
-// stopLicence ends the licence's background work and waits for it.
-func (a *App) stopLicence() {
-	if a.licence != nil {
-		a.licence.Stop()
+// stopLicense ends the license's background work and waits for it.
+func (a *App) stopLicense() {
+	if a.license != nil {
+		a.license.Stop()
 	}
 }
 

@@ -530,10 +530,10 @@ describe('pinnedViewsStore', () => {
   })
 
   // ───────────────────────────────────────────────────────────────────────
-  // No licence tiers: every pin type, one cap for everyone.
+  // No license tiers: every pin type, one cap for everyone.
   // ───────────────────────────────────────────────────────────────────────
 
-  describe('pinning without licence tiers', () => {
+  describe('pinning without license tiers', () => {
     test('all-resources pins like any other type', () => {
       const pins = (['list', 'detail', 'topology', 'all-resources'] as const).map((type) =>
         store.pin(createPinData({ type, path: `/c/prod/${type}` })),

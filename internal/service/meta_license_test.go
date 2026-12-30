@@ -1,4 +1,4 @@
-// meta_license_test.go covers MetaService's seam to the licence half
+// meta_license_test.go covers MetaService's seam to the license half
 // (LicenseDiagnostics): without one — the free core — SyncDiagnostics
 // answers with the operating mode and ce alone (ce=true in standalone: a
 // standalone core is Server CE); with one, the payload comes from it. Nobody
@@ -37,7 +37,7 @@ func TestMetaService_WithoutLicenseHalf(t *testing.T) {
 			svc := NewMetaService(nil, tc.embedded, newTestMetaLogger(t))
 			resp, err := svc.SyncDiagnostics(context.Background(), &pbv1.DiagnosticsRequest{})
 			if err != nil {
-				t.Fatalf("SyncDiagnostics without a licence half: %v", err)
+				t.Fatalf("SyncDiagnostics without a license half: %v", err)
 			}
 			if len(resp.GetSig()) != 0 || resp.GetTs() == 0 {
 				t.Fatalf("sig=%d bytes ts=%d, want no signature and a timestamp", len(resp.GetSig()), resp.GetTs())
@@ -58,6 +58,6 @@ func TestMetaService_LicenseHalfAnswers(t *testing.T) {
 	svc := NewMetaService(license, false, newTestMetaLogger(t))
 	resp, err := svc.SyncDiagnostics(context.Background(), &pbv1.DiagnosticsRequest{})
 	if err != nil || resp != license.response {
-		t.Fatalf("SyncDiagnostics = %v, %v; want the licence half's response", resp, err)
+		t.Fatalf("SyncDiagnostics = %v, %v; want the license half's response", resp, err)
 	}
 }

@@ -1,4 +1,4 @@
-// readiness_test.go pins the readiness judgement per kind.
+// readiness_test.go pins the readiness judgment per kind.
 package helm
 
 import (

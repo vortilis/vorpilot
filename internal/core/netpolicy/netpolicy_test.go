@@ -141,7 +141,7 @@ func TestCheck_PortNoPodHas(t *testing.T) {
 		PodOf(nil, sidecar).Ports, "an init container that ends has no ports to reach")
 }
 
-func TestCheck_Neighbours(t *testing.T) {
+func TestCheck_Neighbors(t *testing.T) {
 	ports := []corev1.ServicePort{{Port: 80, TargetPort: intstr.FromInt32(8080)}, {Port: 9090}}
 	all := policies(t,
 		`{ingress: [{from: [{podSelector: {matchLabels: {app: a}}}, {podSelector: {}}, {ipBlock: {cidr: 10.0.0.0/8}}]}]}`,
@@ -152,10 +152,10 @@ func TestCheck_Neighbours(t *testing.T) {
 	for _, policy := range all {
 		policy.Namespace = "ns"
 	}
-	assert.Equal(t, []Neighbour{{Selector: "app=a", Ports: []string{"80", "9090"}}, {Selector: "app=b", Ports: []string{"9090"}}},
-		all.Check([]Pod{webPod()}, ports).Neighbours)
-	assert.Equal(t, []Neighbour{{Selector: "app=a", Ports: []string{""}}, {Selector: "app=b", Ports: []string{"9090"}}},
-		all.Check([]Pod{webPod()}, nil).Neighbours, "without ports of the Service, those of the rule")
+	assert.Equal(t, []Neighbor{{Selector: "app=a", Ports: []string{"80", "9090"}}, {Selector: "app=b", Ports: []string{"9090"}}},
+		all.Check([]Pod{webPod()}, ports).Neighbors)
+	assert.Equal(t, []Neighbor{{Selector: "app=a", Ports: []string{""}}, {Selector: "app=b", Ports: []string{"9090"}}},
+		all.Check([]Pod{webPod()}, nil).Neighbors, "without ports of the Service, those of the rule")
 }
 
 func TestCheck_AnyPort(t *testing.T) {

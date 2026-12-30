@@ -54,7 +54,7 @@ func RepositorySource(list []Source, repository string, open bool) (Source, bool
 }
 
 // holdsRepository reports whether source serves the repository at want (a
-// normalised address): an HTTP source at that very address, an OCI source at
+// normalized address): an HTTP source at that very address, an OCI source at
 // it or above it.
 func holdsRepository(source Source, want string) bool {
 	have, ok := normalizeURL(source.URL)

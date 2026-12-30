@@ -92,7 +92,7 @@ describe('dialog primitives — overflow contract', () => {
     expect(el.className).toContain('wrap-anywhere')
     expect(el.className).toContain('max-w-2xl')
     expect(el.className).toContain('overflow-hidden')
-    // tailwind-merge must resolve the width conflict in the consumer's favour.
+    // tailwind-merge must resolve the width conflict in the consumer's favor.
     expect(el.className).not.toContain('max-w-lg')
   })
 })

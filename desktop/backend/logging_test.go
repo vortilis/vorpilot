@@ -1,4 +1,4 @@
-// logging_test.go — pins the fan-out behaviour that keeps debug builds from
+// logging_test.go — pins the fan-out behavior that keeps debug builds from
 // deadlocking on their own output.
 //
 // The bug these guard against: io.MultiWriter stops at the first destination

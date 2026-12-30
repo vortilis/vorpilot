@@ -3,7 +3,7 @@
  * change request or a chat: every step up to the newest known minor (the
  * target picked in the tab named in the header), each finding with its
  * detail, evidence, action and every object the report lists, the support
- * dates, the recognised components with their status on each step, and what
+ * dates, the recognized components with their status on each step, and what
  * was checked. Text that comes from the cluster (names, evidence, notes) is
  * escaped so it cannot break the markup or a table. Pure: the tab calls it
  * when asked, nothing keeps the text.

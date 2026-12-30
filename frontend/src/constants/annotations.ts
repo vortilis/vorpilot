@@ -1,7 +1,7 @@
 /**
  * K8s annotation keys used by VorPilot namespace suspend/resume feature.
  *
- * Centralised so the annotation domain can be migrated in a single place.
+ * Centralized so the annotation domain can be migrated in a single place.
  * Consumers MUST import from here — do not duplicate string literals inline.
  *
  * Domain history:
@@ -41,7 +41,7 @@ export const ANN_SUSPEND_STATS = `${ANN_DOMAIN}/suspend-stats`
 // written by workload Suspend and namespace Suspend alike
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** DaemonSet: original nodeSelector before suspend (serialised JSON). */
+/** DaemonSet: original nodeSelector before suspend (serialized JSON). */
 export const ANN_ORIGINAL_NODE_SELECTOR = `${ANN_DOMAIN}/original-node-selector`
 
 /** Deployment/STS/ReplicaSet: replica count before suspend (numeric string). */

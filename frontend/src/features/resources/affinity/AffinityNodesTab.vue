@@ -97,7 +97,7 @@ function addExpression(list: 'required' | 'preferred', termIndex: number): void 
 
     <section class="space-y-2">
       <h3 class="text-sm font-medium">Preferred node affinity</h3>
-      <p class="text-xs text-muted-foreground">The scheduler favours nodes that match a group, by its weight; pods still run elsewhere.</p>
+      <p class="text-xs text-muted-foreground">The scheduler favors nodes that match a group, by its weight; pods still run elsewhere.</p>
       <div v-for="(term, t) in form.preferred" :key="`p${t}`" class="space-y-1.5 rounded-md border p-2" data-testid="affinity-preferred-term">
         <label class="flex items-center gap-2 text-xs text-muted-foreground">
           Weight

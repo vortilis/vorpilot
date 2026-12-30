@@ -3,7 +3,7 @@
  * ClusterProviderIcon — a cluster's provider as a small tile: the project's
  * own logo where its terms allow it in a product (Kubernetes, k3s, minikube —
  * sources and terms in the repository's NOTICE), otherwise a monogram (GKE, EKS, k3d…) in the
- * provider's brand colour. Cloud providers' icon sets are licensed for
+ * provider's brand color. Cloud providers' icon sets are licensed for
  * diagrams and documentation only, so they get the monogram.
  */
 import { computed } from 'vue'
@@ -20,7 +20,7 @@ const LOGOS: Partial<Record<ProviderId, string>> = {
   minikube: minikubeLogo,
 }
 
-/** Monogram colours: the provider's brand colour, and a text colour readable on it. */
+/** Monogram colors: the provider's brand color, and a text color readable on it. */
 const COLORS: Partial<Record<ProviderId, { bg: string; fg: string }>> = {
   gke: { bg: '#4285F4', fg: '#FFFFFF' },
   eks: { bg: '#FF9900', fg: '#232F3E' },

@@ -22,9 +22,9 @@
 //     opts ...EngineOption) *Engine — the per-CM vendored-fork credential
 //     authenticator. Options: WithMaxConcurrentLaunches /
 //     WithLaunchSlotMaxHold bound concurrent plugin launches (omit both
-//     for the unlimited behaviour); WithRemintInterval rate-limits
+//     for the unlimited behavior); WithRemintInterval rate-limits
 //     re-mints of API-REJECTED credentials (execfork P12; omit for the
-//     behaviour where a rejected token was served until nominal expiry).
+//     behavior where a rejected token was served until nominal expiry).
 //   - (*Engine).GetCredsEager(ctx, reqInteractive, acquireAllowed, contextName,
 //     *clientcmdapi.ExecConfig, *v1.Cluster, CooldownOpts) (*EagerCreds, error) —
 //     resolves the credential NOW under the killable launch plumbing and returns it for

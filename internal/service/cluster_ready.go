@@ -3,7 +3,7 @@
 // logs) for a cluster that is not ready (UNVERIFIED = exec-auth needs
 // click-to-connect sign-in; UNHEALTHY = failed). Applied at every resource-data
 // RPC entry so the premature-🔴 + dead-stream pathology (an eager subscription
-// on a not-yet-signed-in cluster) is impossible regardless of client behaviour,
+// on a not-yet-signed-in cluster) is impossible regardless of client behavior,
 // and every other resource RPC returns one explicit, retryable FailedPrecondition
 // instead of a varied generic failure. The metrics aggregators/enrichers are
 // subscription-driven and gated transitively (NOT at InformerPool.GetOrCreate,

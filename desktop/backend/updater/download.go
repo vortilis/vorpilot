@@ -94,7 +94,7 @@ func downloadToFile(
 // would surface as a signature mismatch and read to the user as tampering.
 //
 // Returns RAW bytes on purpose: the signature is over exactly what the server
-// sent, so verification has to happen before anything re-serialises it.
+// sent, so verification has to happen before anything re-serializes it.
 func fetchSmallAsset(ctx context.Context, client *ghClient, assetID int64, max int64, what string) ([]byte, error) {
 	body, _, err := client.downloadAssetBody(ctx, assetID)
 	if err != nil {
@@ -112,7 +112,7 @@ func fetchSmallAsset(ctx context.Context, client *ghClient, assetID int64, max i
 	return data, nil
 }
 
-// Size caps for the two signed artefacts. checksums.txt is ~10 lines; a raw
+// Size caps for the two signed artifacts. checksums.txt is ~10 lines; a raw
 // Ed25519 signature is exactly 64 bytes.
 const (
 	maxChecksumsBytes = 1 << 20 // 1 MiB

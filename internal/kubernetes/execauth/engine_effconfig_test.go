@@ -116,7 +116,7 @@ func TestEngine_NewReaper_SingleSourcesMarker(t *testing.T) {
 	}
 }
 
-// TestEffConfigForLaunch_InteractiveModeArms covers all three normalisation arms on
+// TestEffConfigForLaunch_InteractiveModeArms covers all three normalization arms on
 // the pure helper: probe (reqInteractive=false) → Never; data-path empty/Never +
 // reqInteractive → IfAvailable; explicit Always + reqInteractive → preserved.
 func TestEffConfigForLaunch_InteractiveModeArms(t *testing.T) {

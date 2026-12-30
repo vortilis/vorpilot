@@ -111,7 +111,7 @@ func (c *installChecker) refuse(label, reason string) {
 func (c *installChecker) note(text string) { c.result.Notes = append(c.result.Notes, text) }
 
 // dryRun is a dry-run create as Helm's apply would be checked: Helm's field
-// manager and strict field validation (Helm applies with it, so a misspelt
+// manager and strict field validation (Helm applies with it, so a misspelled
 // field fails the install).
 func dryRun() metav1.CreateOptions {
 	return metav1.CreateOptions{DryRun: []string{metav1.DryRunAll}, FieldManager: helmFieldManager, FieldValidation: "Strict"}

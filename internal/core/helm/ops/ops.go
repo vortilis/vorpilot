@@ -198,7 +198,7 @@ func Run(_ context.Context, config *rest.Config, req Request, progress Progress)
 	return runWith(cfg, req)
 }
 
-// runWith runs a validated request on an initialised configuration (tests
+// runWith runs a validated request on an initialized configuration (tests
 // give it an in-memory store and a fake cluster).
 func runWith(cfg *action.Configuration, req Request) (Result, error) {
 	timeout := timeoutOf(req)

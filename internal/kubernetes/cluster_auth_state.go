@@ -29,7 +29,7 @@
 //   - EVERY OTHER CLASS → the deadline is the zero-time FOREVER sentinel, opened only
 //     by an explicit clear (a successful background refresh via clearOnSuccess,
 //     ProbeCluster success via ClearCooldown, the silent revalidation, or
-//     ForgetCluster). This is the original behaviour, kept deliberately and
+//     ForgetCluster). This is the original behavior, kept deliberately and
 //     load-bearing: class Unknown covers nebius, tsh, oidc-login and pinniped,
 //     Unknown is already allowed to launch in the background, and
 //     the cooldown is its ONLY brake. Giving Unknown a TTL returns the
@@ -41,7 +41,7 @@
 // the state beneath them expires. Adding a class term to
 // a reader was considered and rejected.
 //
-// ⚠️ A comment that describes behaviour the code does not have is not a documentation
+// ⚠️ A comment that describes behavior the code does not have is not a documentation
 // defect; it is how a live bug survives a review. If a future change alters the gate's lifetime,
 // this block is part of that change, not a follow-up to it.
 //

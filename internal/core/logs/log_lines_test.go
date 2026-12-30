@@ -136,7 +136,7 @@ func TestLogPosition(t *testing.T) {
 		}
 	}
 	if repeated != positionLines+10 {
-		t.Errorf("%d of %d lines were recognised", repeated, positionLines+10)
+		t.Errorf("%d of %d lines were recognized", repeated, positionLines+10)
 	}
 	if position.isRepeated(at(positionLines+10, 0), "x") {
 		t.Error("a new line was taken for a repeated one")

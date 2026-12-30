@@ -41,7 +41,7 @@ DATA_DIR = Path(__file__).resolve().parent.parent / "internal" / "core" / "upgra
 DEFAULT_OUT = DATA_DIR / "support.json"
 DEFAULT_ADDONS_OUT = DATA_DIR / "eks-addons.json"
 
-# The EKS add-ons the upgrade check recognises (internal/core/upgrade
+# The EKS add-ons the upgrade check recognizes (internal/core/upgrade
 # components.go names the same; a Go test holds the two together): those whose
 # image tag is the add-on's version. eks-pod-identity-agent and
 # amazon-cloudwatch-observability are not among them — their images are

@@ -63,9 +63,6 @@ type ResourceEvent = types.ResourceEvent
 // SubscriptionStats - alias to avoid circular imports
 type SubscriptionStats = types.SubscriptionStats
 
-// StatsData - alias to avoid circular imports
-type StatsData = types.StatsData
-
 // String returns the string form of the status.
 func (s SubscriptionStatus) String() string {
 	switch s {

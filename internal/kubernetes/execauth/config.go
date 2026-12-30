@@ -8,7 +8,7 @@
 // `grep SCOUT_EXEC_AUTH` return all exec-auth knobs at once.
 //
 // ⚠️ HISTORY: the from-scratch Scout LRU credential cache
-// was retired in favour of the vendored client-go fork's own per-CM cache
+// was retired in favor of the vendored client-go fork's own per-CM cache
 // (internal/kubernetes/execfork). The knobs that served that LRU
 // (SCOUT_EXEC_AUTH_REFRESH_MARGIN_SECONDS, SCOUT_EXEC_AUTH_CACHE_CAPACITY,
 // SCOUT_EXEC_AUTH_NO_EXPIRY_FALLBACK_SECONDS — expiry/eviction policy) and the
@@ -35,7 +35,7 @@
 //     (contrast the retired token-age gate, execfork/PATCHES.md P8). The retry is
 //     a cycle rather than one shot because a plugin may serve its own stale cache;
 //     the cluster then heals within one interval of the external state being fixed.
-//     Zero disables the whole apparatus (fork behaviour byte-for-byte upstream).
+//     Zero disables the whole apparatus (fork behavior byte-for-byte upstream).
 //
 //   - SCOUT_EXEC_AUTH_LAUNCH_SLOT_MAX_HOLD_SECONDS (default 5)
 //     How long ONE launch may hold a launch slot when the concurrency limit is
@@ -145,7 +145,7 @@ func RemintInterval() time.Duration {
 // What is STILL not measured is whether either figure is ACCEPTABLE — that is a
 // storm/latency trade-off, and no smoke priced it. This comment remains the only
 // place an operator will find that out before turning the knob down. The knob
-// degrades gracefully TOWARD today's behaviour as it grows, which is what makes it
+// degrades gracefully TOWARD today's behavior as it grows, which is what makes it
 // safe to tune in the field.
 //
 // The >= NonInteractiveTimeout clamp lives in the CONSUMER (gateForIntent, package

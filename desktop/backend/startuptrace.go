@@ -128,7 +128,7 @@ func startupProbeExtra(id, label, extra string) {
 }
 
 // FlushStartupProbes releases everything buffered so far and switches subsequent
-// probes to direct output. Call once, immediately after logging is initialised.
+// probes to direct output. Call once, immediately after logging is initialized.
 // Idempotent.
 func FlushStartupProbes() {
 	startupState.mu.Lock()

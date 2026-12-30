@@ -279,7 +279,7 @@ function saveAndReconnect(): void {
 
         <!--
           About — version and third-party notices. Never hidden behind a licensing
-          guard: the notices discharge the open-source licence obligations.
+          guard: the notices discharge the open-source license obligations.
         -->
         <Collapsible v-model:open="aboutOpen" class="group/collapsible overflow-hidden rounded-lg border bg-card">
           <CollapsibleTrigger class="flex w-full items-center gap-2 px-4 py-3 text-left hover:bg-muted/50">

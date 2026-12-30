@@ -1,7 +1,7 @@
 // values.go coalesces a release's values as Helm does for `helm get values
 // --all`: the user's values over the chart's defaults, maps merged key by key,
 // a key the user set to null removed. The stored chart carries no subchart
-// objects (Helm does not serialise them), so no globals are copied into
+// objects (Helm does not serialize them), so no globals are copied into
 // subcharts — exactly what Helm itself computes from a stored release.
 package helm
 

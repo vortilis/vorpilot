@@ -42,7 +42,7 @@ export interface KindMeta {
   family: KindFamily
   /** Lucide icon component */
   icon: Component
-  /** Tailwind colour class using a semantic token (e.g. "text-status-info") */
+  /** Tailwind color class using a semantic token (e.g. "text-status-info") */
   colorClass: string
 }
 
@@ -67,7 +67,7 @@ export const FAMILY_LABEL: Record<KindFamily, string> = {
   other: 'Other',
 }
 
-/** Per-family colour class — five reuse existing tokens; two are new. */
+/** Per-family color class — five reuse existing tokens; two are new. */
 const FAMILY_COLOR: Record<KindFamily, string> = {
   workloads: 'text-status-info', // existing
   network: 'text-family-network', // NEW token

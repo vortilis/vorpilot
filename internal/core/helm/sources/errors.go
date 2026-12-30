@@ -31,7 +31,7 @@ func (e *StatusError) Error() string {
 	return fmt.Sprintf("answered %d %s", e.Code, http.StatusText(e.Code))
 }
 
-// maxDescribed bounds a reason no case below recognises, in bytes.
+// maxDescribed bounds a reason no case below recognizes, in bytes.
 const maxDescribed = 160
 
 // Describe is why source could not be read, in a few words.
@@ -67,7 +67,7 @@ func describeKnown(source Source, err error) string {
 		return fmt.Sprintf("could not resolve host %s", dns.Name)
 	case errors.As(err, &opErr) && opErr.Op == "dial":
 		// Refused, unreachable, reset: the platform's wording differs (on
-		// Windows it is localised), the meaning does not.
+		// Windows it is localized), the meaning does not.
 		return "could not connect"
 	case errors.As(err, &status):
 		return describeStatus(source, status.Code)

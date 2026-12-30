@@ -23,7 +23,7 @@ const troubled = computed(() => needsFailureReason(summary.value.status))
 const failed = computed(() => summary.value.status === 'failed')
 
 function when(iso: string): string {
-  return iso ? new Date(iso).toLocaleString() : '—'
+  return iso ? new Date(iso).toLocaleString('en-US', { dateStyle: 'long', timeStyle: 'short' }) : '—'
 }
 </script>
 

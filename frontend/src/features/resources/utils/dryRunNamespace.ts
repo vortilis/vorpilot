@@ -3,7 +3,7 @@
  * created within the same manifest.
  *
  * Server-side dry-run validates each document independently against live cluster
- * state; it never materialises a Namespace that the manifest itself creates. So a
+ * state; it never materializes a Namespace that the manifest itself creates. So a
  * multi-doc manifest that creates `Namespace/foo` and places a Pod into `foo`
  * reports `namespaces "foo" not found` for the Pod on dry-run — a false positive
  * that resolves on real apply (the Namespace applies first, see yamlApplyOrder.ts).

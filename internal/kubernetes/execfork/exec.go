@@ -16,7 +16,7 @@ limitations under the License.
 
 // Origin: k8s.io/client-go@v0.37.1 plugin/pkg/client/auth/exec/exec.go
 // Vendored into Scout for ctx-controlled process kill and a
-// no-acquire credential gate. Behavioural patches vs upstream:
+// no-acquire credential gate. Behavioral patches vs upstream:
 // (1) the ctx-killable subprocess launch (P4) and its completion callback
 // (P10); (2) the getCreds gate (P7) — ErrAcquireDisallowed instead of running
 // the plugin when creds are expired on a no-acquire path or while the
@@ -338,7 +338,7 @@ type Authenticator struct {
 	// rate limit rather than a decoration.
 	lastRemintAt time.Time
 	// remintInterval is the minimum gap between rejection-driven re-mints. Zero
-	// disables the whole P12 apparatus and leaves fork behaviour byte-for-byte
+	// disables the whole P12 apparatus and leaves fork behavior byte-for-byte
 	// upstream. Installed by the engine via SetRemintInterval.
 	//
 	// This is a RATE LIMIT, not a trust signal — the difference is what separates
@@ -590,7 +590,7 @@ func (a *Authenticator) CredGeneration() uint64 {
 // a.mu, exactly like SetNewCmd / SetOnLaunchDone: this Authenticator is published
 // to the shared cache before the engine configures it, so an unlocked write would
 // be a -race data race against concurrent getCreds readers. Zero (never set)
-// leaves the P12 apparatus off and fork behaviour byte-for-byte upstream.
+// leaves the P12 apparatus off and fork behavior byte-for-byte upstream.
 // Scout patch P12.
 func (a *Authenticator) SetRemintInterval(d time.Duration) {
 	a.mu.Lock()
@@ -629,7 +629,7 @@ func (a *Authenticator) getCreds(acquireAllowed bool, cooldownActive func() bool
 	// caller with acquireAllowed=false would start receiving ErrAcquireDisallowed
 	// where it receives credentials today, and that error takes a different route
 	// through MapAuthFailure — different cluster status, different reason. The
-	// change stays additive: behaviour differs only for callers that were already
+	// change stays additive: behavior differs only for callers that were already
 	// entitled to run the plugin.
 	staleOK := a.cachedCreds != nil && !a.credsExpired()
 	remintNow := a.remintDueLocked()

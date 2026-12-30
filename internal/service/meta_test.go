@@ -1,5 +1,5 @@
-// meta_test.go tests MetaService itself, whatever the licence: it reads nothing
-// from a SyncDiagnostics request. The licence half — resolver precedence, limits —
+// meta_test.go tests MetaService itself, whatever the license: it reads nothing
+// from a SyncDiagnostics request. The license half — resolver precedence, limits —
 // and the caller's session are the extension's. The logger here is shared with
 // meta_license_test.go.
 package service

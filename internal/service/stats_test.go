@@ -109,7 +109,7 @@ func TestStatsService_ClassifyGRPCError(t *testing.T) {
 		{
 			name:     "ErrUnauthorized on a remote cluster → codes.Unavailable",
 			err:      &kubernetes.KubeletStatsError{Code: kubernetes.ErrUnauthorized, Message: "cluster rejected the credentials"},
-			cluster:  "remote-449c19fd-50ce-488f-beb0-1176135ac909",
+			cluster:  "remote-11111111-2222-3333-4444-555555555555",
 			wantCode: codes.Unavailable,
 		},
 		{
@@ -184,7 +184,7 @@ func TestStatsClientError(t *testing.T) {
 		want    codes.Code
 	}{
 		{"unknown cluster", fmt.Errorf("get client: %w", kubernetes.ErrClusterContextNotFound), "nonexistent", codes.InvalidArgument},
-		{"unavailable remote credential", fmt.Errorf("resolve: %w", errTestCredentialUnavailable), "remote-449c19fd-50ce-488f-beb0-1176135ac909", codes.Unavailable},
+		{"unavailable remote credential", fmt.Errorf("resolve: %w", errTestCredentialUnavailable), "remote-11111111-2222-3333-4444-555555555555", codes.Unavailable},
 		{"unrecognized failure", errors.New("boom"), "prod", codes.InvalidArgument},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

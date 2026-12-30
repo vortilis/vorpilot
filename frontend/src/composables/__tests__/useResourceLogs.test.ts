@@ -101,7 +101,7 @@ import { __resetSubscriptionLifecycleForTests } from '../useSubscriptionLifecycl
 // and no longer needs synthetic watch invocation.)
 
 // filterMode / regex / matchCount tests removed: highlight + filter modes
-// were dropped in favour of xterm.js native search-addon (see LogsTerminal
+// were dropped in favor of xterm.js native search-addon (see LogsTerminal
 // search bar). useResourceLogs is now a pure buffer + stream subscription.
 
 describe('useResourceLogs - formatLogsForCopy', () => {

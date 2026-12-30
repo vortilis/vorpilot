@@ -36,7 +36,7 @@ import (
 // A pair that cannot be read or does not load (tls.X509KeyPair: a renewal that has
 // written the certificate but not yet the key) is not taken. The resolver keeps
 // returning the last pair that loaded, which may well still be valid, and logs the
-// failure once until it changes. It never returns an error. Calls are serialised,
+// failure once until it changes. It never returns an error. Calls are serialized,
 // so concurrent dials during a renewal never step back to the older pair.
 //
 // nil when the kubeconfig does not give the cluster a client certificate and key

@@ -64,13 +64,13 @@ type Access struct {
 	Varies bool
 	// Policies are the names of those that limit who gets to the pods.
 	Policies []string
-	// Neighbours are the pods of the same namespace that rules name.
-	Neighbours []Neighbour
+	// Neighbors are the pods of the same namespace that rules name.
+	Neighbors []Neighbor
 }
 
-// Neighbour are pods of the policies' own namespace that a rule lets in by
+// Neighbor are pods of the policies' own namespace that a rule lets in by
 // their labels. A rule for every pod of the namespace names none.
-type Neighbour struct {
+type Neighbor struct {
 	Selector string // as a list takes it
 	// Ports of the Service, as PortAccess has them. Of a headless Service without
 	// ports, the pods' own as the rule has them; "" for any.
@@ -140,14 +140,14 @@ func (p Policies) Check(pods []Pod, ports []corev1.ServicePort) Access {
 	return access
 }
 
-// neighbour notes that ports let the pods of a selector in.
-func (a *Access) neighbour(selector string, ports ...string) {
-	at := slices.IndexFunc(a.Neighbours, func(known Neighbour) bool { return known.Selector == selector })
+// neighbor notes that ports let the pods of a selector in.
+func (a *Access) neighbor(selector string, ports ...string) {
+	at := slices.IndexFunc(a.Neighbors, func(known Neighbor) bool { return known.Selector == selector })
 	if at < 0 {
-		at = len(a.Neighbours)
-		a.Neighbours = append(a.Neighbours, Neighbour{Selector: selector})
+		at = len(a.Neighbors)
+		a.Neighbors = append(a.Neighbors, Neighbor{Selector: selector})
 	}
-	known := &a.Neighbours[at].Ports
+	known := &a.Neighbors[at].Ports
 	for _, port := range ports {
 		if !slices.Contains(*known, port) {
 			*known = append(*known, port)
@@ -169,11 +169,11 @@ func (p Policies) checkPort(access *Access, pods []Pod, port *corev1.ServicePort
 		answer := p.checkPod(pod, port)
 		answers, states = append(answers, answer), append(states, answer.state)
 		out.From = append(out.From, answer.from...)
-		for _, neighbour := range answer.neighbours {
+		for _, neighbor := range answer.neighbors {
 			if port != nil {
-				neighbour.Ports = []string{out.Port}
+				neighbor.Ports = []string{out.Port}
 			}
-			access.neighbour(neighbour.Selector, neighbour.Ports...)
+			access.neighbor(neighbor.Selector, neighbor.Ports...)
 		}
 	}
 	out.State = combine(states)
@@ -206,9 +206,9 @@ func combine(parts []State) State {
 
 // podAnswer is who is let in to one pod, on one port or on any.
 type podAnswer struct {
-	state      State
-	from       []string    // when Limited, readable
-	neighbours []Neighbour // the ports are those of the rule
+	state     State
+	from      []string   // when Limited, readable
+	neighbors []Neighbor // the ports are those of the rule
 }
 
 func (p Policies) checkPod(pod Pod, port *corev1.ServicePort) podAnswer {
@@ -230,7 +230,7 @@ func (p Policies) checkPod(pod Pod, port *corev1.ServicePort) podAnswer {
 			}
 			answer.state = Limited
 			answer.from = append(answer.from, peersOf(rule, anyPort)...)
-			answer.neighbours = append(answer.neighbours, neighboursOf(rule, policy.Namespace)...)
+			answer.neighbors = append(answer.neighbors, neighborsOf(rule, policy.Namespace)...)
 		}
 	}
 	slices.Sort(answer.from)
@@ -238,13 +238,13 @@ func (p Policies) checkPod(pod Pod, port *corev1.ServicePort) podAnswer {
 	return answer
 }
 
-// neighboursOf are the pods of the policy's own namespace the rule names.
-func neighboursOf(rule networkingv1.NetworkPolicyIngressRule, namespace string) []Neighbour {
+// neighborsOf are the pods of the policy's own namespace the rule names.
+func neighborsOf(rule networkingv1.NetworkPolicyIngressRule, namespace string) []Neighbor {
 	ports := rulePorts(rule.Ports)
 	if len(ports) == 0 {
 		ports = []string{""}
 	}
-	var out []Neighbour
+	var out []Neighbor
 	for _, peer := range rule.From {
 		if isEmpty(peer.PodSelector) {
 			continue
@@ -255,7 +255,7 @@ func neighboursOf(rule networkingv1.NetworkPolicyIngressRule, namespace string) 
 			}
 		}
 		if selector, err := metav1.LabelSelectorAsSelector(peer.PodSelector); err == nil {
-			out = append(out, Neighbour{Selector: selector.String(), Ports: ports})
+			out = append(out, Neighbor{Selector: selector.String(), Ports: ports})
 		}
 	}
 	return out

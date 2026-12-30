@@ -410,16 +410,16 @@ func TestDeploy_KeepsABlockTheServerNeeds(t *testing.T) {
 // preview says so.
 func TestDeploy_NamesTheLinesTheClusterKeeps(t *testing.T) {
 	const own = `{"f:data":{"f:keep":{}},"f:metadata":{"f:labels":{"f:hook":{}}}}`
-	labelled := func(object map[string]any) {
+	labeled := func(object map[string]any) {
 		object["metadata"].(map[string]any)["labels"] = map[string]any{"hook": "a"}
 	}
 	api := &deployAPI{
 		t:          t,
 		live:       ownedConfigMap(map[string]any{"keep": "1"}, DefaultFieldManager, "Update", own),
 		merged:     ownedConfigMap(map[string]any{"keep": "2"}, DefaultFieldManager, "Apply", ownKeep),
-		onAnyWrite: labelled,
+		onAnyWrite: labeled,
 	}
-	labelled(api.live)
+	labeled(api.live)
 	preview := api.deploy(&scoutv1.ApplyManifestRequest{DryRun: true}).Preview
 	assert.Empty(t, preview.RemovedFields)
 	require.Len(t, preview.KeptFields, 1)

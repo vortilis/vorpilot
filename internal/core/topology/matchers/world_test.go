@@ -352,7 +352,7 @@ func TestAccess(t *testing.T) {
 	assert.Equal(t, &netpolicy.Access{State: netpolicy.Limited, Policies: []string{"allow", "deny"}, Ports: []netpolicy.PortAccess{
 		{Port: "80", State: netpolicy.Limited, From: []string{"pods app=front in this namespace"}},
 		{Port: "9090", State: netpolicy.Closed},
-	}, Neighbours: []netpolicy.Neighbour{{Selector: "app=front", Ports: []string{"80"}}}}, limited.Access)
+	}, Neighbors: []netpolicy.Neighbor{{Selector: "app=front", Ports: []string{"80"}}}}, limited.Access)
 	assert.Equal(t, &topology.PolicyCheck{}, result.Graph.Policies)
 	assert.Equal(t, []string{
 		"NetworkPolicy/ns/allow->Deployment/ns/web:isolates", "NetworkPolicy/ns/deny->Deployment/ns/web:isolates", served,

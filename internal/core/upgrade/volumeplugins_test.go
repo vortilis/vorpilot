@@ -198,8 +198,8 @@ func TestVolumePlugins_OnTheStepThatNeedsTheDriver(t *testing.T) {
 	require.Contains(t, cephfs.Detail, "The in-tree plugin is removed in 1.31 with no migration")
 }
 
-// Each plugin recognises its own source field, and only it.
-func TestInTreePluginsRecogniseTheirOwnSource(t *testing.T) {
+// Each plugin recognizes its own source field, and only it.
+func TestInTreePluginsRecognizeTheirOwnSource(t *testing.T) {
 	sources := map[string]corev1.PersistentVolumeSource{
 		"awsElasticBlockStore": {AWSElasticBlockStore: &corev1.AWSElasticBlockStoreVolumeSource{}},
 		"azureDisk":            {AzureDisk: &corev1.AzureDiskVolumeSource{}},
@@ -237,7 +237,7 @@ func TestCollectStorage_LocalVolumesWhenThePVListStops(t *testing.T) {
 			Status: corev1.PersistentVolumeStatus{Phase: corev1.VolumeBound},
 		}))
 	}
-	// Pages of one, as a server that honours limit would give.
+	// Pages of one, as a server that honors limit would give.
 	core.PrependReactor("list", "persistentvolumes", func(action k8stesting.Action) (bool, runtime.Object, error) {
 		cont := action.(k8stesting.ListActionImpl).GetListOptions().Continue
 		next := map[string]string{"": "b", "b": "c", "c": ""}[cont]

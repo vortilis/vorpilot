@@ -554,7 +554,7 @@ func (cm *ClusterManager) validateAllClusters(ctx context.Context, maxWorkers in
 	// finished. It compiles, and on a fast machine the suite may still pass. The
 	// regression guard is
 	// TestValidationProgress_NormalExitTerminalIsExact
-	// (cluster_validation_progress_test.go). Do not "optimise" this.
+	// (cluster_validation_progress_test.go). Do not "optimize" this.
 	var completed sync.Map
 
 	// ONE defer terminates the pass. validateAllClusters has exactly

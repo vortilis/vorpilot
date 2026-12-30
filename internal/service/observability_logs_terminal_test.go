@@ -74,7 +74,7 @@ func TestForwardControllerLogsKeepsAggregateOnNormalChildCompletion(t *testing.T
 }
 
 func TestLogStreamFailureClassifiesStartupErrors(t *testing.T) {
-	const remote, direct = "remote-449c19fd-50ce-488f-beb0-1176135ac909", "prod"
+	const remote, direct = "remote-11111111-2222-3333-4444-555555555555", "prod"
 	tests := []struct {
 		name    string
 		err     error
@@ -103,7 +103,7 @@ func TestLogStreamFailureClassifiesStartupErrors(t *testing.T) {
 // there; the same FailedPrecondition code without the 401 (a cluster not ready
 // yet) and a remote cluster's 401 do not.
 func TestLogStreamFailureNamesARejectedCredential(t *testing.T) {
-	const remote, direct = "remote-449c19fd-50ce-488f-beb0-1176135ac909", "prod"
+	const remote, direct = "remote-11111111-2222-3333-4444-555555555555", "prod"
 	for _, tt := range []struct {
 		name    string
 		err     error

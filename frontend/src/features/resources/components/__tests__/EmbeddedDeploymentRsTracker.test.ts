@@ -30,7 +30,7 @@
  *   Vue 3 <script setup> parent-then-child setup order ⇒ tracker runs first
  *   (RS call #0), then the slot renders the child which runs useEmbeddedPods
  *   (pods call #1). The harness records lane membership as each call comes
- *   in, so a future re-order surfaces as a clear mis-labelled-lane failure.
+ *   in, so a future re-order surfaces as a clear mis-labeled-lane failure.
  *
  * Stop-spy semantics (load-bearing for the stream-end reconnect test):
  *   useOwnedByDeployment's end-callback at useOwnedByDeployment.ts:287-294
@@ -648,7 +648,7 @@ describe('EmbeddedDeploymentRsTracker integration', () => {
   // ---------------------------------------------------------------------------
   test('stream-end reconnect: fresh RS + pods re-enter warmup sentinel after 2s', async () => {
     // Silence the one expected console.warn from useOwnedByDeployment's
-    // end-cb path — production behaviour, not a test failure signal.
+    // end-cb path — production behavior, not a test failure signal.
     warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
     mountTree('c1', { namespace: 'ns', name: 'web' })

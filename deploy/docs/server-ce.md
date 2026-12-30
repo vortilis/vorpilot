@@ -9,7 +9,7 @@ individual user.
 
 ## Who it is for
 
-Server CE shows how the Server edition works: one web UI for your clusters
+Server CE shows how VorPilot Server works: one web UI for your clusters
 behind your company sign-in. It is a demonstration, not a production setup,
 because of two limits:
 
@@ -25,8 +25,8 @@ A small team could run several installations, each with its own kubeconfig
 and allowed groups: one for admins, one for developers, one for QA. We don't
 recommend it. It is insecure: every user of an installation holds all its
 permissions, the credentials are shared and long-lived, and nothing in the
-cluster records who did what. Server SE acts as each signed-in user with their
-own groups and connects clusters through agents ([server.md](https://github.com/vortilis/vorpilot/blob/main/deploy/docs/server.md)).
+cluster records who did what. [VorPilot Server](https://github.com/vortilis/se) acts as
+each signed-in user with their own groups and connects clusters through agents.
 
 To try it on your machine first, without a cluster or an identity provider of
 your own, run the demo in the [quickstart](https://github.com/vortilis/vorpilot/blob/main/QUICKSTART.md).
@@ -118,7 +118,7 @@ helm search repo vorpilot/vpce --versions    # the published versions
 
 The same chart is in the OCI registry as `oci://ghcr.io/vortilis/charts/vpce`:
 use that reference instead of `vorpilot/vpce` in the commands below if you
-prefer it or mirror OCI artefacts.
+prefer it or mirror OCI artifacts.
 
 The chart of version X runs the published images of version X,
 `ghcr.io/vortilis/vorpilot-scout-ce` and `ghcr.io/vortilis/vorpilot-frontend-ce`,
@@ -140,16 +140,23 @@ cosign verify "ghcr.io/vortilis/vorpilot-scout-ce:$VERSION" \
 
 ## 3. Identity provider secret
 
+The OIDC client's secret, from the client's settings in your identity provider.
+Run this line alone, then type the secret: it is not shown and stays out of the
+shell history.
+
+```bash
+read -rs CLIENT_SECRET
+```
+
+Then the namespace and the Secret with it and the sign-in cookie's key. They go
+through stdin: arguments show in the machine's process list.
+
 ```bash
 kubectl create namespace "$NS"
-
-# The OIDC client's secret (from the client's settings in your identity
-# provider), and the sign-in cookie's key. read -s keeps the secret off the
-# screen and out of the shell history.
-read -rs CLIENT_SECRET
-kubectl -n "$NS" create secret generic vpce-oidc \
-  --from-literal=client-secret="$CLIENT_SECRET" \
-  --from-literal=cookie-secret="$(openssl rand -base64 32 | tr '+/' '-_')"
+kubectl -n "$NS" create secret generic vpce-oidc --from-env-file=/dev/stdin <<EOF
+client-secret=${CLIENT_SECRET:?}
+cookie-secret=$(openssl rand -base64 32 | tr '+/' '-_')
+EOF
 unset CLIENT_SECRET
 ```
 
@@ -536,7 +543,7 @@ To remove the installation:
 helm uninstall vpce --namespace "$NS"
 ```
 
-The clusters Secret is not part of the chart. Delete it yourself:
-`kubectl -n "$NS" delete secret vpce-clusters`, and so are the chart
-sources' credentials Secrets.
+The clusters Secret and the Secrets with the credentials of your chart sources
+are not part of the chart. Delete them yourself, the clusters Secret with
+`kubectl -n "$NS" delete secret vpce-clusters`.
 

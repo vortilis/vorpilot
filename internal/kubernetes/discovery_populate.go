@@ -11,7 +11,7 @@
 //     its client, one that fetches once builds, fetches and closes it.
 //   - InstallRemoteDiscovery applies a snapshot only to the installed remote
 //     cache and notifies its subscribers. The populator calls it only under
-//     its own serialisation, after re-checking the cluster is still served.
+//     its own serialization, after re-checking the cluster is still served.
 //
 // TRANSPORT OWNERSHIP. The remote rest.Config of a remote
 // cluster may carry a custom Dial (a tunnel dialer), and client-go's global
@@ -131,7 +131,7 @@ func (c *capturedTransport) closeIdle() {
 //   - an explicit Proxy makes the config uncacheable for client-go's global
 //     tlsTransportCache (tlsConfigKey: "cannot determine equality for
 //     functions"), and ProxyFromEnvironment is exactly what that cache would
-//     install for a nil Proxy — the proxy behaviour is unchanged;
+//     install for a nil Proxy — the proxy behavior is unchanged;
 //   - the first WrapTransport layer sees the base transport and records it
 //     (client-go applies WrapTransport before every other wrapper).
 //

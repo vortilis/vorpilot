@@ -50,11 +50,11 @@ describe('useAppEdition — the core alone', () => {
     })
   })
 
-  test('a browser is Server CE at once: logout, no port-forward, "CE", no user block', () => {
+  test('a browser is Server CE at once: logout, no port-forward, "Server CE", no user block', () => {
     vi.spyOn(platformModule, 'isDesktopMode').mockReturnValue(false)
     expect(snapshot(mountComposable())).toEqual({
       known: true, hasLogout: true, portForwardAvailable: false, showsUser: false,
-      editionLabel: 'CE', footerLabel: null,
+      editionLabel: 'Server CE', footerLabel: null,
     })
   })
 })

@@ -374,7 +374,7 @@ onUnmounted(() => {
 })
 
 // Delta watcher: write new tail when logs array grows; clear + replay on
-// shrink, ring-buffer roll-off, or structural rebuild (signalled by
+// shrink, ring-buffer roll-off, or structural rebuild (signaled by
 // replayKey bump from useResourceLogs).
 //
 // IMPORTANT contract (per useResourceLogs.flushLogs): `logs.value` is always
@@ -383,7 +383,7 @@ onUnmounted(() => {
 // because deep traversal on a 1000-5000 entry array of LogEntry objects costs
 // ~O(N × props) per fire and dominates frame time on chatty pods. If anyone
 // ever switches flushLogs to in-place push, this watcher will silently stop
-// firing -- the tests in useResourceLogs.test.ts pin the reassign behaviour.
+// firing -- the tests in useResourceLogs.test.ts pin the reassign behavior.
 //
 // Cursor strategy: track the last entry we wrote by reference. On each fire,
 // locate it in the new array (lastIndexOf is O(n) ~ 5000 max -> negligible).

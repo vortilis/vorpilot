@@ -1,5 +1,5 @@
 // streaming_transport.go builds SPDY streaming transports (exec, attach,
-// port-forward) that honour rest.Config.Dial, so streams to a remote cluster go
+// port-forward) that honor rest.Config.Dial, so streams to a remote cluster go
 // through its connection like its unary requests, and an exec
 // executor that reports a stream ending without an exit status.
 //

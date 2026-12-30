@@ -61,7 +61,7 @@ func identityObject(apiVersion, kind, namespace, name string) *unstructured.Unst
 	return object
 }
 
-// identityObjects is one object of each kind, labelled with its source.
+// identityObjects is one object of each kind, labeled with its source.
 func identityObjects(source string) []runtime.Object {
 	objects := []*unstructured.Unstructured{
 		identityObject("v1", "Node", "", "n1"),
@@ -86,9 +86,9 @@ func identityLogger(t *testing.T) *logpkg.Logger {
 }
 
 // newIdentityManager wires a SubscriptionManager to a pool over "c1" and
-// "own" (one object of each kind, labelled "serviceaccount" and "own") and
+// "own" (one object of each kind, labeled "serviceaccount" and "own") and
 // "empty". impersonating makes the ClusterManager impersonate callers with a
-// user (entitled licence, server deployment).
+// user (entitled license, server deployment).
 func newIdentityManager(t *testing.T, impersonating bool) (*SubscriptionManager, *informer.InformerPool) {
 	t.Helper()
 	cm, err := kubernetes.NewClusterManagerWithConfig(&rest.Config{Host: "https://127.0.0.1:1"}, "c1")
@@ -230,7 +230,7 @@ func TestSubscribe_KeyFollowsTheImpersonationDecision(t *testing.T) {
 		{"impersonated user without groups", true, identity.ContextWithIdentity(context.Background(), "nogroups@example.com", nil), informer.IdentityFull},
 		{"impersonated user with groups", true, identity.ContextWithIdentity(context.Background(), "alice@example.com", []string{"dev"}), informer.IdentityFull},
 		{"no identity (Desktop, CE)", true, context.Background(), informer.IdentityScout},
-		{"user, but no entitled licence", false, identity.ContextWithIdentity(context.Background(), "alice@example.com", []string{"dev"}), informer.IdentityScout},
+		{"user, but no entitled license", false, identity.ContextWithIdentity(context.Background(), "alice@example.com", []string{"dev"}), informer.IdentityScout},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

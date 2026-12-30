@@ -388,7 +388,7 @@ const bufferLimit = ref<number>(1000)
 
 // UI state
 // Auto-scroll was a separate toggle in the pre-xterm LogsPanel; we removed it
-// post-xterm because xterm.js already has the right behaviour built in --
+// post-xterm because xterm.js already has the right behavior built in --
 // new writes scroll the viewport to the bottom UNLESS the user has scrolled
 // up, in which case the viewport stays put. That's exactly what a manual
 // "auto-scroll off" mode used to provide, so the toggle was redundant.
@@ -623,7 +623,7 @@ function handleLogsKey(event: KeyboardEvent, context: HandlerContext): boolean |
     // Other input focused (Find bar, etc) -- not ours, pass through.
   }
 
-  // "/" -> focus filter input (Vim-style; matches the legacy behaviour
+  // "/" -> focus filter input (Vim-style; matches the legacy behavior
   // referenced in the file-level comment block). Use event.code (the
   // physical key) rather than event.key (the layout-dependent character)
   // so non-US keyboards still trigger -- the rest of the keyboard layer

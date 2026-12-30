@@ -132,16 +132,16 @@ const choose = async (wrapper: VueWrapper | DOMWrapper<Element>, name: string, o
   await flushPromises()
 }
 
-const labelled = (wrapper: VueWrapper, text: string) => wrapper.findAll('label').find(l => l.text().replace('*', '').trim() === text)!
+const labeled = (wrapper: VueWrapper, text: string) => wrapper.findAll('label').find(l => l.text().replace('*', '').trim() === text)!
 
 /** A picker by its label (the label sits in the picker's own block). */
 function near(wrapper: VueWrapper, text: string) {
-  return new DOMWrapper(labelled(wrapper, text).element.parentElement!)
+  return new DOMWrapper(labeled(wrapper, text).element.parentElement!)
 }
 
 /** A DocField by its label (the label sits in a header row of the field's block). */
 function field(wrapper: VueWrapper, text: string) {
-  return new DOMWrapper(labelled(wrapper, text).element.parentElement!.parentElement!)
+  return new DOMWrapper(labeled(wrapper, text).element.parentElement!.parentElement!)
 }
 
 async function pick(wrapper: VueWrapper, label: string, option: string): Promise<void> {

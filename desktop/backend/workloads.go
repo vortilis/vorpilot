@@ -92,7 +92,7 @@ type WorkloadStatusUpdate struct {
 // ─────────────────────────────────────────────────────────────────────────────
 
 // workloadActions are the running workload actions by session (file_transfers.go's
-// table: a cancel that overtakes its Execute is honoured).
+// table: a cancel that overtakes its Execute is honored).
 var workloadActions = newTransferTable()
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -244,12 +244,12 @@ func (b *ScoutBackend) streamWorkloadAction(ctx context.Context, sessionID strin
 		return
 	}
 
-	summarised := false // without a summary the EOF is an error event (noSummaryMessage)
+	summarized := false // without a summary the EOF is an error event (noSummaryMessage)
 	for {
 		update, err := stream.Recv()
 		if err == io.EOF {
 			fmt.Printf("[Workloads] Stream completed (session: %s)\n", sessionID)
-			if !summarised {
+			if !summarized {
 				runtime.EventsEmit(b.wailsCtx, errorEvent, noSummaryMessage)
 			}
 			return
@@ -267,7 +267,7 @@ func (b *ScoutBackend) streamWorkloadAction(ctx context.Context, sessionID strin
 			runtime.EventsEmit(b.wailsCtx, statusEvent, status)
 
 		case *scoutv1.WorkloadActionUpdate_Summary:
-			summarised = true
+			summarized = true
 			// Reuse jobSummaryFromProto from nodes.go
 			summary := jobSummaryFromProto(u.Summary)
 			runtime.EventsEmit(b.wailsCtx, summaryEvent, summary)

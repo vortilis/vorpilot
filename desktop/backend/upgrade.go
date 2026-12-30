@@ -28,7 +28,7 @@ type UpgradeReport struct {
 	Components    []UpgradeComponent `json:"components"`
 }
 
-// UpgradeComponent is a recognised component and how it fares on each step.
+// UpgradeComponent is a recognized component and how it fares on each step.
 type UpgradeComponent struct {
 	ID             string                 `json:"id"`
 	Title          string                 `json:"title"`

@@ -94,7 +94,7 @@ type Engine struct {
 	// remintInterval is the rate limit for re-minting credentials the API server
 	// REJECTED (execfork patch P12). Installed onto every Authenticator
 	// by installLaunchPlumbing. Zero (no WithRemintInterval option) leaves the
-	// apparatus off and fork behaviour byte-for-byte upstream, which is what keeps
+	// apparatus off and fork behavior byte-for-byte upstream, which is what keeps
 	// the ~20 test call sites of NewEngine unchanged.
 	remintInterval time.Duration
 
@@ -131,7 +131,7 @@ type Engine struct {
 	//
 	// The stored value is a DEADLINE, not a flag. Three states, decided in
 	// ONE place (inCooldownLocked): key absent = not gated; the zero time.Time =
-	// FOREVER, shut until an explicit clear (the original behaviour, what every
+	// FOREVER, shut until an explicit clear (the original behavior, what every
 	// non-Silent class gets); a non-zero instant = shut until then, on the injected
 	// clock. Never compare against the map directly — ask the predicate.
 	//
@@ -278,7 +278,7 @@ const reaperMarkerKey = "SCOUT_EXEC_REAPER_MARKER"
 //
 // opts is variadic so existing NewEngine call sites keep compiling untouched.
 // Without options the engine behaves exactly as it did before: no launch
-// limit, not one extra allocation or synchronisation point per launch.
+// limit, not one extra allocation or synchronization point per launch.
 // WithRemintInterval sets the rate limit for re-minting credentials the API server
 // REJECTED (execfork patch P12). Omitted → zero → the apparatus stays
 // off and the fork behaves exactly as it did before P12, which is what lets the
@@ -328,7 +328,7 @@ func NewEngine(parent context.Context, interactiveTimeout, nonInteractiveTimeout
 	// worlds: head-of-line blocking returns, AND any lost release stops healing, so
 	// capacity ratchets down to zero and the final state is a sender blocked forever
 	// while holding the fork's a.mu — which takes the cluster's data plane with it.
-	// Force the default window rather than honour the pair.
+	// Force the default window rather than honor the pair.
 	if e.launchSlots != nil && e.launchMaxHold <= 0 {
 		e.launchMaxHold = LaunchSlotMaxHold()
 		e.log.TypedWarnf(logger.LogTypeAuth,
@@ -389,7 +389,7 @@ func NewEngine(parent context.Context, interactiveTimeout, nonInteractiveTimeout
 // restConfig.ExecProvider; mutating it would corrupt other callers / the cache,
 // a lesson learned the hard way):
 //
-//  1. InteractiveMode normalisation — the fork rejects an empty/unset mode; the
+//  1. InteractiveMode normalization — the fork rejects an empty/unset mode; the
 //     probe path forces Never, the data path upgrades empty/Never to IfAvailable,
 //     an explicit Always is preserved (identical on both call sites).
 //  2. Append the DURABLE reaper marker (SCOUT_EXEC_REAPER_MARKER)
@@ -424,7 +424,7 @@ func (e *Engine) installLaunchPlumbing(a *execfork.Authenticator, contextName st
 	// the fork a.mu) writes it; the onLaunchDone callback (the deferred completion
 	// hook in the SAME refreshCredsLocked, also under a.mu) reads it. The fork
 	// single-flights refreshCredsLocked under a.mu ⇒ exactly one launch in flight
-	// per Authenticator, so this slot is unambiguous and a.mu already serialises
+	// per Authenticator, so this slot is unambiguous and a.mu already serializes
 	// the write/read — do NOT add a mutex around it.
 	var currentLaunchID uint64
 	// The release func for THIS launch's slot, stashed exactly like
@@ -528,7 +528,7 @@ func (e *Engine) installLaunchPlumbing(a *execfork.Authenticator, contextName st
 		//
 		// The *exec.Cmd is built BEFORE registerLaunch on purpose — the
 		// registry entry now carries it so the completion sites can report PID and
-		// exit code. Moving these two lines up is behaviour-neutral: nothing between
+		// exit code. Moving these two lines up is behavior-neutral: nothing between
 		// them and registerLaunch depends on ordering (registerLaunch only needs the
 		// cancel from the WithTimeout above), and the fork does not start the command
 		// until this closure returns, so the window in which CancelAllForCluster can
@@ -685,7 +685,7 @@ type CooldownOpts struct {
 
 	// TTL is how long a cooldown armed by THIS launch stays shut. Zero (the default)
 	// is the FOREVER sentinel — shut until an explicit ClearCooldown, i.e. the
-	// original behaviour. Only a Silent-class launch gets a finite value, and the
+	// original behavior. Only a Silent-class launch gets a finite value, and the
 	// class decision is made in package kubernetes (gateForIntent): execauth stays
 	// class-AGNOSTIC because ClassifyExecPlugin lives one layer up and importing it
 	// here would be an import cycle.
@@ -702,7 +702,7 @@ type CooldownOpts struct {
 // resolved credential, instead of handing back the lazy InstallOnRestConfig
 // closure. It shares ALL of WrapperFor's launch plumbing (installLaunchPlumbing:
 // SetNewCmd / markLaunchCooldown / registerLaunch / SetOnLaunchDone, the uniform
-// e.interactiveTimeout kill deadline, the IDENTICAL InteractiveMode normalisation
+// e.interactiveTimeout kill deadline, the IDENTICAL InteractiveMode normalization
 // so the fork cache-key is consistent) but drives getCreds on the Authenticator
 // NOW. Scout owns the launch moment; it does NOT call InstallOnRestConfig (TLS
 // stays intact, ExecProvider is disarmed by the resolver, not here).
@@ -730,7 +730,7 @@ func (e *Engine) GetCredsEager(
 		return nil, errors.Join(ErrInvalidConfig, err)
 	}
 
-	// InteractiveMode normalisation — IDENTICAL to WrapperFor. COPY the struct
+	// InteractiveMode normalization — IDENTICAL to WrapperFor. COPY the struct
 	// (the fork cache-key includes InteractiveMode; in-place mutation would
 	// corrupt the shared restConfig.ExecProvider / other callers).
 	effCfg := e.effConfigForLaunch(cfg, reqInteractive)

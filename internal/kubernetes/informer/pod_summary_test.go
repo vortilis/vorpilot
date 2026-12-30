@@ -270,7 +270,7 @@ func TestPodSummary_SummingNeverChangesIt(t *testing.T) {
 	}
 }
 
-// Quantities in Dec form ("1.5Gi" parsed, not canonicalised by a round trip
+// Quantities in Dec form ("1.5Gi" parsed, not canonicalized by a round trip
 // through the cache) share an inf.Dec when copied by value: adding them into
 // accumulators must not reach the summaries'.
 func TestPodSummary_DecFormIsNeverShared(t *testing.T) {

@@ -85,21 +85,21 @@ func templateOf(workload *Node) []netpolicy.Pod {
 	return []netpolicy.Pod{netpolicy.PodOf(template.Labels, template.Spec)}
 }
 
-// addNeighbours adds the workloads of its namespace that rules let in to a
+// addNeighbors adds the workloads of its namespace that rules let in to a
 // limited Service by their labels. It is a permission: whether they come is not
-// known. A rule for the whole namespace adds none (netpolicy.Neighbour).
-func (c *accessCheck) addNeighbours(ctx context.Context) {
+// known. A rule for the whole namespace adds none (netpolicy.Neighbor).
+func (c *accessCheck) addNeighbors(ctx context.Context) {
 	allowed := map[string]*Edge{}
 	for _, service := range c.limited {
-		var open []string // the ports a neighbour may be let in to
+		var open []string // the ports a neighbor may be let in to
 		for _, port := range service.access.Ports {
 			if port.State != netpolicy.NoPort {
 				open = append(open, port.Port)
 			}
 		}
 		serves, _, _ := c.linesOf(service.node)
-		for _, neighbour := range service.access.Neighbours {
-			for _, workload := range c.workloadsOf(ctx, service.node.Namespace, neighbour.Selector) {
+		for _, neighbor := range service.access.Neighbors {
+			for _, workload := range c.workloadsOf(ctx, service.node.Namespace, neighbor.Selector) {
 				own := slices.ContainsFunc(serves, func(line *Edge) bool { return line.Target == workload.ID })
 				if own || !c.addNode(workload) {
 					continue
@@ -112,7 +112,7 @@ func (c *accessCheck) addNeighbours(ctx context.Context) {
 					}
 					c.graph.AddEdge(allowed[id])
 				}
-				addPorts(allowed[id], neighbour.Ports, open)
+				addPorts(allowed[id], neighbor.Ports, open)
 			}
 		}
 	}

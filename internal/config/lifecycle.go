@@ -398,7 +398,7 @@ type ClusterManagerConfig struct {
 	// processes for 25 seconds in a row and left the renderer ~1/26 of the CPU —
 	// the app window opened after 14 seconds.
 	//
-	// ⚠️ Default 0 = NO LIMIT (today's behaviour, bit for bit). The problem is
+	// ⚠️ Default 0 = NO LIMIT (today's behavior, bit for bit). The problem is
 	// desktop-specific: on a server the kubeconfig is a pod SA or Silent plugins,
 	// and a width of 6 there would stretch the pass to 17 waves, risking not
 	// fitting into ValidationHardTimeout. Only an embedded host sets the value
@@ -439,7 +439,7 @@ type ClusterManagerConfig struct {
 	// ValidationInProgress=true. A safety net for a host that never asked: the
 	// first pass runs on the first periodic tick.
 	//
-	// ⚠️ Default false = today's behaviour, the first pass at startup.
+	// ⚠️ Default false = today's behavior, the first pass at startup.
 	// ⚠️ The mode is NOT derived from the embedded transport: pkg/embedded describes
 	// the transport, not whether a UI exists, and a headless consumer would
 	// silently wait for a request nobody can send. The host enables it explicitly.

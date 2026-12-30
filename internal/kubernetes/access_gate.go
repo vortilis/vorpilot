@@ -13,7 +13,7 @@
 // (an extension's) decides from ctx, so this package stays free of policy. The
 // one thing CheckAccess reads itself is whether ctx carries an informer's
 // identity, which it does not hand to the gate. Without an extension's gate
-// every cluster is reachable — behaviour unchanged.
+// every cluster is reachable — behavior unchanged.
 package kubernetes
 
 import (

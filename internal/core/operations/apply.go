@@ -645,7 +645,7 @@ func (h *OperationHandler) getGVRFromResource(ctx context.Context, clusterID str
 // Wired into the PatchResource handler (patch_resource.go) to populate
 // PatchResourceResponse.object. The existing ApplyManifest path does NOT call
 // this helper (fillLegacyFields leaves response.object nil), so implementing it
-// is not a behaviour change for existing apply clients.
+// is not a behavior change for existing apply clients.
 func (h *OperationHandler) convertToProtoStruct(data map[string]interface{}) (*structpb.Struct, error) {
 	if data == nil {
 		return nil, nil

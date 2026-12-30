@@ -38,7 +38,7 @@ func TestABurstOfLinesWithOneTimeIsNotRepeated(t *testing.T) {
 	}{
 		{"one burst longer than the position remembers", 300, func(int) time.Time { return at(5, 0) }},
 		{"bursts of forty", 400, func(i int) time.Time { return at(5, i/40*1000) }},
-		{"neighbours swapped at the edge of the memory", 303, func(i int) time.Time { return at(5, i^1) }},
+		{"neighbors swapped at the edge of the memory", 303, func(i int) time.Time { return at(5, i^1) }},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

@@ -34,9 +34,9 @@ type groupMembers struct {
 // liveNodes are the cluster's nodes at the last read of their labels.
 type liveNodes struct {
 	nodes map[string]liveNode // by name
-	// labelled: per label of the store, its value on each node, by the node's
+	// labeled: per label of the store, its value on each node, by the node's
 	// index; "" on a node without it.
-	labelled map[string][]string
+	labeled map[string][]string
 	// pricesAsOf is the day of the prices the nodes are priced at; "" for none.
 	pricesAsOf string
 }
@@ -51,7 +51,7 @@ func (l *liveNodes) has(node string) bool {
 
 // value is a label of the store on a live node; "" without it.
 func (l *liveNodes) value(label string, node liveNode) string {
-	if values := l.labelled[label]; values != nil {
+	if values := l.labeled[label]; values != nil {
 		return values[node.index]
 	}
 	return ""
@@ -64,10 +64,10 @@ const (
 	// last points without its labels: a scrape is late, or one shard of
 	// kube-state-metrics is away.
 	lateLabels = 2
-	// lateLabelling: a node may get a label this long after joining (a device
+	// lateLabeling: a node may get a label this long after joining (a device
 	// plugin that looks for a GPU first) and still pass for one that came with
 	// it.
-	lateLabelling = 15 * time.Minute
+	lateLabeling = 15 * time.Minute
 )
 
 // newGroupMembers lays kube_node_labels out. labels are the store's names of
@@ -99,7 +99,7 @@ func newGroupMembers(series []RangeSeries, labels []string, live *liveNodes, w h
 
 // byValues collects the series by the values of the labels grouped by. Placed
 // in the order of the keys, a node with two sets of values at one point
-// (relabelled a moment ago, the older series not stale yet) always gets the
+// (relabeled a moment ago, the older series not stale yet) always gets the
 // same: the last, which never is the one without values.
 func (m *groupMembers) byValues(series []RangeSeries) map[string][]RangeSeries {
 	out := make(map[string][]RangeSeries)
@@ -194,7 +194,7 @@ func (m *groupMembers) labelSince(label int, live *liveNodes) int {
 		return first
 	}
 	start := slices.Index(m.known, true)
-	settling := max(1, int(lateLabelling/m.w.r.Step))
+	settling := max(1, int(lateLabeling/m.w.r.Step))
 	for _, at := range m.at {
 		if group := at[first]; group < 0 || m.groups[group][label] == "" {
 			continue

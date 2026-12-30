@@ -1,5 +1,5 @@
 // collect_metric.go: apiserver_requested_deprecated_apis — the API server's
-// own count of requests to deprecated versions, labelled with the release
+// own count of requests to deprecated versions, labeled with the release
 // that removes each (the same lifecycle values apis.go reads). It is a gauge
 // per API server instance since it started: the coverage note says so. It
 // does not say who calls, so apiserver_request_total, read in the same pass,

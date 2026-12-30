@@ -89,7 +89,7 @@ func (m *SessionMetrics) Register(registry *prometheus.Registry) error {
 // invariant documented on session.SetMetricHooks: each call is a hashmap
 // lookup in prometheus's internal label cache (first call per label tuple
 // allocates a curry pair, then caches; subsequent calls return the cached
-// labelled metric and Inc()/Observe()/Add() become atomic counter updates).
+// labeled metric and Inc()/Observe()/Add() become atomic counter updates).
 // Label cardinality is tiny (type: 2 values, reason: 2 values) so warmup
 // completes after ≤ 4 events and steady-state is pure atomic work.
 //

@@ -269,7 +269,7 @@ func (l *Logger) GetLevel() LogLevel {
 // traffic, not an event (internal polls alone make thousands a day). Below
 // DEBUG it returns before building the entry: logrus would drop it unwritten,
 // but only after the context and field copies, allocated on every call. The
-// request's type and size go in, never its body: bodies carry licence keys,
+// request's type and size go in, never its body: bodies carry license keys,
 // Secret manifests and file contents.
 func (l *Logger) LogGRPCRequest(ctx context.Context, method string, request interface{}) {
 	if !l.logger.IsLevelEnabled(logrus.DebugLevel) {

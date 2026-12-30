@@ -2,9 +2,9 @@
 //
 // Two kinds of subscribers share one non-blocking fan-out (NotifyWatchers):
 //   - plain watchers (RegisterWatcher): a full buffer drops the update — the
-//     historical WatchClusters behaviour;
+//     historical WatchClusters behavior;
 //   - overflow watchers (RegisterOverflowWatcher): a full buffer still
-//     drops the update, but the drop is SIGNALLED so the consumer can rebuild
+//     drops the update, but the drop is SIGNALED so the consumer can rebuild
 //     its view from ListClusters instead of silently diverging.
 //
 // Registration-side invalidation callbacks live here too.
@@ -27,7 +27,7 @@ type overflowWatcher struct {
 // watchers: NotifyWatchers never blocks on this consumer. When ch is full the
 // update is dropped and a NON-BLOCKING send is attempted on overflow; give
 // overflow a buffer of at least 1 so repeated drops coalesce into one pending
-// signal. On the signal the consumer must resynchronise from ListClusters —
+// signal. On the signal the consumer must resynchronize from ListClusters —
 // the dropped update itself is not recoverable.
 //
 // Returns an idempotent unregister function. Neither channel is closed by the
@@ -157,11 +157,11 @@ func (cm *ClusterManager) NotifyWatchers(update *pbv1.ClusterUpdate) {
 		"cluster_id":              update.Cluster.GetId(),
 	}).Debug("Broadcasting cluster update to watchers")
 
-	if signalled := cm.notifyOverflowWatchersLocked(update); signalled > 0 {
+	if signaled := cm.notifyOverflowWatchersLocked(update); signaled > 0 {
 		cm.logger.TypedWithFields(logpkg.LogTypeKubernetes, map[string]any{
-			"signalled_count":         signalled,
+			"signaled_count":          signaled,
 			"overflow_watchers_count": len(cm.overflowWatchers),
-		}).Warn("Cluster update dropped for overflow watchers; resync signalled")
+		}).Warn("Cluster update dropped for overflow watchers; resync signaled")
 	}
 
 	// Broadcast to all watchers (non-blocking)

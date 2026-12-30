@@ -26,7 +26,7 @@ const (
 	lineCutMark = " ··· the line is longer than 1 MB, the rest is cut ···"
 
 	// positionLines is how many lines a logPosition remembers. A runtime stamps
-	// stdout and stderr separately, so neighbouring lines can be out of order by
+	// stdout and stderr separately, so neighboring lines can be out of order by
 	// microseconds; the time of the last line alone would repeat or lose them.
 	positionLines = 128
 	// positionOverlap is how far before the last line a reopened log starts, for

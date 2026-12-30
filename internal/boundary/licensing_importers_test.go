@@ -1,8 +1,8 @@
 // licensing_importers_test.go pins the licensing boundary of the open core.
 // Licensing lives in an extension: the core takes neutral hooks — the
-// Licence seam (app.LicenceProvider), the Impersonator, the server's
+// License seam (app.LicenseProvider), the Impersonator, the server's
 // DeploymentPolicy, MetaService's LicenseDiagnostics — and has no licensing
-// package of its own (hub port-forward's licence view went to the extension with its
+// package of its own (hub port-forward's license view went to the extension with its
 // control plane, portforward_boundary_test.go). The test guards the two ways that
 // could quietly come back: a licensing package re-created in the core, and a core
 // file importing the extension overlay (internal/enterprise), which a core checkout
@@ -38,7 +38,7 @@ func TestLicensing_NotInTheCore(t *testing.T) {
 	}
 	for _, dir := range removedLicensingDirs {
 		if _, err := os.Stat(filepath.Join(root, dir)); err == nil {
-			t.Errorf("%s exists in the core — licensing belongs to VorPilot SE", dir)
+			t.Errorf("%s exists in the core — licensing belongs to VorPilot Server", dir)
 		}
 	}
 
@@ -75,6 +75,6 @@ func TestLicensing_NotInTheCore(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(unexpected) > 0 {
-		t.Errorf("core files importing the VorPilot SE overlay: %v — the core takes a neutral hook instead", unexpected)
+		t.Errorf("core files importing VorPilot Server's overlay: %v — the core takes a neutral hook instead", unexpected)
 	}
 }

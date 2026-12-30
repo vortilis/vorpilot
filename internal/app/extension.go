@@ -1,8 +1,8 @@
-// extension.go declares the extension point through which a closed extension
+// extension.go declares the extension point through which an extension
 // wires its parts into a Scout process: the OIDC guard and
 // its session registry and stream gate, how its replicas share the work, and
-// whatever else it attaches to the core's services. The licence comes through the optional
-// LicenceProvider (licence.go), remote port-forward's control plane
+// whatever else it attaches to the core's services. The license comes through the optional
+// LicenseProvider (license.go), remote port-forward's control plane
 // through the optional PortForwardProvider (app_portforward.go), the
 // roles that never build an App through the optional RoleRunner, and the roles
 // that do through the optional AppRoleProvider.
@@ -32,10 +32,10 @@ import (
 	logpkg "vortilis.com/vorpilot/pkg/logger"
 )
 
-// Extension is the closed part a binary wires into a Scout process.
+// Extension is what a binary adds to the core in a Scout process.
 type Extension interface {
 	// Prepare is called once per App, right after the config is checked and
-	// before the core allocates anything (the licence, the pools, the
+	// before the core allocates anything (the license, the pools, the
 	// services). It builds the per-App part of the extension — the OIDC
 	// verifier, the session registry, the stream gate and whatever else it runs
 	// (nothing started); on error it releases what it built. It returns nil
@@ -75,7 +75,7 @@ type PrepareDeps struct {
 
 // Instance is the part of an Extension that belongs to one App.
 //
-// The core calls, in order: the licence provider with the Instance in its
+// The core calls, in order: the license provider with the Instance in its
 // deps, AccessRegistry (when the instance is an AccessRegistryProvider, while
 // the pools are built), the port-forward provider, Interceptors (before the
 // gRPC server), Wire, then StartsClusterManager (its answer is fixed by
@@ -91,8 +91,8 @@ type Instance interface {
 	StartsClusterManager() bool
 	// Interceptors returns the instance's links of the public chain — its own
 	// before the deployment policy; the OIDC guard, session enforcement and
-	// the stream gate after it — for the licence's policy
-	// (nil without a licence), and wires what the links need from it (the
+	// the stream gate after it — for the license's policy
+	// (nil without a license), and wires what the links need from it (the
 	// policy's block tears in-flight streams down). Called once.
 	Interceptors(policy server.DeploymentPolicy) server.ExtensionInterceptors
 	// Wire attaches the extension once the services and the gRPC server exist,
@@ -153,7 +153,7 @@ type Wiring struct {
 }
 
 // Registrar is the optional-registration slice of *server.GRPCServer the
-// extension and the licence register their services through, before the
+// extension and the license register their services through, before the
 // server serves: desc is the service's generated ServiceDesc, impl its
 // implementation. It refuses a duplicate, a late registration and an impl
 // that does not implement desc (server.GRPCServer.RegisterService).
@@ -163,12 +163,12 @@ type Registrar interface {
 
 // Runtime is what an Extension runs for the life of an App:
 //   - Start runs after ClusterManager (when the core starts it) and before
-//     the licence and the gRPC server — the extension's background work;
+//     the license and the gRPC server — the extension's background work;
 //   - BeginShutdown runs once on a standalone Scout's shutdown signal, while
 //     everything still serves and before the shutdown delay
 //     (SCOUT_SHUTDOWN_DELAY): work this process should hand to another
 //     replica goes now, and returns when it has (bounded by the extension);
-//   - Stop is the first step of the App's shutdown, before the licence and
+//   - Stop is the first step of the App's shutdown, before the license and
 //     the session subsystems: it ends the extension's background work and
 //     waits for it;
 //   - Close runs after the gRPC server drained: what open streams still use.

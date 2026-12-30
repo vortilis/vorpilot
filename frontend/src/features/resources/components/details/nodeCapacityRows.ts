@@ -49,7 +49,7 @@ function classifyResourceKind(key: string): ResourceKind {
  * Whether a resource carries container Requests/Limits. Node-scheduling resources
  * (attachable-volumes-*, pods) are not requested by containers → they render "—" instead
  * of a meaningless "0 (0%)". A resource actually present in the requests/limits maps counts
- * as requestable even if the heuristic below wouldn't otherwise recognise it.
+ * as requestable even if the heuristic below wouldn't otherwise recognize it.
  */
 export function isRequestable(
   key: string,
@@ -82,7 +82,7 @@ export function formatNodeAllocationCell(
   if (valueRaw == null) return '—'
   const kind = classifyResourceKind(resourceKey)
   // count: bare integer, with a decimalSI fallback (k/M/G) for large summed counts that
-  // resource.Quantity.String() canonicalises with a suffix; parseMemValue covers those.
+  // resource.Quantity.String() canonicalizes with a suffix; parseMemValue covers those.
   const parse = (v: string): number | null =>
     kind === 'cpu'
       ? parseCpuValue(v)

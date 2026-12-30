@@ -85,7 +85,7 @@ describe('exec arguments', () => {
     expect(hasArg([], '--x')).toBe(false)
   })
 
-  it('normalises the command name', () => {
+  it('normalizes the command name', () => {
     expect(execBase('C:\\Tools\\Kubelogin.EXE')).toBe('kubelogin')
     expect(execBase('/opt/bin/aws')).toBe('aws')
     expect(execBase(undefined)).toBe('')

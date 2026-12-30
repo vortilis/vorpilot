@@ -107,12 +107,12 @@ export function useNamespaceForm(options: PageFormOptions) {
         : 'Name the namespace first: the policies are created in it.'
       return false
     }
-    const labelled = setsLabels()
+    const labeled = setsLabels()
     const entry = await reads.load('namespaces', ns, { fresh: true })
     // The page closed during the read: nothing to ask.
     if (disposed) return false
     const check: NamespaceCheck = entry?.status === 'missing' ? 'missing' : entry?.status === 'ready' ? 'exists' : 'unknown'
-    const asked = openInYamlQuestion(check, ns, labelled)
+    const asked = openInYamlQuestion(check, ns, labeled)
     if (!asked) return true
     const answer = await dialogs.confirm({
       title: asked.title,

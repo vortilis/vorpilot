@@ -1,5 +1,5 @@
 // collect_kubelet_test.go: the kubelet metric parser stops after its family
-// and honours its limit; the plan asks up to two Ready nodes per group, only
+// and honors its limit; the plan asks up to two Ready nodes per group, only
 // the nodes the cgroup rules are about, at most maxCgroupGroups; a group's
 // second node is asked only after a failure it may not share; the coverage
 // tells refused, partial and silent apart.

@@ -3,7 +3,7 @@
 // version constraints and support dates, for every one-minor step from the
 // cluster's version up to the newest one the embedded data knows.
 //
-// The package splits I/O from judgement: the collectors (collect_*.go) read the
+// The package splits I/O from judgment: the collectors (collect_*.go) read the
 // cluster with the caller's credentials into Facts, and Evaluate turns Facts into
 // a Report with no I/O at all, so every rule is tested on plain values. Nothing
 // is fetched from the network at run time; the support dates and the API

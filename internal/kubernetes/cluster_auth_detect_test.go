@@ -250,7 +250,7 @@ func TestInitialStatusForCluster(t *testing.T) {
 
 	// Default exec block is kubelogin --login=interactive → LikelyInteractive
 	// (matches the legacy "exec present → UNVERIFIED in embedded mode"
-	// behaviour).
+	// behavior).
 	execCfg := buildKubeconfigWithExec("ctx1", "user1")
 	tokenCfg := buildKubeconfigWithToken("ctx1", "user1")
 	// Silent exec (AWS EKS) — even in embedded mode this stays UNKNOWN
@@ -310,8 +310,8 @@ func TestShouldBypassBuiltinAuth(t *testing.T) {
 		// universal and the built-in (unkillable) authenticator is never used.
 		{"LikelyInteractive → bypass (ctx-killable fork engine)", LikelyInteractive, true},
 		// Unknown is in the bypass set — routed through Scout's
-		// ctx-honouring ExecAuthRoundTripper rather than the unkillable built-in.
-		{"Unknown → bypass (ctx-honouring RT + procgroup kill)", Unknown, true},
+		// ctx-honoring ExecAuthRoundTripper rather than the unkillable built-in.
+		{"Unknown → bypass (ctx-honoring RT + procgroup kill)", Unknown, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -628,7 +628,7 @@ func TestIsSilentClass_EdgeBranches(t *testing.T) {
 // POSITIVELY-static = resolves a config with NEITHER exec plugin NOR OIDC auth-provider.
 // The load-bearing branch is `unseeded → err → FALSE`: uncertainty must NOT be classified
 // static, so existing NEEDS_AUTH tests (which run on a bare cluster with no $KUBECONFIG)
-// keep their behaviour. Config-only, cross-platform.
+// keep their behavior. Config-only, cross-platform.
 func TestIsStaticCredCluster(t *testing.T) {
 	t.Run("nil_receiver_is_false", func(t *testing.T) {
 		var cm *ClusterManager

@@ -49,7 +49,7 @@ type JobStatusUpdate struct {
 // ─────────────────────────────────────────────────────────────────────────────
 
 // jobActions are the running Job actions by session (file_transfers.go's
-// table: a cancel that overtakes its Execute is honoured).
+// table: a cancel that overtakes its Execute is honored).
 var jobActions = newTransferTable()
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -146,12 +146,12 @@ func (b *ScoutBackend) streamJobAction(ctx context.Context, sessionID string, re
 		return
 	}
 
-	summarised := false // without a summary the EOF is an error event (noSummaryMessage)
+	summarized := false // without a summary the EOF is an error event (noSummaryMessage)
 	for {
 		update, err := stream.Recv()
 		if err == io.EOF {
 			fmt.Printf("[Jobs] Stream completed (session: %s)\n", sessionID)
-			if !summarised {
+			if !summarized {
 				runtime.EventsEmit(b.wailsCtx, errorEvent, noSummaryMessage)
 			}
 			return
@@ -168,7 +168,7 @@ func (b *ScoutBackend) streamJobAction(ctx context.Context, sessionID string, re
 			runtime.EventsEmit(b.wailsCtx, statusEvent, jobStatusFromProto(u.JobStatus))
 
 		case *scoutv1.JobActionUpdate_Summary:
-			summarised = true
+			summarized = true
 			// Reuse jobSummaryFromProto from nodes.go
 			runtime.EventsEmit(b.wailsCtx, summaryEvent, jobSummaryFromProto(u.Summary))
 		}

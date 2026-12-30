@@ -8,7 +8,7 @@ describe('fitLine', () => {
   test.each([
     ['plain text', 'abc', 3],
     ['nothing', '', 0],
-    ['colours take no columns', `${RED}abc${RESET}d`, 4],
+    ['colors take no columns', `${RED}abc${RESET}d`, 4],
     ['a tab goes to the next stop', 'ab\tc', 9],
     ['wide characters take two', '日本', 4],
     ['an emoji outside the basic plane', '🚀x', 3],
@@ -52,7 +52,7 @@ describe('fitLine', () => {
     expect(fitLine(`abcde${RED}f`, 5).text).toBe(`abcd…${RED}`)
   })
 
-  test('colours behind the cut stay in force', () => {
+  test('colors behind the cut stay in force', () => {
     expect(fitLine(`${RED}abcdef${RESET}`, 4).text).toBe(`${RED}abc…${RESET}`)
     expect(fitLine(`abcdef${RED}gh`, 4).text).toBe(`abc…${RED}`)
   })

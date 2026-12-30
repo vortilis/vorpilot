@@ -88,7 +88,7 @@ type clusterProtoView interface {
 
 // buildClusterInfo is the single mapping point for both builders (testable seam).
 // All scout→frontend ClusterInfo field copying lives here; every enum is
-// normalised here once, for both the snapshot and the stream.
+// normalized here once, for both the snapshot and the stream.
 func buildClusterInfo(c clusterProtoView) ClusterInfo {
 	return ClusterInfo{
 		Name:           c.GetName(),

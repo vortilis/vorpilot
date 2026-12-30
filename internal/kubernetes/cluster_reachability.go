@@ -68,7 +68,7 @@ func (cm *ClusterManager) reachabilityStampNeeded(clusterID string, reachable bo
 // clicked). Keeps the reachability worker guards (dispatchUnverifiedReach /
 // dispatchHealthyReach) in lock-step with effectiveStatus (cluster_helpers.go) —
 // ONE status set on both sides, so the worker never sets a bit that the projection
-// would not honour (or vice-versa).
+// would not honor (or vice-versa).
 func isOverlayEligible(status pbv1.ClusterStatus) bool {
 	return status == pbv1.ClusterStatus_CLUSTER_STATUS_UNVERIFIED ||
 		status == pbv1.ClusterStatus_CLUSTER_STATUS_HEALTHY

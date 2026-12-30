@@ -9,7 +9,7 @@
  * - Option to hide unavailable clusters
  * - Navigates to /c/:cluster/:currentResourceType on selection (fallback: cluster-dashboard)
  *
- * Remote clusters (served by an extension) are labelled by their display
+ * Remote clusters (served by an extension) are labeled by their display
  * name via lib/clusterDisplay, keyed and routed by context (the extension's
  * key), opened without a probe, and subtitled with the extension's
  * connectedLabel in the trigger. Their chip is the server's connection health
@@ -691,7 +691,7 @@ function getClusterError(errorMessage: string | undefined): ClassifiedError | nu
                        with "hide unavailable" on, that counter already reads
                        "49/58", and a third number appended to the same phrase
                        invites the arithmetic 58 − 9 = 49, which is a coincidence
-                       of independent quantities. The icon and the warning colour
+                       of independent quantities. The icon and the warning color
                        break the reading; "not checked" (not "skipped") keeps it
                        clear of the hide-unavailable filter's vocabulary.
                        Sticky — unlike the progress row above, it outlives the

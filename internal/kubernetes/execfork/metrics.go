@@ -16,7 +16,7 @@ limitations under the License.
 
 // Origin: k8s.io/client-go@v0.37.1 plugin/pkg/client/auth/exec/metrics.go
 // Vendored into Scout for ctx-controlled process kill. The only
-// patch in this file removes the cert-expiry tracker (P3); the behavioural
+// patch in this file removes the cert-expiry tracker (P3); the behavioral
 // patches live in exec.go. Re-vendor procedure + exact diff: execfork/PATCHES.md.
 
 package execfork

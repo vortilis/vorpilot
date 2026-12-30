@@ -125,9 +125,9 @@ func TestValidationProgress_NormalPass_MonotonicConstantTotalOneTerminal(t *test
 // EXACT. Move markDone out of that slot and this test reports done < total.
 //
 // ⚠️ maxWorkers MUST STAY == len(clusters). The original
-// shape passed maxWorkers = 1 on the reasoning that "full serialisation makes a
+// shape passed maxWorkers = 1 on the reasoning that "full serialization makes a
 // mark escaping its defer slot maximally visible". That reasoning is BACKWARDS
-// and was measured to be: with maxWorkers = 1 the pass is serialised, only the
+// and was measured to be: with maxWorkers = 1 the pass is serialized, only the
 // LAST worker's markDone races wg.Wait(), and it wins that race essentially
 // always because validateAllClusters does a channel close, a select wake-up and
 // a full TypedWithFields Debug record (an allocation) between wg.Wait()

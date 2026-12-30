@@ -8,7 +8,7 @@
  * button then reads Create anyway: useCreateFlow), and
  * Open in YAML, Cancel, Preview and Create at the bottom (Open in YAML is
  * the main button when the form cannot set what the kind requires:
- * yamlFirst). Behaviour: useCreatePage. The kind's page creates its form (and
+ * yamlFirst). Behavior: useCreatePage. The kind's page creates its form (and
  * provides it to the fields, FORM_DOC) before mounting this, so the fields
  * here edit the same object as the slot's.
  */

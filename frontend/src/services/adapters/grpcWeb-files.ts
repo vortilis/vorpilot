@@ -424,7 +424,7 @@ function describeUploadFailure(outcome: UploadOutcome | null): string | null {
  * the whole file arrived; after a refused closeStdin the close may have taken
  * effect before the transport failed, so the size check decides. Otherwise
  * the original error propagates unchanged — it may be a refusal the
- * store recognises. A cancel is never a failure to explain.
+ * store recognizes. A cancel is never a failure to explain.
  */
 async function sendUploadInput(
   client: Client<typeof SessionService>,
@@ -566,7 +566,7 @@ export async function uploadFile(
  * allocations — sessionId uniqueness is provided by each createExecSession,
  * not by factory identity.
  *
- * TERMINATED → resolve semantic preserved (matches pre-refactor behaviour and
+ * TERMINATED → resolve semantic preserved (matches pre-refactor behavior and
  * listFiles).
  */
 export async function deleteFiles(

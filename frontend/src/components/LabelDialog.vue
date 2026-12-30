@@ -56,7 +56,7 @@ const props = defineProps<{
   resourceType: string
   /** Resource names (single or multiple for bulk) */
   resourceNames: string[]
-  /** The labelled resources for the kubectl equivalent; absent: no line. */
+  /** The labeled resources for the kubectl equivalent; absent: no line. */
   kubectlTargets?: KubectlTarget[]
 }>()
 

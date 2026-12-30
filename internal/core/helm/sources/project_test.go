@@ -36,7 +36,7 @@ func TestMatchProject(t *testing.T) {
 	}
 }
 
-func TestNormaliseAddress(t *testing.T) {
+func TestNormalizeAddress(t *testing.T) {
 	for raw, want := range map[string]string{
 		"https://user:token@GitHub.com/Acme/Charts/tree/master/x": "github.com/acme/charts",
 		"git+https://gitlab.com/group/project.git":                "gitlab.com/group/project",
@@ -44,7 +44,7 @@ func TestNormaliseAddress(t *testing.T) {
 		"example.com":                                             "example.com",
 		"  ":                                                      "",
 	} {
-		if got := normaliseAddress(raw); got != want {
+		if got := normalizeAddress(raw); got != want {
 			t.Errorf("%q: got %q, want %q", raw, got, want)
 		}
 	}

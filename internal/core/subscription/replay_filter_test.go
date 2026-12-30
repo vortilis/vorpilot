@@ -48,8 +48,8 @@ type storedReplaySourceInError struct{ storedReplaySource }
 
 func (storedReplaySourceInError) IsInError() bool { return true }
 
-// labelledPods: pods in-0..in-(n-1) labelled app=foo, out-0..out-(n-1) app=bar.
-func labelledPods(n int) storedReplaySource {
+// labeledPods: pods in-0..in-(n-1) labeled app=foo, out-0..out-(n-1) app=bar.
+func labeledPods(n int) storedReplaySource {
 	var objects []interface{}
 	var keys []string
 	for i := 0; i < n; i++ {
@@ -73,7 +73,7 @@ func sentNames(stream *MockServerStream, eventType pbv1.ResourceUpdate_EventType
 	return names
 }
 
-func TestPrepare_ALabelledReplayIsNotDecodedForTheFilter(t *testing.T) {
+func TestPrepare_ALabeledReplayIsNotDecodedForTheFilter(t *testing.T) {
 	const n = 3
 	sm := setupBatchTestManager(t)
 	stream := &MockServerStream{ctx: context.Background()}
@@ -82,7 +82,7 @@ func TestPrepare_ALabelledReplayIsNotDecodedForTheFilter(t *testing.T) {
 	sub.filters = makeFilters(t, "app=foo", "")
 
 	before := informer.DecodesForTest()
-	require.True(t, sm.prepareSubscriptionEventLoop(sub, labelledPods(n)))
+	require.True(t, sm.prepareSubscriptionEventLoop(sub, labeledPods(n)))
 
 	assert.Equal(t, int64(2*n), informer.DecodesForTest()-before,
 		"each pod is decoded once, by the bulk sync; the replay is not decoded for the selector")
@@ -100,7 +100,7 @@ func TestPrepare_AReplayOfASourceInErrorIsFiltered(t *testing.T) {
 	sub.filters = makeFilters(t, "app=foo", "")
 	recordSent(sub, "uid-out-0", "0") // sent while it matched
 
-	require.True(t, sm.prepareSubscriptionEventLoop(sub, storedReplaySourceInError{labelledPods(2)}))
+	require.True(t, sm.prepareSubscriptionEventLoop(sub, storedReplaySourceInError{labeledPods(2)}))
 
 	assert.ElementsMatch(t, []string{"in-0", "in-1"}, sentNames(stream, pbv1.ResourceUpdate_ADDED))
 	assert.Equal(t, []string{"out-0"}, sentNames(stream, pbv1.ResourceUpdate_DELETED))
@@ -118,7 +118,7 @@ func TestPrepare_AnOverflowedReplayOfASourceInErrorSendsTheCache(t *testing.T) {
 	sub.filters = makeFilters(t, "app=foo", "")
 	sub.hybridBuffer = NewHybridBuffer(2) // the replay of 4 pods evicts in-0 and out-0
 
-	require.True(t, sm.prepareSubscriptionEventLoop(sub, storedReplaySourceInError{labelledPods(2)}))
+	require.True(t, sm.prepareSubscriptionEventLoop(sub, storedReplaySourceInError{labeledPods(2)}))
 
 	assert.ElementsMatch(t, []string{"in-0", "in-1"}, sentNames(stream, pbv1.ResourceUpdate_ADDED))
 	assert.Empty(t, sentNames(stream, pbv1.ResourceUpdate_DELETED))
@@ -136,7 +136,7 @@ func TestPrepare_AReplayOfASourceInErrorWithoutExitSynthesis(t *testing.T) {
 	sub.filters = makeFilters(t, "app=foo", "")
 	recordSent(sub, "uid-out-0", "0")
 
-	require.True(t, sm.prepareSubscriptionEventLoop(sub, storedReplaySourceInError{labelledPods(1)}))
+	require.True(t, sm.prepareSubscriptionEventLoop(sub, storedReplaySourceInError{labeledPods(1)}))
 
 	assert.Equal(t, []string{"in-0"}, sentNames(stream, pbv1.ResourceUpdate_ADDED))
 	assert.Empty(t, sentNames(stream, pbv1.ResourceUpdate_DELETED))
@@ -170,7 +170,7 @@ func TestCheckedForSend_PassesACheckedEventAsItIs(t *testing.T) {
 // The whole path on a real informer: client-go delivers the replay on its own
 // goroutine, and the subscription waits for it before the bulk sync, so no
 // replayed pod is decoded for the selector.
-func TestSubscribe_ALabelledSubscriptionDecodesNoReplayForTheSelector(t *testing.T) {
+func TestSubscribe_ALabeledSubscriptionDecodesNoReplayForTheSelector(t *testing.T) {
 	const pods = 1000
 	objects := make([]runtime.Object, 0, pods)
 	for i := 0; i < pods; i++ {
@@ -208,7 +208,7 @@ func TestSubscribe_ALabelledSubscriptionDecodesNoReplayForTheSelector(t *testing
 // A source swap registers on the new informer and replays its
 // cache too: with a selector that needs the object the subscription waits for
 // that replay as well, and decodes none of it for the selector.
-func TestSwap_ALabelledSubscriptionDecodesNoReplayForTheSelector(t *testing.T) {
+func TestSwap_ALabeledSubscriptionDecodesNoReplayForTheSelector(t *testing.T) {
 	manager, bindings, pool := newRekeyManager(t)
 	manager.lifecycleConfig.Subscription.ReplayDeliveryTimeout = 30 * time.Second // as above: the wait, not its bound
 	objects := make([]runtime.Object, 0, 200)

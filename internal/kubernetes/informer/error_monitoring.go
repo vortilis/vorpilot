@@ -242,7 +242,7 @@ func (mi *ManagedInformer) handleError(err error) {
 	// indexer) and mark the cluster 🔴 via the existing RecordProbeResult →
 	// processValidationResult → signInExpiredMessage path. Resume only on an
 	// explicit ProbeCluster. All other errors keep the existing
-	// first-error / subsequent-error behaviour unchanged.
+	// first-error / subsequent-error behavior unchanged.
 	//
 	if kubernetes.IsSignInExpired(err) {
 		mi.mutex.RLock()
@@ -523,7 +523,7 @@ func (mi *ManagedInformer) snapshotHandlersDeduped() []EventHandler {
 func (mi *ManagedInformer) broadcastError(err error) {
 	// Union both handler sets under RLock, identity-deduped, then iterate
 	// UNLOCKED — OnError must never run under handlersMutex. Snapshot logic is
-	// centralised in snapshotHandlersDeduped.
+	// centralized in snapshotHandlersDeduped.
 	handlers := mi.snapshotHandlersDeduped()
 
 	for _, handler := range handlers {
@@ -548,7 +548,7 @@ func (mi *ManagedInformer) broadcastError(err error) {
 func (mi *ManagedInformer) broadcastRecovery() {
 	// Union both handler sets under RLock, identity-deduped, then iterate
 	// UNLOCKED (OnRecovery never under handlersMutex). Snapshot logic is
-	// centralised in snapshotHandlersDeduped.
+	// centralized in snapshotHandlersDeduped.
 	handlers := mi.snapshotHandlersDeduped()
 
 	for _, handler := range handlers {
@@ -573,7 +573,7 @@ func (mi *ManagedInformer) broadcastRecovery() {
 func (mi *ManagedInformer) broadcastRetrying(err error) {
 	// Union both handler sets under RLock, identity-deduped, then iterate
 	// UNLOCKED (OnRetrying never under handlersMutex). Snapshot logic is
-	// centralised in snapshotHandlersDeduped.
+	// centralized in snapshotHandlersDeduped.
 	handlers := mi.snapshotHandlersDeduped()
 
 	for _, handler := range handlers {

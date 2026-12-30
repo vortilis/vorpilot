@@ -138,9 +138,9 @@ const choose = async (wrapper: VueWrapper | DOMWrapper<Element>, name: string, o
   await wrapper.find(`[data-testid="choice-${name}"] [data-option="${option}"]`).trigger('click')
   await flushPromises()
 }
-const labelled = (wrapper: VueWrapper | DOMWrapper<Element>, text: string) => wrapper.findAll('label').find(l => l.text().replace('*', '').trim() === text)!
+const labeled = (wrapper: VueWrapper | DOMWrapper<Element>, text: string) => wrapper.findAll('label').find(l => l.text().replace('*', '').trim() === text)!
 /** A DocField by its label (the label sits in a header row of the field's block). */
-const field = (wrapper: VueWrapper | DOMWrapper<Element>, text: string) => new DOMWrapper(labelled(wrapper, text).element.parentElement!.parentElement!)
+const field = (wrapper: VueWrapper | DOMWrapper<Element>, text: string) => new DOMWrapper(labeled(wrapper, text).element.parentElement!.parentElement!)
 const typeInto = async (wrapper: VueWrapper | DOMWrapper<Element>, label: string, text: string) => {
   await field(wrapper, label).find('input').setValue(text)
   await flushPromises()
@@ -435,7 +435,7 @@ describe('PdbCreatePage', () => {
   it('offers the policy for pods that are not ready from 1.27, when the schema has it', async () => {
     scout.getResourceSchema = vi.fn(async () => PDB_SCHEMA as never)
     let wrapper = await openPdb()
-    expect(labelled(wrapper, 'Pods that are not ready')).toBeTruthy()
+    expect(labeled(wrapper, 'Pods that are not ready')).toBeTruthy()
     await typeInto(wrapper, 'Name', 'b')
     await typeInto(wrapper, 'Min available', '1')
     await choose(wrapper, 'Pods that are not ready', 'AlwaysAllow')
@@ -444,12 +444,12 @@ describe('PdbCreatePage', () => {
     mounted.splice(0).forEach(w => w.unmount())
     cluster.version = 'v1.26.9'
     wrapper = await openPdb()
-    expect(labelled(wrapper, 'Pods that are not ready')).toBeUndefined()
+    expect(labeled(wrapper, 'Pods that are not ready')).toBeUndefined()
     cluster.version = 'v1.35.0'
     scout.getResourceSchema = vi.fn(async () => { throw new Error('Unimplemented') })
     mounted.splice(0).forEach(w => w.unmount())
     wrapper = await openPdb()
-    expect(labelled(wrapper, 'Pods that are not ready')).toBeUndefined()
+    expect(labeled(wrapper, 'Pods that are not ready')).toBeUndefined()
   })
 
   it('refuses an empty budget before the call, and shows "cannot be both set" above the budget', async () => {

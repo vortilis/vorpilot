@@ -1,4 +1,4 @@
-// evaluate_components.go: the recognised components (components.go) against
+// evaluate_components.go: the recognized components (components.go) against
 // each step: the EKS add-ons here, by the add-on data (addondata.go); the
 // third-party ones in evaluate_thirdparty.go. An add-on version older than the
 // data lists for a step's target, or in a hole of its list, is a Blocker on
@@ -32,7 +32,7 @@ type componentReading struct {
 	known   bool // the version can be judged
 }
 
-// components judges every recognised component; the Components section.
+// components judges every recognized component; the Components section.
 func (e *evaluation) components() []Component {
 	var out []Component
 	for _, facts := range e.facts.Components {

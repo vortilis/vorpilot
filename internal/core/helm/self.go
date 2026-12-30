@@ -1,4 +1,4 @@
-// self.go recognises the release this Scout runs from, so that no one rolls
+// self.go recognizes the release this Scout runs from, so that no one rolls
 // it back or uninstalls it from the very server that would go down with it.
 //
 // Scout does not know which cluster of its list is its own (a server lists

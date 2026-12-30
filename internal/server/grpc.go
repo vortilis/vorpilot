@@ -107,7 +107,7 @@ func NewGRPCServer(
 	systemService *service.SystemService, // SystemService version info (CI verify)
 	statsService *service.StatsService, // StatsService kubelet stats (2026-03-05)
 	metaService *service.MetaService, // MetaService license diagnostics
-	deploymentPolicy DeploymentPolicy, // an extension's licence admission (nil = none, all pass through)
+	deploymentPolicy DeploymentPolicy, // an extension's license admission (nil = none, all pass through)
 	extension ExtensionInterceptors, // an extension's own gates and authentication (empty = none)
 ) *GRPCServer {
 	// Validate the compression configuration
@@ -169,7 +169,7 @@ func NewGRPCServer(
 	pbv1.RegisterSystemServiceServer(server, systemService) // SystemService version (CI verify)
 	pbv1.RegisterStatsServiceServer(server, statsService)   // StatsService kubelet stats (2026-03-05)
 	pbv1.RegisterMetaServiceServer(server, metaService)     // MetaService license diagnostics
-	// Services an extension or the licence brings are added later
+	// Services an extension or the license brings are added later
 	// (RegisterService, before Start).
 
 	// Enable reflection for debugging

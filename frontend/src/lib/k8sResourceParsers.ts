@@ -10,7 +10,7 @@
 
 /** Parse Kubernetes CPU value to millicores.
  *  Handles every sub-unit suffix resource.Quantity.String() can emit — milli (m),
- *  micro (u) and nano (n) — because a summed Quantity is canonicalised to the
+ *  micro (u) and nano (n) — because a summed Quantity is canonicalized to the
  *  smallest scale present (e.g. a nano-scaled term drags the whole node total to
  *  "…n"). Missing a suffix and falling through to a bare parseFloat mis-scales by
  *  orders of magnitude (see parseMemValue for the memory-side incident).
@@ -29,12 +29,12 @@ export function parseCpuValue(v: string): number | null {
  *  (Ki…Ei) and decimalSI, INCLUDING the sub-unit suffixes n/u/m. The sub-unit
  *  ones are load-bearing: when Scout sums per-node requests via resource.Quantity
  *  and any term carries milli precision (a pod requesting e.g. "1395864371200m"),
- *  the whole node total canonicalises to milli — String() returns something like
+ *  the whole node total canonicalizes to milli — String() returns something like
  *  "11980538931200m" (≈11 Gi). Without an 'm' case this fell through to
  *  parseFloat(), which drops the suffix and reads the milli-integer as raw bytes,
- *  over-counting the node 1000× (Cluster Dashboard showed 11498 Gi of
+ *  over-counting the node 1000× (a Cluster Dashboard showed 11498 Gi of
  *  Requests against 445 Gi Capacity). Order binarySI before decimalSI; the bare
- *  fallback is strict so an unrecognised suffix returns null instead of silently
+ *  fallback is strict so an unrecognized suffix returns null instead of silently
  *  mis-scaling. Uses parseFloat to preserve fractional units (e.g. "2289.65Gi").
  *  Result is bytes. */
 export function parseMemValue(v: string): number | null {

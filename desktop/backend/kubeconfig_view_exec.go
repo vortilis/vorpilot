@@ -77,7 +77,7 @@ type KubeconfigViewExec struct {
 	CloudSignIn string `json:"cloudSignIn"`
 }
 
-// describeExec summarises e and returns its problems.
+// describeExec summarizes e and returns its problems.
 func describeExec(e *clientcmdapi.ExecConfig) (KubeconfigViewExec, []credentialIssue) {
 	args, hidden := maskExecArgs(e.Command, e.Args)
 	view := KubeconfigViewExec{
@@ -101,7 +101,7 @@ func describeExec(e *clientcmdapi.ExecConfig) (KubeconfigViewExec, []credentialI
 	if e.Command == "" {
 		return view, append(issues, credentialIssue{problemError, "exec-command-empty", "exec plugin has no command."})
 	}
-	// LookPath, as the plugin's start does: on Windows it honours PATHEXT, on
+	// LookPath, as the plugin's start does: on Windows it honors PATHEXT, on
 	// Unix the execute bit. PATH is the login shell's (ReadShellEnv at start).
 	path, err := exec.LookPath(e.Command)
 	if err != nil {

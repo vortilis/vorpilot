@@ -82,7 +82,7 @@ const fldTooltip = computed(() => fieldStore.fieldSelector)
 
 <template>
   <!--
-    Layout: 5 fixed-order slots; active = semantic colour + Tooltip wrapper,
+    Layout: 5 fixed-order slots; active = semantic color + Tooltip wrapper,
     inactive = dim placeholder without wrapper (suppresses Radix hover).
 
     A11y: role=status + aria-live=polite announce

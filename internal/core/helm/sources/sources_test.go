@@ -394,7 +394,7 @@ func TestParseServerSourcesRefusesCredentialsAndTypos(t *testing.T) {
 	}
 	// (encoding/json matches names regardless of case: a misspelling, not a case, is what gets lost.)
 	if _, err := ParseServerSources(`[{"name":"p","kind":"http","url":"https://charts.example.com","allowInternl":true}]`); err == nil {
-		t.Fatal("a misspelt field accepted")
+		t.Fatal("a misspelled field accepted")
 	}
 	if got := (Source{URL: "https://user:token@charts.example.com/x"}).Redacted(); got != "https://charts.example.com/x" {
 		t.Fatalf("redacted %q", got)

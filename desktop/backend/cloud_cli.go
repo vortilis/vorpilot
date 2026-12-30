@@ -45,7 +45,7 @@ const (
 )
 
 // Default bounds of a run. A sign-in waits for the person in the browser; the
-// projects of an organisation come in pages, a few hundred per second.
+// projects of an organization come in pages, a few hundred per second.
 const (
 	cloudListTimeout        = 30 * time.Second
 	cloudScopesTimeout      = 2 * time.Minute

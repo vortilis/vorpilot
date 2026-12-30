@@ -3,7 +3,7 @@
  *
  * Fixtures deliberately give the direct cluster a kubeconfig `name` different
  * from its context: the label of a direct cluster must stay the context (the
- * display from before remote clusters), and only a remote cluster is labelled by `name`.
+ * display from before remote clusters), and only a remote cluster is labeled by `name`.
  */
 import { describe, it, expect, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'

@@ -4,7 +4,7 @@
 // metav1.Status to the error stream when the command finishes, success
 // included. client-go treats an error stream that closes empty as success, so
 // a connection torn down underneath the session looked like "exit 0". That is
-// what a tunnelling proxy produced on reconnect when it closed every
+// what a tunneling proxy produced on reconnect when it closed every
 // connection of the lost peer with an empty close message,
 // indistinguishable from a normal close at the connection level;
 // the check stays for any proxy that ends a connection the same way.

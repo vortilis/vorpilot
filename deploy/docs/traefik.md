@@ -3,7 +3,7 @@
 > Verified with Traefik 3.8.0 (Helm chart 43.1.0), Gateway API 1.7.0 (standard
 > channel), k3s 1.35.
 
-Server CE and Server SE publish the UI through Gateway API. Envoy Gateway is
+Server CE and VorPilot Server publish the UI through Gateway API. Envoy Gateway is
 the default: the charts tune it through its own policies, and every release is
 tested on it. This page installs either edition with **Traefik** instead, and
 lists what any other controller must do.
@@ -16,14 +16,17 @@ lists what any other controller must do.
   `appProtocol: kubernetes.io/h2c`. The UI's gRPC-Web streams and the
   port-forward helper (`vorpf`, native gRPC) need it: over HTTP/1.1 the helper
   fails with "server closed the stream without sending trailers".
-- **Server SE, agents in `gateway` mode:** serve `TLSRoute` `v1` (Gateway API
+- **VorPilot Server, agents in `gateway` mode:** serve `TLSRoute` `v1` (Gateway API
   1.5 or later, standard channel) and pass TLS through by SNI. Without that,
   use `agents.gateway.ingress.mode: loadBalancer`, which needs no Gateway API
   at all.
-- **Server SE, kubectl through the hub:** pass WebSocket upgrades on the HTTP
+- **VorPilot Server, kubectl through the hub:** pass WebSocket upgrades on the HTTP
   route. Only Envoy Gateway also passes SPDY, so with another controller
   `kubectl exec`, `attach`, `cp` and `port-forward` need kubectl 1.31 or later
   and cluster API servers 1.31 or later.
+- **VorPilot Server, port forwarding:** put no time limit on reading a request.
+  `vorpf` holds one gRPC request open for as long as the port forward lives.
+  Traefik ends a request after 60 seconds by default; step 2 turns that off.
 
 ## 1. Gateway API CRDs
 
@@ -42,7 +45,8 @@ helm install traefik traefik/traefik --version 43.1.0 \
   --namespace traefik --create-namespace \
   --set providers.kubernetesGateway.enabled=true \
   --set gateway.enabled=false \
-  --set gatewayClass.enabled=false
+  --set gatewayClass.enabled=false \
+  --set ports.websecure.transport.respondingTimeouts.readTimeout=0s
 
 kubectl apply -f - <<'EOF'
 apiVersion: gateway.networking.k8s.io/v1
@@ -61,6 +65,9 @@ EOF
   Gateway (the `GatewayClass` stays `Accepted: Unknown`).
 - `gateway.enabled=false` and `gatewayClass.enabled=false`: the VorPilot charts
   bring their own Gateways, and the class is the one created above.
+- `readTimeout=0s` is for VorPilot Server: without it every port forward through
+  `vorpf` ends after 60 seconds. It applies to everything behind the entry point
+  `websecure`. Server CE does not need it.
 - Traefik publishes every Gateway on its own Service, so the UI and the agent
   hostnames share **one address**: the `EXTERNAL-IP` of
   `kubectl -n traefik get svc traefik`. Traefik writes it into each Gateway's
@@ -83,7 +90,7 @@ gateway:
     enabled: false
 ```
 
-**Server SE** — in the values of [step 4](server.md#4-install-the-hub), instead
+**VorPilot Server** — in the values of [step 4](https://github.com/vortilis/se/blob/main/docs/server.md#4-install-the-hub), instead
 of `className: eg` and `controllerNamespace`:
 
 ```yaml
@@ -111,7 +118,7 @@ kubectl -n "$NS" get httproute,tlsroute -o wide
 curl -sI "https://$HOST/"                    # 302 to your identity provider
 ```
 
-Then sign in, open a pod's logs and an exec session, and, on Server SE, run
+Then sign in, open a pod's logs and an exec session, and, on VorPilot Server, run
 `vorpf` for a port-forward and connect a cluster in `gateway` mode.
 
 ## What Envoy Gateway does that Traefik doesn't
@@ -120,7 +127,7 @@ Then sign in, open a pod's logs and an exec session, and, on Server SE, run
 understands. With Traefik:
 
 - **Keepalive pings to clients.** A browser or `vorpf` that goes away without
-  closing its connection keeps its streams (and, on Server SE, a port-forward
+  closing its connection keeps its streams (and, on VorPilot Server, a port forward
   slot) until the operating system gives up on the connection, up to about
   15 minutes. With Envoy Gateway it is about a minute.
 - **HTTP/2 windows of the UI listener.** The charts don't set them. Over a long
@@ -132,8 +139,8 @@ understands. With Traefik:
   connections, 5 minutes idle with Envoy Gateway). Traefik's entry point has
   its own idle timeout (`ports.websecure.transport.respondingTimeouts.idleTimeout`
   in its chart). Long-lived UI streams need no timeout changes: they carry
-  their own heartbeats.
-- **Server SE: limits on the agents' proxy** (connections, TCP keepalive). The
+  their own heartbeats. Port forwards need `readTimeout=0s` (step 2).
+- **VorPilot Server: limits on the agents' proxy** (connections, TCP keepalive). The
   hub's own limits still apply (`agents.gateway.enrollment.maxControlConnections`,
   `agents.gateway.tunnel.maxAgentConnections`), and it pings agents every 30 s.
 - **The proxy's replicas, placement and autoscaler** (`gateway.replicas`,

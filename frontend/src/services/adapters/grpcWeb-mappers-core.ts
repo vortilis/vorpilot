@@ -126,7 +126,7 @@ export function mapClusterPhase(phase: number): ClusterPhase {
 // Mirror of mapClusterStatus. 1 → NEEDS_AUTH, 2..8 → the remote clusters'
 // health reasons; 0/other → UNSPECIFIED. The default branch is the
 // auto-clear base: re-heal sets reason=UNSPECIFIED Scout-side, any
-// unknown number normalises to UNSPECIFIED ⇒ needsAuth false.
+// unknown number normalizes to UNSPECIFIED ⇒ needsAuth false.
 const REMOTE_HEALTH_REASONS: readonly ClusterStatusReason[] = [
   'CLUSTER_STATUS_REASON_TUNNEL_UNAVAILABLE',   // 2
   'CLUSTER_STATUS_REASON_GATEWAY_UNAVAILABLE',  // 3

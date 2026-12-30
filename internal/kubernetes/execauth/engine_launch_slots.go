@@ -27,7 +27,7 @@
 // can exceed the width, growing by `width` every maxHold. The ceiling stays small
 // (one live launch per Authenticator — the fork single-flights under a.mu — and a
 // repeat launch of the same cluster is refused by the cooldown gate), so the worst
-// case degrades to today's behaviour, never past it.
+// case degrades to today's behavior, never past it.
 package execauth
 
 import (
@@ -38,7 +38,7 @@ import (
 	"vortilis.com/vorpilot/pkg/logger"
 )
 
-// EngineOption customises a NewEngine call. Variadic rather than positional
+// EngineOption customizes a NewEngine call. Variadic rather than positional
 // parameters: NewEngine has 2 production callers and 20 test call sites, and a
 // sixth positional argument would have meant 22 edits for a feature that only the
 // desktop host turns on.

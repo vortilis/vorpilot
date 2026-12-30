@@ -1,7 +1,7 @@
 // utf8splitter_test.go - Unit tests for UTF8Splitter
 //
 // Tests boundary splitting scenarios: single-byte ASCII, multi-byte UTF-8
-// split across reads, emoji (4-byte), empty input, and flush behaviour.
+// split across reads, emoji (4-byte), empty input, and flush behavior.
 
 package backend
 

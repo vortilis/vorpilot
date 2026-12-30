@@ -382,7 +382,7 @@ func TestResumeOnSilentSuccess_PoolSuspendedNoOwner_StillResumes(t *testing.T) {
 // still live in production — embedded/standalone CMs have no informer pool, and a held
 // cluster does reach it — so it needs a witness of its own.
 //
-// It also pins the (pre-existing) behaviour that a pool-less CM does
+// It also pins the (pre-existing) behavior that a pool-less CM does
 // NOT green a held cluster: the function returns before RecordProbeResult. The owner
 // flip still happens, because it is unconditional and runs above both guards.
 func TestResumeOnSilentSuccess_HeldClusterNilPool_NoPanicNoStatusWrite(t *testing.T) {
@@ -421,7 +421,7 @@ func TestResumeOnSilentSuccess_NilReceiverNoPanic(t *testing.T) {
 }
 
 // TestResumeOnSilentSuccess_SuspendHoldLiftedThenSilentSuccess_NoSecondGreen proves the
-// suspended-pool arm is a ONE-SHOT restore, not a standing licence to paint HEALTHY.
+// suspended-pool arm is a ONE-SHOT restore, not a standing license to paint HEALTHY.
 //
 // The relist backstop fires on the ~2.5 min sweep while the exec plugin keeps re-minting
 // in the background, so the seam fires REPEATEDLY on the same cluster. The first silent

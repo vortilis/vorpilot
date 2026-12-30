@@ -31,7 +31,7 @@ func TestUpgradeService_RequiresClusterID(t *testing.T) {
 	require.Equal(t, codes.InvalidArgument, status.Code(err))
 }
 
-func TestUpgradeService_AcquireHonoursTheCaller(t *testing.T) {
+func TestUpgradeService_AcquireHonorsTheCaller(t *testing.T) {
 	svc := NewUpgradeService(nil, nil, visLogger(t))
 	for range upgradeConcurrentChecks {
 		require.NoError(t, svc.acquire(context.Background()))

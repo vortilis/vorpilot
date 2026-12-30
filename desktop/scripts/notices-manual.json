@@ -18,7 +18,7 @@
       "license": "OFL-1.1",
       "copyright": "Copyright 2014 The Nunito Project Authors (contact@sansoxygen.com)",
       "source": "bundled",
-      "_why": "src/assets/fonts/nunito-v16-latin-regular.woff2 — committed asset, loaded by global.css. OFL-1.1 requires the licence to accompany the font wherever it is redistributed, and the binary redistributes it."
+      "_why": "src/assets/fonts/nunito-v16-latin-regular.woff2 — committed asset, loaded by global.css. OFL-1.1 requires the license to accompany the font wherever it is redistributed, and the binary redistributes it."
     },
     {
       "name": "OpenCost public prices",

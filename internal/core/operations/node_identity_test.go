@@ -7,7 +7,7 @@
 //
 // The cluster is a fake Kubernetes API over httptest, not
 // fake.NewSimpleClientset: only a real HTTP round trip carries the
-// Impersonate-* headers and honours (or ignores) the request context, which is
+// Impersonate-* headers and honors (or ignores) the request context, which is
 // exactly what these tests must observe.
 package operations
 

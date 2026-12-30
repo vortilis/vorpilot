@@ -75,7 +75,7 @@ func checkAccess(ctx context.Context, graph *Graph, crawler Crawler, opts BuildO
 		}
 	}
 	c.addPolicies()
-	c.addNeighbours(ctx)
+	c.addNeighbors(ctx)
 	slices.Sort(c.out.Failures)
 }
 

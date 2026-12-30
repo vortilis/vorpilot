@@ -4,7 +4,7 @@
 // jobTemplate. Unlike SUSPEND/RESUME (JSON-Patch on existing resource),
 // TRIGGER creates a NEW Job that carries an OwnerReference back to the parent
 // CronJob (Controller:true, BlockOwnerDeletion:true), mirroring the K8s
-// CronJobController. Cascade GC applies on CronJob deletion — same behaviour
+// CronJobController. Cascade GC applies on CronJob deletion — same behavior
 // as scheduled runs.
 //
 // Flow per CronJob:

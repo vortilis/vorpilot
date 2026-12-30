@@ -103,7 +103,7 @@ type CloudCluster struct {
 	// Account is the account part of the entries' default name: the AWS
 	// profile, the GCP project, the Azure subscription's name.
 	Account string `json:"account"`
-	// ID is the cluster's id as the provider names it, normalised (an ARN, a
+	// ID is the cluster's id as the provider names it, normalized (an ARN, a
 	// projects/…/clusters/… path, an ARM id in lower case).
 	ID      string `json:"id"`
 	Server  string `json:"server"`

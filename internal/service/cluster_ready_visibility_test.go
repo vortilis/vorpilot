@@ -4,7 +4,7 @@
 // would otherwise leak — answers with exactly the status of an absent
 // kubeconfig context; a policy not loaded answers Unavailable (not the
 // readiness FailedPrecondition); a visible / admin / identity-less caller keeps
-// the old behaviour. It also holds the visibility test fixtures the other
+// the old behavior. It also holds the visibility test fixtures the other
 // *_visibility_test.go files of this package use.
 package service
 

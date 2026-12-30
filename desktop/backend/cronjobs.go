@@ -49,7 +49,7 @@ type CronJobStatusUpdate struct {
 // ─────────────────────────────────────────────────────────────────────────────
 
 // cronJobActions are the running CronJob actions by session (file_transfers.go's
-// table: a cancel that overtakes its Execute is honoured).
+// table: a cancel that overtakes its Execute is honored).
 var cronJobActions = newTransferTable()
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -150,12 +150,12 @@ func (b *ScoutBackend) streamCronJobAction(ctx context.Context, sessionID string
 		return
 	}
 
-	summarised := false // without a summary the EOF is an error event (noSummaryMessage)
+	summarized := false // without a summary the EOF is an error event (noSummaryMessage)
 	for {
 		update, err := stream.Recv()
 		if err == io.EOF {
 			fmt.Printf("[CronJobs] Stream completed (session: %s)\n", sessionID)
-			if !summarised {
+			if !summarized {
 				runtime.EventsEmit(b.wailsCtx, errorEvent, noSummaryMessage)
 			}
 			return
@@ -172,7 +172,7 @@ func (b *ScoutBackend) streamCronJobAction(ctx context.Context, sessionID string
 			runtime.EventsEmit(b.wailsCtx, statusEvent, cronJobStatusFromProto(u.CronjobStatus))
 
 		case *scoutv1.CronJobActionUpdate_Summary:
-			summarised = true
+			summarized = true
 			// Reuse jobSummaryFromProto from nodes.go
 			runtime.EventsEmit(b.wailsCtx, summaryEvent, jobSummaryFromProto(u.Summary))
 		}

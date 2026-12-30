@@ -87,7 +87,7 @@ func TestGateForIntent_SilentRevalKeepsTheNoBrowserShape(t *testing.T) {
 // TestGateForIntent_UnknownIntentFallsBackToBackground pins the default arm.
 //
 // gateForIntent takes an int-backed enum, so an intent added in the future — or an
-// uninitialised value from a caller — lands here. The fallback must be the SAFEST shape,
+// uninitialized value from a caller — lands here. The fallback must be the SAFEST shape,
 // which is Background's: cooldown-gated and class-aware. A default that resolved like User
 // (acquireAllowed + interactive) would give any future call site a browser-popping path by
 // omission, and the struct conversion rewrote this return along with the rest.

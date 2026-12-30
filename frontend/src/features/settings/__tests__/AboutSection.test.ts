@@ -1,6 +1,6 @@
 /**
  * AboutSection.test.ts — the third-party notices are present and complete (each component
- * named, with its version and holder), and the free core offers no licence agreement here
+ * named, with its version and holder), and the free core offers no license agreement here
  * (the EULA left the core with its first-launch screen).
  */
 
@@ -14,7 +14,7 @@ import AboutSection from '../AboutSection.vue'
  * This replaces a pair of `flushPromises()` calls, which assumed a dynamic
  * import() always resolves within two microtask drains. That holds while the
  * file runs on its own and stops holding as the suite grows: under parallel
- * load the import lands later, the licence groups are not in the DOM yet, and
+ * load the import lands later, the license groups are not in the DOM yet, and
  * the assertions fail with "expected undefined to be defined" — intermittently,
  * which is the worst way for a test to be wrong. Waiting on the rendered count
  * (a number only the manifest can supply) removes the timing assumption.
@@ -41,7 +41,7 @@ describe('AboutSection', () => {
   })
 
   it('names the components, with versions and holders', async () => {
-    // The first cut showed licence groups and counts only. MIT and BSD ask for the notice
+    // The first cut showed license groups and counts only. MIT and BSD ask for the notice
     // of each component to be reproduced, and a count is not a list; this keeps the panel
     // the complete list of bundled components, with versions and copyright notices.
     const wrapper = await mountLoaded()
@@ -58,7 +58,7 @@ describe('AboutSection', () => {
     expect(text).toMatch(/Copyright/)
   })
 
-  it('offers no licence agreement', async () => {
+  it('offers no license agreement', async () => {
     // Waiting for the manifest matters here: an absence assertion on an unsettled
     // component holds vacuously.
     const wrapper = await mountLoaded()

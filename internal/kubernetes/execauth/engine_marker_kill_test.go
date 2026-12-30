@@ -1,7 +1,7 @@
 // engine_marker_kill_test.go — unit coverage for the kill-context
 // lifecycle + per-cluster timeout-kill marker through the REAL WrapperFor
 // SetNewCmd closure. The sibling engine_test.go proves the
-// installer hand-back + InteractiveMode normalisation + marker mark/consume
+// installer hand-back + InteractiveMode normalization + marker mark/consume
 // semantics in isolation; this file closes the remaining engine.go gaps that
 // only the live launch path exercises:
 //

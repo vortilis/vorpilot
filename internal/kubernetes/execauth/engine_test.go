@@ -1,6 +1,6 @@
 // engine_test.go — unit tests for the execfork ScoutEngine.
 // Exercises GetCredsEager (the eager-only path): synchronous config-error
-// mapping (ErrInvalidConfig), InteractiveMode normalisation (probe→Never,
+// mapping (ErrInvalidConfig), InteractiveMode normalization (probe→Never,
 // data-path→IfAvailable, no shared-cfg mutation), and the PER-CLUSTER timeout-kill
 // marker (mark/consume + no cross-talk + -race concurrency). The lazy WrapperFor
 // path these tests once exercised was deleted.
@@ -109,7 +109,7 @@ func TestEngine_GetCredsEager_InteractiveMode_NoSharedMutation(t *testing.T) {
 		cfg := newCfg()
 		_, err := e.GetCredsEager(context.Background(), false, true, "cluster-probe", cfg, nil, CooldownOpts{})
 		if err != nil {
-			t.Fatalf("probe path must resolve (engine normalises empty→Never): %v", err)
+			t.Fatalf("probe path must resolve (engine normalizes empty→Never): %v", err)
 		}
 		if cfg.InteractiveMode != "" {
 			t.Fatalf("caller cfg.InteractiveMode mutated: %q (must stay empty — shallow copy)", cfg.InteractiveMode)
@@ -120,7 +120,7 @@ func TestEngine_GetCredsEager_InteractiveMode_NoSharedMutation(t *testing.T) {
 		cfg := newCfg()
 		_, err := e.GetCredsEager(context.Background(), true, true, "cluster-data", cfg, nil, CooldownOpts{})
 		if err != nil {
-			t.Fatalf("data-path must resolve (engine normalises empty→IfAvailable): %v", err)
+			t.Fatalf("data-path must resolve (engine normalizes empty→IfAvailable): %v", err)
 		}
 		if cfg.InteractiveMode != "" {
 			t.Fatalf("caller cfg.InteractiveMode mutated: %q (must stay empty — shallow copy)", cfg.InteractiveMode)

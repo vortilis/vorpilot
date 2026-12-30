@@ -77,7 +77,7 @@ func TestSetNewCmd_ConcurrentRace(t *testing.T) {
 }
 
 // TestNewCmd_NilGuardParity verifies that with newCmd==nil the struct retains
-// upstream-parity behaviour: the launch-site nil guard falls back to
+// upstream-parity behavior: the launch-site nil guard falls back to
 // exec.Command. We assert the field stays nil (the guard, not the field, is
 // what preserves parity) — a full refreshCredsLocked run is covered by the
 // execauth/integration suites which exercise real plugins.

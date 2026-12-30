@@ -98,7 +98,7 @@ func (sm *SessionManager) SetExternalSessions(ext ExternalSessions) error {
 
 // ConfigureShutdownTimeout sets the bound of Shutdown, shared by the owner of
 // external sessions and the manager's own sessions; zero keeps the current
-// one. Not synchronised with Shutdown: call during construction.
+// one. Not synchronized with Shutdown: call during construction.
 func (sm *SessionManager) ConfigureShutdownTimeout(timeout time.Duration) {
 	sm.mu.Lock()
 	defer sm.mu.Unlock()

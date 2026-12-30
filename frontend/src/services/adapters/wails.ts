@@ -328,7 +328,7 @@ export class WailsAdapter implements ScoutClientAdapter {
 
   async listClusters(): Promise<ClusterInfo[]> {
     // Pass-through on purpose, for this snapshot and the watch events alike: Go's
-    // buildClusterInfo already normalises every enum (id/provider/phase included).
+    // buildClusterInfo already normalizes every enum (id/provider/phase included).
     const clusters = await ListClusters()
     return clusters as ClusterInfo[]
   }

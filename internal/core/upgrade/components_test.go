@@ -38,7 +38,7 @@ func TestImagePath(t *testing.T) {
 	}
 }
 
-func TestRecognise(t *testing.T) {
+func TestRecognize(t *testing.T) {
 	for image, want := range map[string]string{
 		"602401143452.dkr.ecr.ca-central-1.amazonaws.com/eks/coredns:v1.9.3-eksbuild.2":       "coredns",
 		"590381155156.dkr.ecr.eu-south-1.amazonaws.com/eks/aws-ebs-csi-driver:v1.62.0":        "aws-ebs-csi-driver",
@@ -87,7 +87,7 @@ func TestRecognise(t *testing.T) {
 		"mcr.microsoft.com/oss/calico/node:v3.28.1":                                                           "calico",
 		"602401143452.dkr.ecr.us-east-1.amazonaws.com/eks/aws-load-balancer-controller-something-else:v1.0.0": "",
 	} {
-		rule := recognise(image, PlatformEKS)
+		rule := recognize(image, PlatformEKS)
 		if want == "" {
 			require.Nil(t, rule, image)
 			continue
@@ -96,18 +96,18 @@ func TestRecognise(t *testing.T) {
 		require.Equal(t, want, rule.id, image)
 	}
 
-	require.Nil(t, recognise(ecr+"eks/coredns:v1.9.3-eksbuild.2", PlatformGKE), "EKS add-ons only on EKS")
-	require.Equal(t, "cert-manager", recognise("quay.io/jetstack/cert-manager-controller:v1.14.4", PlatformGKE).id, "third-party everywhere")
-	require.Nil(t, recognise("mcr.microsoft.com/aks/karpenter/controller:1.4.0", PlatformAKS), "AKS's Karpenter is another provider")
+	require.Nil(t, recognize(ecr+"eks/coredns:v1.9.3-eksbuild.2", PlatformGKE), "EKS add-ons only on EKS")
+	require.Equal(t, "cert-manager", recognize("quay.io/jetstack/cert-manager-controller:v1.14.4", PlatformGKE).id, "third-party everywhere")
+	require.Nil(t, recognize("mcr.microsoft.com/aks/karpenter/controller:1.4.0", PlatformAKS), "AKS's Karpenter is another provider")
 }
 
-func TestRecogniseChart(t *testing.T) {
-	require.Equal(t, "cert-manager", recogniseChart("cert-manager", PlatformGKE).id)
-	require.Equal(t, "prometheus-operator", recogniseChart("kube-prometheus-stack", PlatformEKS).id)
-	require.Nil(t, recogniseChart("tigera-operator", PlatformEKS), "the operator's versions are not Calico's")
-	require.Nil(t, recogniseChart("karpenter", PlatformAKS))
-	require.Nil(t, recogniseChart("aws-vpc-cni", PlatformEKS), "EKS add-ons are not told by charts")
-	require.Nil(t, recogniseChart("", PlatformEKS))
+func TestRecognizeChart(t *testing.T) {
+	require.Equal(t, "cert-manager", recognizeChart("cert-manager", PlatformGKE).id)
+	require.Equal(t, "prometheus-operator", recognizeChart("kube-prometheus-stack", PlatformEKS).id)
+	require.Nil(t, recognizeChart("tigera-operator", PlatformEKS), "the operator's versions are not Calico's")
+	require.Nil(t, recognizeChart("karpenter", PlatformAKS))
+	require.Nil(t, recognizeChart("aws-vpc-cni", PlatformEKS), "EKS add-ons are not told by charts")
+	require.Nil(t, recognizeChart("", PlatformEKS))
 }
 
 func TestProviderManaged(t *testing.T) {
@@ -136,10 +136,10 @@ func TestInstallOf(t *testing.T) {
 }
 
 func addonWorkload(kind, namespace, name string, managers []string, annotations map[string]string, init string, images ...string) runtime.Object {
-	return labelledWorkload(kind, namespace, name, managers, nil, annotations, init, images...)
+	return labeledWorkload(kind, namespace, name, managers, nil, annotations, init, images...)
 }
 
-func labelledWorkload(kind, namespace, name string, managers []string, labels, annotations map[string]string, init string, images ...string) runtime.Object {
+func labeledWorkload(kind, namespace, name string, managers []string, labels, annotations map[string]string, init string, images ...string) runtime.Object {
 	meta := metav1.ObjectMeta{Namespace: namespace, Name: name, Labels: labels, Annotations: annotations}
 	for _, manager := range managers {
 		meta.ManagedFields = append(meta.ManagedFields, metav1.ManagedFieldsEntry{Manager: manager})
@@ -173,7 +173,7 @@ func TestCollectComponents(t *testing.T) {
 		addonWorkload("Deployment", "apps", "web", nil, nil, "", "nginx"),
 		// The provider's own Cilium and Calico: the provider's to update, by
 		// its label or, without one (created by its operator), by its build.
-		labelledWorkload("DaemonSet", "kube-system", "anetd", nil, map[string]string{"addonmanager.kubernetes.io/mode": "Reconcile"}, nil, "",
+		labeledWorkload("DaemonSet", "kube-system", "anetd", nil, map[string]string{"addonmanager.kubernetes.io/mode": "Reconcile"}, nil, "",
 			"quay.io/cilium/cilium:v1.15.1"),
 		addonWorkload("DaemonSet", "calico-system", "calico-node", nil, nil, "", "mcr.microsoft.com/oss/calico/node:v3.28.1"),
 	)
@@ -206,7 +206,7 @@ func TestCollectComponents(t *testing.T) {
 }
 
 // A release whose image no rule knows is told by its chart, its version the
-// chart's appVersion; a recognised image without a version takes it from its
+// chart's appVersion; a recognized image without a version takes it from its
 // own chart; a second install by chart is weighed like any other (the oldest
 // speaks); of an umbrella chart, only the workloads named like the component.
 func TestCollectComponents_Charts(t *testing.T) {
@@ -289,7 +289,7 @@ func TestCollectComponents_LimitAndRefusal(t *testing.T) {
 	}
 	objects = append(objects, addonWorkload("DaemonSet", "kube-system", "kube-proxy", nil, nil, "", ecr+"eks/kube-proxy:v1.31.2-eksbuild.3"))
 	core := kubefake.NewClientset(objects...)
-	// Pages of two with 3 more left after the first, as a server that honours limit says.
+	// Pages of two with 3 more left after the first, as a server that honors limit says.
 	core.PrependReactor("list", "deployments", func(action k8stesting.Action) (bool, runtime.Object, error) {
 		left := int64(3)
 		return true, &appsv1.DeploymentList{ListMeta: metav1.ListMeta{Continue: "next", RemainingItemCount: &left},

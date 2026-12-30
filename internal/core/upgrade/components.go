@@ -1,4 +1,4 @@
-// components.go: the components the check recognises in a cluster — the EKS
+// components.go: the components the check recognizes in a cluster — the EKS
 // add-ons, and third-party components whose projects declare the Kubernetes
 // versions they support (componentdata.go) — and how. A component is known by
 // the image its main container runs: the image's path after the registry host,
@@ -7,7 +7,7 @@
 // named by digest alone has none. A workload of a Helm release whose image no
 // rule knows (a mirror that renames paths) is known by the release's chart
 // instead, its version the chart's appVersion; so is the version of a
-// recognised image without one. How it was installed is read from its
+// recognized image without one. How it was installed is read from its
 // workload: the field manager "eks" is EKS managing an add-on, a Helm release
 // annotation a Helm install (the label app.kubernetes.io/managed-by says Helm
 // on EKS's own add-ons too, so it tells nothing), anything else an install by
@@ -29,7 +29,7 @@ import (
 	"strings"
 )
 
-// componentRule recognises one component.
+// componentRule recognizes one component.
 type componentRule struct {
 	id    string
 	title string
@@ -38,7 +38,7 @@ type componentRule struct {
 	// charts are the Helm charts that install it, for a workload whose image
 	// is none of images.
 	charts []string
-	// platforms the component is recognised on; empty: every platform but except.
+	// platforms the component is recognized on; empty: every platform but except.
 	platforms []Platform
 	except    []Platform
 
@@ -61,7 +61,7 @@ type componentRule struct {
 // thirdParty: judged by its project's compatibility, not the EKS add-on data.
 func (r *componentRule) thirdParty() bool { return r.addon == "" }
 
-// appliesTo: the component is recognised on platform.
+// appliesTo: the component is recognized on platform.
 func (r *componentRule) appliesTo(platform Platform) bool {
 	if len(r.platforms) > 0 {
 		return slices.Contains(r.platforms, platform)
@@ -130,8 +130,8 @@ func componentRuleOf(id string) *componentRule {
 	return nil
 }
 
-// recognise is the rule an image belongs to on platform (nil when none).
-func recognise(image string, platform Platform) *componentRule {
+// recognize is the rule an image belongs to on platform (nil when none).
+func recognize(image string, platform Platform) *componentRule {
 	path := imagePath(image)
 	for i := range componentRules {
 		rule := &componentRules[i]
@@ -147,9 +147,9 @@ func recognise(image string, platform Platform) *componentRule {
 	return nil
 }
 
-// recogniseChart is the third-party rule a Helm chart installs on platform
+// recognizeChart is the third-party rule a Helm chart installs on platform
 // (nil when none).
-func recogniseChart(chart string, platform Platform) *componentRule {
+func recognizeChart(chart string, platform Platform) *componentRule {
 	for i := range componentRules {
 		rule := &componentRules[i]
 		if rule.appliesTo(platform) && slices.Contains(rule.charts, chart) {

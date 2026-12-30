@@ -10,7 +10,7 @@ import type { TopologyAccess, TopologyEdge, TopologyPortAccess } from '@/service
 
 export type EdgeTone = 'closed' | 'limited' | 'allowed'
 
-/** What is written on an edge; tone is the colour of the edge too. */
+/** What is written on an edge; tone is the color of the edge too. */
 export interface EdgeNote {
   tone: EdgeTone
   lines: string[]

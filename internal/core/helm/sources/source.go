@@ -41,7 +41,7 @@ type Source struct {
 	CredentialsSecret string `json:"credentialsSecret,omitempty"`
 	// Username and Password: from the user's Helm files or the keychain on
 	// Desktop, from the credentials Secret or an extension's list on a server;
-	// never serialised back to a client.
+	// never serialized back to a client.
 	Username string `json:"-"`
 	Password string `json:"-"`
 	// Keychain: a source of Desktop's own list whose password is kept in the
@@ -121,7 +121,7 @@ func (s Source) RefuseURLCredentials() error {
 }
 
 // ParseServerSources reads the administrator's list (a JSON array); "" is
-// no sources. An unknown field (a misspelt allowInternal) is refused rather
+// no sources. An unknown field (a misspelled allowInternal) is refused rather
 // than ignored, and so are credentials in a URL: every signed-in user sees the
 // sources' addresses, and the equivalent helm commands carry them.
 func ParseServerSources(text string) ([]Source, error) {

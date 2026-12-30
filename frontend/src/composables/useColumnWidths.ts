@@ -288,7 +288,7 @@ export function useColumnWidths(options: UseColumnWidthsOptions): UseColumnWidth
    * the data column set (checkbox, future row-actions, expand columns).
    *
    * When no reservedWidth is passed (legacy callers), defaults to ref(0)
-   * so behaviour is identical to before.
+   * so behavior is identical to before.
    *
    * To add a new fixed column in VirtualTable:
    *   1. Define its CSS width constant here (e.g. ROW_ACTIONS_COL_WIDTH = 48)

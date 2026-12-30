@@ -1,9 +1,9 @@
 // signature.go — Ed25519 verification of the release checksum manifest.
 //
 // SHA256 alone never proved provenance: checksums.txt ships on the same GitHub
-// release as the binaries, so whoever can swap an artefact can swap the hash
+// release as the binaries, so whoever can swap an artifact can swap the hash
 // beside it. Signing the manifest closes that with one link — signature valid →
-// the hash list is ours; hash matches → the artefact is ours.
+// the hash list is ours; hash matches → the artifact is ours.
 //
 // Keys are embedded, not stamped through ldflags: a public key is not a secret,
 // so it lives in git, and the ldflags route would have needed an OpenSSL 3 invocation on the parse path
@@ -175,7 +175,7 @@ func selectSignature(sigs map[string]int64, keys []signingKey) (signingKey, int6
 }
 
 // verifyChecksumsSignature checks `sig` over the EXACT bytes that will be
-// parsed. Callers must verify before parsing — a signature over re-serialised
+// parsed. Callers must verify before parsing — a signature over re-serialized
 // content would prove nothing about what was actually read.
 func verifyChecksumsSignature(data, sig []byte, key signingKey) error {
 	if len(sig) != ed25519.SignatureSize {

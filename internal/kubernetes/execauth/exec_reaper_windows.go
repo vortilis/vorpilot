@@ -12,7 +12,7 @@
 // This is the first real Windows descendant-kill in Scout — it covers the
 // reaper half only; the engine path (single-process kill) stays open.
 //
-// Ships day 1. Behavioural verification is
+// Ships day 1. Behavioral verification is
 // best-effort on a Windows runner; the GOOS=windows cross-compile gate is the
 // mandatory day-1 enforcement.
 package execauth

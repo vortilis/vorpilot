@@ -17,7 +17,7 @@
 // Fixture is a TOKEN kubeconfig on purpose: a file-cert kubeconfig on the long-lived
 // profile keeps cert PATHS, and building a transport from it spawns client-go's five
 // immortal dynamicCertDialer goroutines (the accepted long-lived cost)
-// — real behaviour, but not something to leave running in a unit test. The arm
+// — real behavior, but not something to leave running in a unit test. The arm
 // under test is identical either way.
 package informer
 

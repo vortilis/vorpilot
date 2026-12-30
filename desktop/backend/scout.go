@@ -245,9 +245,9 @@ func desktopScoutConfig() *embedded.Config {
 	cfg.Lifecycle.ClusterManager.StartWithUnloadableKubeconfig = true
 
 	// === Licensing: none ===
-	// Desktop is free: the embedded Scout builds no licence manager (scout's
+	// Desktop is free: the embedded Scout builds no license manager (scout's
 	// NewEmbedded switches licensing off), so nothing is configured here and the build
-	// stamps no licensing secrets. Licence files older builds left under the user config
+	// stamps no licensing secrets. License files older builds left under the user config
 	// dir are no longer read.
 
 	// === Upload: enable local file path for embedded mode ===

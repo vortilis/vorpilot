@@ -860,7 +860,7 @@ func TestScoutAuth401RT_RetriedBody_ReadableAfterRoundTripReturns_401(t *testing
 // Adequacy, stated honestly (measured on Go 1.25, not reasoned): this test also passes
 // against the older code. net/http's own rewind machinery re-reads a request whose rewind
 // hook is populated once the shared body has been consumed, so the OBSERVABLE outcome is
-// the same with or without Scout's explicit rewind. It is therefore a behaviour contract,
+// the same with or without Scout's explicit rewind. It is therefore a behavior contract,
 // not a mutation proof of that block — the proof lives in _RewindFails_RefusesRetry
 // below, whose fixture net/http cannot rescue. Keeping both is deliberate: this one pins
 // what the API server must receive, that one pins who guarantees it.

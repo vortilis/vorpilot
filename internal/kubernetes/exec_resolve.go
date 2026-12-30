@@ -278,7 +278,7 @@ func (cm *ClusterManager) GetExecRestConfigLongLived(ctx context.Context, contex
 }
 
 // execRestConfig is the shared body of the two exported entry points above. It owns
-// the whole eager resolve sequence (steps 1-6 below) and is parameterised on exactly
+// the whole eager resolve sequence (steps 1-6 below) and is parameterized on exactly
 // ONE axis the callers disagree about: the transport profile, which it forwards
 // untouched to the raw builder. Everything downstream of the build — the non-exec
 // short-circuit, the disarm, the credential injection and the caller credential —

@@ -222,7 +222,7 @@ function stepsFor(classified: ClassifiedError, input: DiagnoseInput, fc: FixCont
       return [...providerSignInSteps(fc), terminalSignInStep(fc)]
     default: {
       const retry = { label: 'Retry', text: 'Retry checks the cluster again; the full error is below.' }
-      // An error of the sign-in program nobody recognised: its own steps may still help.
+      // An error of the sign-in program nobody recognized: its own steps may still help.
       if (fc.exec) return [...providerSignInSteps(fc), terminalSignInStep(fc), retry]
       return [...providerSignInSteps(fc), retry]
     }

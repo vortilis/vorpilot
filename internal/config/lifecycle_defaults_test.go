@@ -29,7 +29,7 @@ func TestDefaultUploadTempDir_SuffixMatchesLiveUid(t *testing.T) {
 
 // TestDefaultUploadTempDir_RootedAtOSTempDir asserts the default is rooted at
 // os.TempDir() (not a hardcoded /tmp), so macOS $TMPDIR and Windows %TEMP% are
-// honoured.
+// honored.
 func TestDefaultUploadTempDir_RootedAtOSTempDir(t *testing.T) {
 	got := defaultUploadTempDir()
 	// defaultUploadTempDir joins via filepath.Join, which cleans any trailing

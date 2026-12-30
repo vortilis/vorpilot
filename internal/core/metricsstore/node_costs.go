@@ -67,7 +67,7 @@ func newNodeFacts(node *corev1.Node) NodeFacts {
 
 // liveNode is a node the cluster has: its price and what makes others like it.
 type liveNode struct {
-	index int // into liveNodes.labelled
+	index int // into liveNodes.labeled
 	price nodeprice.Price
 	size  nodeSize
 	pool  string // its pool label and the value; "" without one

@@ -88,7 +88,7 @@ export interface UseEmbeddedPodsOptions {
    * the composable builds the pods fieldSelector from the owner-ref chain
    * (sentinel while warming, `in (...)` when active, sentinel again post-GC).
    * Absent / undefined → defensive sentinel-default path (no label selector).
-   * Non-Deployment callers MUST omit this option to preserve legacy behaviour.
+   * Non-Deployment callers MUST omit this option to preserve legacy behavior.
    */
   activeRsNames?: MaybeRefOrGetter<Set<string> | undefined>
   /**

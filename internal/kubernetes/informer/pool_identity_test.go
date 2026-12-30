@@ -60,7 +60,7 @@ func (r *identityRecorder) take() []seenIdentity {
 }
 
 // newIdentityPool is a pool over one cluster with a fake pods client.
-// impersonating wires an entitled licence and a server deployment, so the
+// impersonating wires an entitled license and a server deployment, so the
 // ClusterManager impersonates callers that carry a user.
 func newIdentityPool(t *testing.T, impersonating bool) (*InformerPool, *identityRecorder) {
 	t.Helper()

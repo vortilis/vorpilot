@@ -13,7 +13,7 @@
 //
 // Gated by SubscriptionConfig.SelectorExitSynthesis (default: true). When false,
 // the helper falls back to the legacy single-leg predicate (matchesNow only),
-// preserving prior behaviour for clients that do not need filter-exit semantics.
+// preserving prior behavior for clients that do not need filter-exit semantics.
 //
 // Bulk vs live: bulk events always carry Type="ADDED" + IsBulk=true by
 // construction (manager_bulk.processChunk and HybridBuffer drain). Therefore:
@@ -67,7 +67,7 @@ func (sm *SubscriptionManager) applyMatchTransition(
 ) (ResourceEvent, bool) {
 	filters := subscription.GetResourceFilters()
 	if filters == nil {
-		return event, true // No filter → pass through (legacy behaviour)
+		return event, true // No filter → pass through (legacy behavior)
 	}
 
 	// "Was it sent before?" — proxy for "did it match before?"

@@ -9,7 +9,7 @@
 // first file that sets one. Definitions a later file repeats stay in the model,
 // marked shadowedBy, so the page can show what is overridden.
 //
-// The model carries no credential: certificates are summarised, tokens
+// The model carries no credential: certificates are summarized, tokens
 // decoded only for their claims, exec arguments masked, env and auth-provider
 // values dropped (kubeconfig_view_credentials.go, kubeconfig_view_exec.go), and
 // a file that does not load is told by the class of its error

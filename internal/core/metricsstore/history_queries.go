@@ -360,7 +360,7 @@ func requestsQuery(by string) historyQuery {
 // scraped selects the targets of selector's series that the store still scrapes.
 // `up` says so through a failed scrape, when the series itself may be marked as
 // ended, and goes as soon as the target does. Where a target's `up` does not
-// carry the labels of its samples (relabelled apart, not stored) the series
+// carry the labels of its samples (relabeled apart, not stored) the series
 // itself has to do.
 func scraped(selector string) string {
 	const target = `on (job, instance, node) `

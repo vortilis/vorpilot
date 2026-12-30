@@ -52,7 +52,7 @@ type ReadinessRegistrar interface {
 	ConfigureReadiness(name string, check func() string)
 }
 
-// PortForwardDeps is what building a PortForwardRuntime may use. Licence is nil
+// PortForwardDeps is what building a PortForwardRuntime may use. License is nil
 // without one; Instance — the extension's per-App part — is nil where
 // Prepare returned none; Readiness is nil with neither a health nor a debug
 // server. Metrics is the process's metrics registry (served on /metrics) when
@@ -62,7 +62,7 @@ type PortForwardDeps struct {
 	Config         *config.Config
 	Sessions       *session.SessionManager
 	SessionService *service.SessionService
-	Licence        Licence
+	License        License
 	Instance       Instance
 	Readiness      ReadinessRegistrar
 	Metrics        prometheus.Registerer

@@ -57,7 +57,7 @@ message CheckUpgradeReadinessResponse {
   // components' compatibility were last checked against their sources
   // ("2026-12-13").
   string rules_date = 12;
-  // The components the check recognised (EKS add-ons, third-party
+  // The components the check recognized (EKS add-ons, third-party
   // components), by title.
   repeated UpgradeComponent components = 13;
 }
@@ -88,7 +88,7 @@ enum UpgradeComponentStatus {
   UPGRADE_COMPONENT_STATUS_NOT_DECLARED = 5;
 }
 
-// UpgradeComponent is a recognised component and how it fares on each step.
+// UpgradeComponent is a recognized component and how it fares on each step.
 message UpgradeComponent {
   // The rule's id: the EKS add-on's name ("coredns") or the project's
   // ("cert-manager").

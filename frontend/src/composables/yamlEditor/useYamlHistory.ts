@@ -47,7 +47,7 @@ export function useYamlHistory(options: YamlHistoryOptions): YamlHistoryReturn {
 
   function generateFallbackContent(entry: HistoryEntry): string {
     const lines: string[] = [
-      `# History entry from ${new Date(entry.timestamp).toLocaleString()}`,
+      `# History entry from ${new Date(entry.timestamp).toLocaleString('en-US', { dateStyle: 'long', timeStyle: 'short' })}`,
       `# Action: ${entry.action} (${entry.result})`,
     ]
 

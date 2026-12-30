@@ -35,7 +35,7 @@ const (
 //
 // Note on `done`: currently NOT consumed by the registry, callers, or tests.
 // Every Watch* callsite does `defer close(done)` in its streaming goroutine, so
-// the channel becomes signalled on natural exit — but nothing waits on it
+// the channel becomes signaled on natural exit — but nothing waits on it
 // today. Kept as a forward-looking instrumentation hook for a future
 // synchronous drain barrier (`Shutdown(timeout)` could `<-info.done` for every
 // active sub before letting Scout tear down). Removing it would simplify the

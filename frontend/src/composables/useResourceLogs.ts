@@ -323,7 +323,7 @@ export function useResourceLogs(options: UseResourceLogsOptions = {}) {
 
     if (compiledFilter) {
       const re = compiledFilter
-      // Filter only the just-arrived batch -- amortised cost is O(pending),
+      // Filter only the just-arrived batch -- amortized cost is O(pending),
       // not O(buffer). The "matched entry rolled out of raw but still in
       // filtered" invariant is acceptable: when a user sets a filter, those
       // matches ARE the signal they're looking at.
@@ -558,7 +558,7 @@ export function useResourceLogs(options: UseResourceLogsOptions = {}) {
         status.value = 'error'
       } else {
         // ERROR (transient/permanent): surface the message but do not flip the
-        // panel status — only CLOSED is terminal (matches prior behaviour).
+        // panel status — only CLOSED is terminal (matches prior behavior).
         error.value = entry.errorMessage ?? 'Stream error'
         // CLUSTER_UNAVAILABLE from the transport is Scout refusing the
         // cluster itself (hidden or gone) — retrying cannot help.

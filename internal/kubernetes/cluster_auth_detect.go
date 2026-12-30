@@ -337,7 +337,7 @@ func (cm *ClusterManager) IsSilentClass(clusterID string) bool {
 // the only fix is editing the kubeconfig). Disarm-safe RAW read (mirrors IsSilentClass; no token
 // acquire, does NOT touch backgroundAcquireAllowed). err / nil config → FALSE: we suppress
 // NEEDS_AUTH ONLY on a positively-resolved static config, never on uncertainty (an unresolvable
-// config keeps the existing NEEDS_AUTH behaviour). Gates the central funnel processValidationResult
+// config keeps the existing NEEDS_AUTH behavior). Gates the central funnel processValidationResult
 // so a static-cred rejection is not framed as "needs sign-in".
 //
 // Like IsSilentClass, this reader goes through profileInspect and therefore reads

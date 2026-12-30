@@ -18,7 +18,7 @@
   banner (no cached data = nothing to mark "frozen"). Hidden while the view
   shows the cluster page's body instead of its content (it says all this).
 
-  Colour: the gray banner blended into the background, so the banner uses the EXISTING --status-warning
+  Color: the gray banner blended into the background, so the banner uses the EXISTING --status-warning
   token (amber) + AlertTriangle, the same prominence class as the STAGING banner. The
   per-element surfaces (cluster badge, footer indicator) STAY calm gray — only this
   app-wide call-to-action banner is amber. No new status token is introduced.

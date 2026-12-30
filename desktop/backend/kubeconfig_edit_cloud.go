@@ -261,7 +261,7 @@ type cloudKnown struct {
 	markers map[string]bool // cloudClusterKey of marked entries: provider, identity, cluster
 	// marked are the marked entries (cloud_marked.go), by file, then by cluster key.
 	marked  map[string]map[string]cloudMarkedNames
-	servers map[string]bool // normalised API addresses
+	servers map[string]bool // normalized API addresses
 	names   map[string]bool // every context, cluster and user name
 	// fileNames are the names each file defines, by path.
 	fileNames map[string]map[string]bool

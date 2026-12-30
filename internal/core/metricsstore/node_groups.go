@@ -4,7 +4,7 @@
 //
 // A node belongs to a group at each point by the labels the store had for it
 // then (kube_node_labels), never by its labels now: pools come and go, nodes
-// are replaced and relabelled. So there is no data before the labels reached
+// are replaced and relabeled. So there is no data before the labels reached
 // the store (History.LabelsSince), and none at all while it does not have
 // them (NodeGroups.Missing): that is said, not guessed around.
 //

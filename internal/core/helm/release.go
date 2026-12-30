@@ -1,6 +1,6 @@
 // Package helm reads Helm releases from the Secrets Helm keeps them in, without
 // the Helm SDK: a revision is a Secret of type helm.sh/release.v1 named
-// sh.helm.release.v1.<release>.v<revision>, labelled name, owner=helm, status,
+// sh.helm.release.v1.<release>.v<revision>, labeled name, owner=helm, status,
 // version and modifiedAt, whose data.release is base64(gzip(JSON)) of Helm's
 // release record. Only the fields the UI shows are decoded.
 //
@@ -135,7 +135,7 @@ const MaxReadmeBytes = 256 << 10
 // ChartFiles is the chart's files as Helm stored them ([{name, data}], data in
 // base64), of which only the top-level README.md is kept. Every record decoded
 // passes over the files (a list, a history, a plan read records too), so they
-// are read without copying: the other files (licences, CRDs, dashboards) and a
+// are read without copying: the other files (licenses, CRDs, dashboards) and a
 // README over the limit are never decoded at all.
 type ChartFiles struct {
 	// Readme is README.md, valid UTF-8 (invalid bytes replaced), or "" when

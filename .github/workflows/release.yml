@@ -40,6 +40,8 @@
 # the ones that run third-party build scripts (npm). Signing and provenance run
 # on GitHub only (keyless, through its OIDC), as steps: a forge may skip a job
 # that needs a skipped job, whatever its condition.
+# secrets.CHART_INDEX_TOKEN, which writes to another repository, lies in the
+# environment release: only a v* tag may use it, and only the job that names it.
 #
 # After a failure, rerun the failed jobs only: a rerun of the whole run of a tag
 # is refused once its images are published. The chart and the release object
@@ -170,21 +172,29 @@ jobs:
           go-version-file: go.mod
           cache: false
       # Modules and build cache, one per job and platform (they build different
-      # things); saved only under a new key, i.e. when go.sum changes. Bump the
-      # v<N> when a job starts building something new (another GOOS for lint):
-      # an existing key never takes it in, and every run would rebuild it.
+      # things): the newest one a run of main saved (save-go-cache below). A
+      # pull request can read no other branch's. The v2 keys are older: remove
+      # them once main has saved a v3 cache. Bump the v<N> to start over when
+      # modules of old versions have piled up.
       # GitHub only: the other forge's self-hosted runners keep these directories
-      # in volumes of their host, mounted into every job — always warm, nothing
-      # to restore or save.
+      # in volumes of their host, mounted into every job: nothing to restore or
+      # save there.
       - &go-cache
         if: github.server_url == 'https://github.com'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
+          path: &go-cache-path |
             ~/go/pkg/mod
             ~/.cache/go-build
-          key: go-v2-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}
-          restore-keys: go-v2-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-
+          key: &go-cache-key go-v3-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+          restore-keys: |
+            go-v3-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-
+            go-v2-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-
+      # Before the first go command: on every forge the cache may be weeks old,
+      # and that command would clear it.
+      - &keep-go-cache
+        name: Keep the build cache for the whole job
+        run: .github/scripts/build-cache.sh keep
       # The pinned SDK and Wails CLI scripts/go-toolchain installs.
       - &toolchain-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -200,7 +210,11 @@ jobs:
       - &helm
         name: Helm
         run: .github/scripts/install-helm.sh
+      # -count=1: every test runs. The build cache holds results too, and Go does
+      # not see that a test starts a script which has changed since.
       - name: Go tests
+        env:
+          GOFLAGS: -tags=webkit2_41 -count=1
         run: make test
       # The release-notes tool every release depends on: its own tests on the
       # release's pull request, so a break shows before the tag needs it.
@@ -223,6 +237,18 @@ jobs:
           GOOS=windows CGO_ENABLED=0 make lint-platform
       - name: Chart checks
         run: make chart-check
+      - &trim-go-cache
+        name: Clear the build cache of what nothing used for days
+        run: .github/scripts/build-cache.sh trim
+      # A manual run of main, made after each release, is the only one whose
+      # cache the next release's pull request can read. A key is never written
+      # twice, so it names the commit; GitHub drops the least recently used.
+      - &save-go-cache
+        if: github.server_url == 'https://github.com' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *go-cache-path
+          key: *go-cache-key
 
   # Type-check, lint and vitest; the Wails bindings they import are generated
   # without cgo (make bindings), so no GTK here.
@@ -234,6 +260,7 @@ jobs:
       - *checkout
       - *setup-go
       - *go-cache
+      - *keep-go-cache
       - *toolchain-cache
       # npm's cache on GitHub only, as Go's above: the self-hosted runners mount
       # ~/.npm from a volume of their host.
@@ -246,6 +273,8 @@ jobs:
         run: |
           (cd frontend && npm ci --no-audit --no-fund)
           make test-frontend
+      - *trim-go-cache
+      - *save-go-cache
 
   # Known vulnerabilities, in every run: on the release's pull request before
   # anything is tagged, and on the tag again, also when the tests' verdict is
@@ -261,6 +290,7 @@ jobs:
       - *checkout
       - *setup-go
       - *go-cache
+      - *keep-go-cache
       - *toolchain-cache
       - name: Desktop system libraries
         run: .github/scripts/install-desktop-deps.sh
@@ -271,6 +301,12 @@ jobs:
           GOOS=windows CGO_ENABLED=0 make vulncheck
       - name: npm audit
         run: make audit-frontend
+      # Not on a forge where test-go has the same cache: this job uses little of
+      # it, and would clear what a test-go that failed has yet to use.
+      - name: Clear the build cache of what nothing used for days
+        if: github.server_url == 'https://github.com'
+        run: .github/scripts/build-cache.sh trim
+      - *save-go-cache
 
   # A release's pull request and its tag, there also when the tests are not run
   # again: the release's chart package and the notes of its release object, built
@@ -494,6 +530,7 @@ jobs:
       !cancelled() && needs.meta.outputs.publish == 'true' && needs.chart.result == 'success'
     needs: [meta, chart]
     runs-on: ubuntu-24.04
+    environment: release # for v* tags only; holds CHART_INDEX_TOKEN
     permissions:
       contents: write
       packages: read

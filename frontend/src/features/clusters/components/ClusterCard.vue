@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * ClusterCard — one cluster in the Clusters report: provider, name and
- * state (also its frame's colour); version, API server and sign-in from the
- * catalog and the kubeconfig; the problem (an unrecognised error as it is)
+ * state (also its frame's color); version, API server and sign-in from the
+ * catalog and the kubeconfig; the problem (an unrecognized error as it is)
  * or the kubeconfig's warnings; and node facts read in the
  * background (useClusterReportFacts) for a cluster whose sign-in never asks.
  * Registers its element for the report's visibility queue; a click opens the
@@ -33,7 +33,7 @@ const props = defineProps<{
   kube?: ContextKubeconfig
   provider: ProviderInfo
   problem: ClusterProblem | null
-  /** The state the frame's colour says (lib/clusterGroups.ts). */
+  /** The state the frame's color says (lib/clusterGroups.ts). */
   bucket: StateBucket
   warnings: string[]
   probing: boolean
@@ -71,7 +71,7 @@ const frame = computed(() => {
 })
 
 /**
- * The problem in one or two lines. An error no pattern recognised is shown
+ * The problem in one or two lines. An error no pattern recognized is shown
  * as it is: on the card there is no full error below to point to.
  */
 const reason = computed(() => {

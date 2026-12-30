@@ -1,7 +1,7 @@
 /**
  * Unit tests for xtermFlowControl.
  *
- * Tests pure backpressure behaviour of the FlowControl class with a fake
+ * Tests pure backpressure behavior of the FlowControl class with a fake
  * Terminal that records write() calls. No real xterm.js Terminal is needed
  * (JSDOM cannot render canvas).
  */
@@ -137,7 +137,7 @@ describe('FlowControl', () => {
     // Flush resets pendingCallbacks to 0
     fc.flush()
     // Now fire the previously registered callback — guard must prevent
-    // pendingCallbacks from decrementing below zero. Easiest behavioural
+    // pendingCallbacks from decrementing below zero. Easiest behavioral
     // assertion: subsequent writes still work.
     fireOneCallback(writes)
     await fc.write('after')

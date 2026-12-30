@@ -20,7 +20,7 @@ type ManifestObject struct {
 	Subchart   string // "" for the chart itself, "a" or "a/b" for subcharts
 	// Keep: annotated helm.sh/resource-policy: keep — an uninstall leaves it.
 	Keep bool
-	// FluxOwner: "namespace/name" of the Flux HelmRelease that labelled the
+	// FluxOwner: "namespace/name" of the Flux HelmRelease that labeled the
 	// object (helm-controller labels everything it installs); "" otherwise.
 	FluxOwner string
 	// ChartLabel: the object's helm.sh/chart label ("<chart>-<version>" by

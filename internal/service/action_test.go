@@ -28,6 +28,21 @@ func TestNewActionService(t *testing.T) {
 	assert.NotNil(t, service.logger)
 }
 
+// A hub keeps no upload sessions, so nobody writes to its disk through this RPC.
+func TestUploadFileChunk_WithoutUploadSessionsIsUnimplemented(t *testing.T) {
+	service := NewActionService(nil, nil, nil, nil, nil, nil, nil, nil, visLogger(t))
+
+	for name, req := range map[string]*pbv1.UploadChunkRequest{
+		"first chunk": {Chunk: &pbv1.FileChunk{Data: []byte("x"), Metadata: &pbv1.FileMetadata{
+			ClusterId: "prod", Namespace: "default", PodName: "x", DestinationPath: "/tmp/x", FileName: "x", FileSize: 1,
+		}}},
+		"later chunk": {SessionId: "some", Chunk: &pbv1.FileChunk{Data: []byte("x")}},
+	} {
+		_, err := service.UploadFileChunk(context.Background(), req)
+		assert.Equal(t, codes.Unimplemented, status.Code(err), name)
+	}
+}
+
 // TestGetManifest_MissingResource tests validation for missing resource identifier
 func TestGetManifest_MissingResource(t *testing.T) {
 	logger, err := logpkg.New(&logpkg.Config{

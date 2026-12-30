@@ -1,5 +1,5 @@
 /**
- * exec-input-rate.test.ts — recognising Scout's stdin rate-limit refusal
+ * exec-input-rate.test.ts — recognizing Scout's stdin rate-limit refusal
  * in the web (ConnectError) and Desktop (status text) forms, and
  * not mistaking other ResourceExhausted answers for it.
  */

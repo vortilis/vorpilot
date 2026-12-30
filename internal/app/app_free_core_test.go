@@ -1,5 +1,5 @@
 // app_free_core_test.go pins that the free core starts without build secrets:
-// it has no licence to protect — licensing and its build-secret
+// it has no license to protect — licensing and its build-secret
 // gate live in the extension.
 package app
 
@@ -16,7 +16,7 @@ func TestNewWithConfig_FreeCoreStartsWithoutBuildSecrets(t *testing.T) {
 		t.Fatalf("the free core refused to start: %v", err)
 	}
 	t.Cleanup(func() { _ = application.Shutdown() })
-	if application.licence != nil {
-		t.Fatalf("the free core built a licence: %T", application.licence)
+	if application.license != nil {
+		t.Fatalf("the free core built a license: %T", application.license)
 	}
 }

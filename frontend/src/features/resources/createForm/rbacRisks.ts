@@ -288,14 +288,14 @@ export function aggregationRisks(input: AggregationInput): Risk[] {
 
   // Without labels a role is still taken in by a selector that is empty or
   // only excludes (NotIn, DoesNotExist); "can't check" is said only about labels.
-  const labelled = Object.keys(input.labels).length > 0
+  const labeled = Object.keys(input.labels).length > 0
   const cantCheck = { severity: 2 as const, text: "Can't check which aggregating ClusterRoles these labels join" }
-  if (!input.roles) return sortRisks(labelled ? [...out, cantCheck] : out)
+  if (!input.roles) return sortRisks(labeled ? [...out, cantCheck] : out)
   const joined = joinedAggregators(input.labels, input.roles, input.name)
   if (joined.length > 0) {
-    const lead = labelled ? 'These labels add the rules to' : 'Its rules are added to'
+    const lead = labeled ? 'These labels add the rules to' : 'Its rules are added to'
     out.push({ severity: 2, text: `${lead}${input.truncated ? ' at least' : ''}: ${namesText(joined)}` })
-  } else if (input.truncated && labelled) {
+  } else if (input.truncated && labeled) {
     out.push(cantCheck)
   }
   return sortRisks(out)

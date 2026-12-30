@@ -444,7 +444,7 @@ func TestProxyURLFileCertTickBuild_LeaksNoGoroutines(t *testing.T) {
 }
 
 // TestTransportProfileInventory_EnumeratedSitesKeepTheirProfile is the mitigation for a missed opt-in,
-// table-shaped and behaviour-driven — explicitly NOT an AST inventory test (no precedent
+// table-shaped and behavior-driven — explicitly NOT an AST inventory test (no precedent
 // in this repo).
 //
 // SCOPE OF THE CLAIM, stated so the name cannot be read as more than it asserts. This

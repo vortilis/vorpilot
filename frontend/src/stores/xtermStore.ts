@@ -284,7 +284,7 @@ export const useXtermStore = defineStore('xterm', () => {
     // has not run yet, so proposeDimensions() returns the 80×24 default no
     // matter how wide the container actually is. Schedule escalating retries
     // and re-fit as soon as metrics start reporting something different —
-    // reproduces the "window resize heals it" behaviour automatically on
+    // reproduces the "window resize heals it" behavior automatically on
     // first connect. Stops as soon as the fit actually takes.
     //
     // Only when it opens. Later (it moved, or a new session starts in it) the

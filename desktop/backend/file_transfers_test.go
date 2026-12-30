@@ -51,7 +51,7 @@ func TestTransferTable_EndForgetsTheKey(t *testing.T) {
 // Wails runs each binding call on its own goroutine: CancelUpload may arrive
 // before the UploadFileFromPath it cancels has started. That upload starts
 // cancelled instead of running to its end.
-func TestTransferTable_CancelBeforeStartIsHonoured(t *testing.T) {
+func TestTransferTable_CancelBeforeStartIsHonored(t *testing.T) {
 	table := newTransferTable()
 	table.cancel(uploadKey("op-1"))
 

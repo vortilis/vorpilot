@@ -1,7 +1,7 @@
 /**
  * Unit tests for BackButton primitive.
  *
- * Behaviour-focused: render structure, accessibility-relevant text content,
+ * Behavior-focused: render structure, accessibility-relevant text content,
  * and click emission. Visual styling (CSS) is not asserted — it lives in
  * scoped styles and is covered by manual smoke matrix in the consuming views.
  */

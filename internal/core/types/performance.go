@@ -166,42 +166,6 @@ func (s *SubscriptionStats) RecordHeartbeatSent() {
 	s.LastHeartbeatTime = time.Now()
 }
 
-// ToStatsData converts SubscriptionStats to StatsData for backward compatibility
-func (s *SubscriptionStats) ToStatsData() StatsData {
-	s.mutex.RLock()
-	defer s.mutex.RUnlock()
-
-	return StatsData{
-		EventsSent:            s.EventsSent,
-		EventsDropped:         s.EventsDropped,
-		ErrorsCount:           s.ErrorsCount,
-		LastEventTime:         s.LastEventTime,
-		LastHeartbeatTime:     s.LastHeartbeatTime,
-		AverageLatencyMs:      s.AverageLatencyMs,
-		SequenceNumber:        s.sequenceNumber,
-		BulkSyncChunksTotal:   s.BulkSyncChunksTotal,
-		BulkSyncObjectsTotal:  s.BulkSyncObjectsTotal,
-		BulkSyncDurationMs:    s.BulkSyncDurationMs,
-		BulkSyncLastChunkSize: s.BulkSyncLastChunkSize,
-	}
-}
-
-// StatsData represents a snapshot of subscription statistics for API responses
-type StatsData struct {
-	EventsSent        int64
-	EventsDropped     int64
-	ErrorsCount       int64
-	LastEventTime     time.Time
-	LastHeartbeatTime time.Time
-	AverageLatencyMs  float64
-	SequenceNumber    int64
-	// Metrics for chunked bulk sync
-	BulkSyncChunksTotal   int64
-	BulkSyncObjectsTotal  int64
-	BulkSyncDurationMs    int64
-	BulkSyncLastChunkSize int
-}
-
 // BulkSyncPhaseMetrics represents metrics for two-phase event handling during bulk sync
 type BulkSyncPhaseMetrics struct {
 	// Events during the bulk sync phase

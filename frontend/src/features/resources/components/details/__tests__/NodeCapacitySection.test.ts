@@ -3,7 +3,7 @@
  *
  * Exercises buildCapacityRows (nodeCapacityRows.ts) with metrics=null, focusing on the
  * Capacity/Allocatable columns that come from node.status. The generic Requests/Limits
- * behaviour (from enricher metrics) is covered in nodeCapacityRows.test.ts.
+ * behavior (from enricher metrics) is covered in nodeCapacityRows.test.ts.
  */
 
 import { describe, test, expect } from 'vitest'

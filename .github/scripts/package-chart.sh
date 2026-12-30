@@ -3,7 +3,7 @@
 # deploy/docs/server-ce.md as its README.md: its version and
 # appVersion, and its default images in the registry the release pushes to (the
 # chart's own defaults name the public release images). The commit it is built
-# from goes into its annotations (a rerun recognises its own publication by
+# from goes into its annotations (a rerun recognizes its own publication by
 # it). Checks that the package renders exactly these images.
 #   package-chart.sh <image-registry> <chart-version> <app-version> <out-dir>
 set -euo pipefail

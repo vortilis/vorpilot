@@ -1,6 +1,6 @@
-// closed_packages_test.go pins that the closed parts which left the open core
-// for an extension stay out: none of their directories or
-// files is re-created here; nor is the EULA the free core dropped.
+// moved_packages_test.go pins that the parts which left the core for an
+// extension stay out: none of their directories or files is re-created here;
+// nor is the EULA the core dropped.
 // With licensing_importers_test.go (no core file imports the extension overlay) and
 // `make boundary` (no core package depends on it under any tag or OS) the
 // compiler holds the rest: the core cannot use what it does not have.
@@ -13,7 +13,7 @@ import (
 )
 
 // movedToSE are the directories that moved to an extension, among them
-// kubectl access and the licence-free RPC set.
+// kubectl access and the license-free RPC set.
 var movedToSE = []string{
 	"internal/kubeaccess",
 	"internal/rpcpolicy",
@@ -36,16 +36,15 @@ var movedToSE = []string{
 	"internal/server/private_recovery.go",
 }
 
-// eulaRemoved is the EULA and its first-launch screen, deleted:
-// the free core asks no one to accept an agreement; the text lives in an
-// extension.
+// eulaRemoved is the EULA and its first-launch screen, deleted: the core asks no
+// one to accept an agreement.
 var eulaRemoved = []string{
 	"frontend/src/assets/eula.md",
 	"frontend/src/features/legal",
 	"frontend/src/lib/legal",
 }
 
-func TestClosedPackages_NotInTheCore(t *testing.T) {
+func TestMovedPackages_NotInTheCore(t *testing.T) {
 	root, err := filepath.Abs("../..")
 	if err != nil {
 		t.Fatal(err)
@@ -57,7 +56,7 @@ func TestClosedPackages_NotInTheCore(t *testing.T) {
 	}
 	for _, path := range eulaRemoved {
 		if _, err := os.Stat(filepath.Join(root, path)); err == nil {
-			t.Errorf("%s exists in the core — the free core carries no EULA", path)
+			t.Errorf("%s exists in the core — it carries no EULA", path)
 		}
 	}
 }

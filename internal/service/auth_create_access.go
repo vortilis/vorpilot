@@ -5,7 +5,7 @@
 // client, so a licensed server answers for the user; Server CE without
 // impersonation and Desktop answer for the credentials Scout acts with — the
 // same identity the create itself will use). It replaces a GetAllPermissions
-// lookup for this question: that method is a licence feature, runs on one
+// lookup for this question: that method is a license feature, runs on one
 // replica only and reviews every namespace, while this is one request on any
 // replica. The client treats "unknown" (UNAVAILABLE) as "let the server-side
 // dry-run decide", so an authorizer that could not evaluate never blocks a user.

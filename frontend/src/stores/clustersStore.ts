@@ -32,7 +32,7 @@ const RETRY_CONFIG = {
 // Frontend timeout for probeCluster. 60_000ms covers legitimate
 // full-SSO flows (browser 2FA, hardware token, device code). Scout
 // has its own 5s ctx-deadline (independent of this constant); this timer is
-// defence-in-depth + UI feedback ("give up showing spinner") and exists even
+// defense-in-depth + UI feedback ("give up showing spinner") and exists even
 // though Scout kills the exec-auth subprocess on cancel.
 const PROBE_TIMEOUT_MS = 60_000
 
@@ -281,7 +281,7 @@ export const useClustersStore = defineStore('clusters', () => {
    * is in flight SUPERSEDES the in-flight probe: clearProbing cancels the prior
    * sign-in backstop, then a fresh probe re-arms in the same synchronous tick
    * (no spinner flicker, ≤1 backstop per ctx). A per-cluster epoch
-   * (probeEpoch + isCurrent()) neutralises the superseded invocation's late
+   * (probeEpoch + isCurrent()) neutralizes the superseded invocation's late
    * gRPC-Web tails (RPC-resolve and 60s timeout/reject) so they cannot clobber
    * the newer probe's probing/probeErrors. Mirrors scout's nextProbeGen supersede.
    */

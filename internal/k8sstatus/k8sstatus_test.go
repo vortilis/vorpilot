@@ -28,7 +28,7 @@ import (
 
 const (
 	directCluster = "prod"
-	remoteCluster = "remote-449c19fd-50ce-488f-beb0-1176135ac909"
+	remoteCluster = "remote-11111111-2222-3333-4444-555555555555"
 )
 
 // withClassifiers plugs cs in for one test and restores an empty set after it.

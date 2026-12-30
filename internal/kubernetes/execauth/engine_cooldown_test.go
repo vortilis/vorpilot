@@ -125,7 +125,7 @@ func TestEngine_Cooldown_RelaunchRefreshesGateNotEpisode(t *testing.T) {
 // zero time.Time and the gate stays shut no matter how far the clock moves. This is what
 // every NON-Silent class gets (gateForIntent hands them 0), so it is the guarantee that
 // class Unknown — nebius, tsh, oidc-login, pinniped — keeps its
-// original behaviour and cannot storm at TTL cadence.
+// original behavior and cannot storm at TTL cadence.
 func TestEngine_Cooldown_ZeroTTLNeverExpires(t *testing.T) {
 	e, clk := newClockedTestEngine(t)
 	const c = "sticky-cluster"

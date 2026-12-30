@@ -15,7 +15,7 @@
 // carries a Silent exec plugin (gke-gcloud-auth-plugin), owner status HEALTHY and
 // an armed cooldown — the exact combination that walks past arms 1-3 of the
 // first-match sort and lands on arm 4. withCooldownSilentCluster asserts all
-// three of those preconditions, because a fixture that stopped modelling the bug
+// three of those preconditions, because a fixture that stopped modeling the bug
 // would leave every case below passing while covering nothing.
 //
 // ⚠️ EVERY CASE HERE IS MUTATION-VERIFIED — see the note on each. A green run
@@ -354,7 +354,7 @@ func TestPassSkips_ForcedPassDispatchesCooldownCluster(t *testing.T) {
 	// it fails by construction on a correct implementation. The property that actually
 	// needs pinning is that the fixture still places the cluster on arm 4 and nowhere
 	// else, which is exactly assertSkipFixtureStillModelsTheBug. Without it,
-	// skipped_count==0 could mean "the fixture stopped modelling the bug".
+	// skipped_count==0 could mean "the fixture stopped modeling the bug".
 	assertSkipFixtureStillModelsTheBug(t, cm)
 
 	cm.validateAllClusters(context.Background(), 2,
@@ -390,7 +390,7 @@ func TestPassSkips_InitialPassDispatchesCooldownCluster(t *testing.T) {
 // TestPassSkips_PeriodicPassStillSkipsCooldownCluster is what makes the kind split
 // FALSIFIABLE. Without it, an implementation that dispatched on EVERY kind would pass
 // both cases above and would silently have no limiter at all on the expiry
-// path. PERIODIC is the background cadence and its full-skip behaviour is unchanged.
+// path. PERIODIC is the background cadence and its full-skip behavior is unchanged.
 func TestPassSkips_PeriodicPassStillSkipsCooldownCluster(t *testing.T) {
 	cm, logPath, assertRouting := newSkipFixtureCM(t)
 

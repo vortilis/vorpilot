@@ -3,7 +3,7 @@
 // run time.
 //
 // It is the price of the machine alone: no discounts or commitments, disks,
-// network, management fees or licences. A node whose price would be a guess has
+// network, management fees or licenses. A node whose price would be a guess has
 // none, with the reason (Gap): a sum that silently misses a part is worse than
 // one that says so.
 //

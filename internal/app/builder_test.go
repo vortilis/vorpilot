@@ -1,5 +1,5 @@
 // builder_test.go covers the embedded builder: EmbeddedOptions defaults and
-// customisation, DefaultConfig, and that an App built from DefaultConfig()
+// customization, DefaultConfig, and that an App built from DefaultConfig()
 // runs without the cluster catalog.
 package app
 

@@ -7,9 +7,9 @@
 // kube-proxy process and its SCOUT_KUBE_ACCESS_* settings moved first, then
 // the agent and the tunnel gateway with SCOUT_AGENT_*, SCOUT_GATEWAY_* and
 // SCOUT_REMOTE_AGENT_*, then the catalog's, the visibility policy's, leader
-// election's and the licence's settings; then the feature code that still sat
+// election's and the license's settings; then the feature code that still sat
 // in core packages: kubectl access's credential policy, the agent
-// health probe, the licence-free RPC set, the remote port-forward writer
+// health probe, the license-free RPC set, the remote port-forward writer
 // metric and its finalize reasons; then the Admins area registry, the OIDC
 // guard's settings with the admin decision and the leader-election decision;
 // then whom to impersonate and the server access scopes' binding
@@ -98,7 +98,7 @@ var seProcessIdentifiers = []string{
 	"LeadershipConfig", "DefaultLeadershipConfig", "LoadLeadershipConfigFromEnv",
 	"LicensingConfig", "DefaultLicensingConfig", "LoadLicensingConfigFromEnv",
 	// Kubectl access's credential policy, the agent health probe,
-	// the licence-free RPC set, the remote PF writer metric and the remote PF
+	// the license-free RPC set, the remote PF writer metric and the remote PF
 	// finalize reasons.
 	"KubeAccessCredential", "KubeAccessUnsupported", "KubeAccessToken", "KubeAccessCertificate", "ErrKubeAccessUnsupportedCredential",
 	"KubeAccessCredentialOf", "KubeAccessBaseConfig", "classifyKubeAccessAuthInfo",
@@ -134,7 +134,7 @@ var seProcessIdentifiers = []string{
 	"GetImpersonatedClientWithTimeoutAndRequestInfo", "GetImpersonatedClientNoTimeout",
 	// The access engine no longer knows the deployment or the extension's
 	// review identity: the registry is for callers or of Scout's own
-	// credential, and the review backend recognises its own refusal and users.
+	// credential, and the review backend recognizes its own refusal and users.
 	"ModeServer", "ModeDesktop", "impersonationRefused", "problemReviewUser", "reservedUser", "AccessReviewUser",
 	// Renamed to neutral names (NewGrantedRegistry, ReviewBackend, GrantSource,
 	// CallerScoped, SubjectGroups).
@@ -175,7 +175,7 @@ const remoteKeyPrefix = "rc-"
 // settingName is how a comment names a setting.
 var settingName = regexp.MustCompile(`SCOUT_[A-Z0-9_]+`)
 
-// seProcessSettings prefix the settings an extension loads itself. The licence's own
+// seProcessSettings prefix the settings an extension loads itself. The license's own
 // settings are the extension's too; the core keeps only the generic switch
 // SCOUT_LICENSING_REQUIRED, which no prefix here matches. The OIDC guard's
 // settings and impersonation's are the extension's as well.
@@ -291,14 +291,14 @@ func TestSEProcesses_NotInTheCore(t *testing.T) {
 
 // TestCore_NamesNoExtensionOrItsSettings: the core's production
 // code — Go, proto and the frontend, comments included — never names the
-// closed extension ("VorPilot SE") nor a setting it loads itself; it speaks of
+// extension ("VorPilot Server") nor a setting it loads itself; it speaks of
 // "an extension" and its seams. Tests, generated code, build output and docs
 // are not read (walkCoreSources).
 func TestCore_NamesNoExtensionOrItsSettings(t *testing.T) {
 	var naming []string
 	walkCoreSources(t, func(rel, content string) {
-		if strings.Contains(content, "VorPilot SE") {
-			naming = append(naming, rel+": VorPilot SE")
+		if strings.Contains(strings.ReplaceAll(content, "VorPilot Server CE", ""), "VorPilot Server") {
+			naming = append(naming, rel+": VorPilot Server")
 		}
 		for _, name := range settingName.FindAllString(content, -1) {
 			if prefix := namesSESetting(name); prefix != "" {
@@ -394,7 +394,7 @@ var (
 	// agentConstant is an upper-case one (AGENT_HEALTH_REASONS, IS_AGENT).
 	agentConstant = regexp.MustCompile(`\b[A-Z0-9_]*AGENT[A-Z0-9_]*\b`)
 	// notTheWord is text that only looks like it: the HTTP header and the
-	// browser property, and the colour.
+	// browser property, and the color.
 	notTheWord = regexp.MustCompile(`(?i:user[-_]?agent)|(?i:magenta)`)
 )
 
@@ -408,7 +408,7 @@ var remoteMechanicsAllowed = map[string][]string{
 	"internal/core/upgrade/platform.go": {`"kubernetes.azure.com/agentpool"`, `"agentpool"`},
 	"internal/core/nodeprice/pool.go":   {`"kubernetes.azure.com/agentpool"`, `"agentpool"`},
 	// EKS add-ons and images AWS names with the word (the upgrade check
-	// recognises them).
+	// recognizes them).
 	"internal/core/upgrade/components.go": {
 		"eks-pod-identity-agent", "aws-guardduty-agent", "Amazon GuardDuty agent",
 		"eks-node-monitoring-agent", "EKS node monitoring agent",

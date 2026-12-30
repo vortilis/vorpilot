@@ -52,7 +52,7 @@ describe('isChunkLoadError', () => {
     'Importing a module script failed.',
     'error loading dynamically imported module: https://hub/assets/YamlView.js',
     'Unable to preload CSS for /assets/YamlView-B1f13YTf.css',
-  ])('recognises %s', (message) => {
+  ])('recognizes %s', (message) => {
     expect(isChunkLoadError(new TypeError(message))).toBe(true)
   })
 

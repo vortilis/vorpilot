@@ -24,6 +24,21 @@ app tells its users after an update is not this file but its own notes,
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-30
+
+### Desktop and Server CE — changed
+
+- Dates are in American English, whatever the language of the system or the browser.
+
+### Server CE — security
+
+- Terminal session IDs are random.
+- The web UI cannot be shown inside another site's frame.
+
+### Server CE — removed
+
+- API methods no client used: the list of subscriptions and uploads in chunks.
+
 ## [0.20.0] - 2026-12-27
 
 ### Server CE — changed

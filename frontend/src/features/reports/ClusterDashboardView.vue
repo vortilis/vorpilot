@@ -12,12 +12,14 @@ import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Activity } from 'lucide-vue-next'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { useClusterDisplayName } from '@/lib/clusterDisplay'
 import ReportPageHeader from './components/ReportPageHeader.vue'
 import { CLUSTER_DASHBOARD_TABS, clusterDashboardTabOf } from './clusterDashboardTabs'
 
 const route = useRoute()
 const router = useRouter()
 const clusterId = computed(() => route.params.cluster as string)
+const clusterName = useClusterDisplayName()
 
 const activeTab = computed(() => clusterDashboardTabOf(route)?.id ?? CLUSTER_DASHBOARD_TABS[0].id)
 
@@ -41,7 +43,7 @@ function selectTab(id: unknown) {
     -->
     <ReportPageHeader
       title="Cluster Dashboard"
-      :subtitle="clusterId"
+      :subtitle="clusterName(clusterId)"
       :fallback-route="() => '/'"
     >
       <template #icon>

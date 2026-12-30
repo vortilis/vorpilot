@@ -8,7 +8,7 @@
 // result back into files by the annotation below, which it then removes. Each
 // appended document carries its old path (parent/charts/<sub>/templates/...):
 // the next revision keeps the same "# Source", the next parent-only upgrade
-// recognises the documents as the subchart's again, and the hooks are told
+// recognizes the documents as the subchart's again, and the hooks are told
 // apart after post-rendering as usual. The annotation never reaches the
 // cluster or the record. Checked on a cluster before this was written.
 package ops

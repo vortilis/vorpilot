@@ -138,7 +138,7 @@ func TestSumNodes(t *testing.T) {
 	if empty := sumNodes(nil, nodeOf, w); !math.IsNaN(empty[0]) {
 		t.Fatal("no node, no value")
 	}
-	// Without an index, a bare host could be anyone's: only `node`-labelled
+	// Without an index, a bare host could be anyone's: only `node`-labeled
 	// series count, whatever kube-state-metrics knows.
 	noIndex := clusterNodeOf(&historyAnswers{
 		uname:    []RangeSeries{series(labelsOf("instance", "10.0.0.1:9100", "nodename", "b"), everywhere...)},

@@ -19,7 +19,7 @@
  * namespace there is not overridden by the injection — so it never points at a
  * ServiceAccount that is not there.
  *
- * Re-serialised documents lose YAML comments (as in yamlNamespace.ts); only the
+ * Re-serialized documents lose YAML comments (as in yamlNamespace.ts); only the
  * manifest being applied is affected, never the stored template.
  */
 import { fnv1aHex } from '@/lib/fnv1a'

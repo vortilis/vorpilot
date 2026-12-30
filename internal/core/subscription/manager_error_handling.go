@@ -162,7 +162,7 @@ func (h *subscriptionEventHandler) OnRecovery() {
 	// The LIVE status is set AFTER the bulk sync completes in the event loop
 	select {
 	case h.subscription.resyncSignal <- struct{}{}:
-	default: // already signalled — no extra signal needed
+	default: // already signaled — no extra signal needed
 	}
 }
 

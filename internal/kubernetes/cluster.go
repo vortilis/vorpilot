@@ -14,7 +14,7 @@
 //     the field lives here)
 //   - cluster_client.go / cluster_debug.go / cluster_fingerprint.go /
 //     cluster_health.go / cluster_notify.go / cluster_watcher.go:
-//     pre-existing specialised surfaces (unchanged by this split)
+//     pre-existing specialized surfaces (unchanged by this split)
 package kubernetes
 
 import (
@@ -224,7 +224,7 @@ type ClusterManager struct {
 	// clusters). Guarded
 	// by watchersMutex like watchers; a separate slice so the watchers type and
 	// RegisterWatcher/UnregisterWatcher keep their shape. nil is valid (no
-	// constructor initialises it). See RegisterOverflowWatcher.
+	// constructor initializes it). See RegisterOverflowWatcher.
 	overflowWatchers []overflowWatcher
 
 	// Dependencies (for invalidation)
@@ -416,7 +416,7 @@ func NewClusterManager(managerConfig *config.ClusterManagerConfig, logger *logpk
 	// from the environment — SCOUT_CLUSTER_* is only read on the standalone path, and
 	// the problem this solves (a desktop kubeconfig with dozens of exec clusters
 	// starving the UI thread at startup) is the embedded one. Zero = unlimited, so a
-	// server keeps today's behaviour untouched. The same holds for the lowered
+	// server keeps today's behavior untouched. The same holds for the lowered
 	// launch priority.
 	manager.execAuthEngine = execauth.NewEngine(
 		manager.ctx,

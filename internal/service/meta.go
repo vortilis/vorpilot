@@ -16,8 +16,8 @@ import (
 
 var _ pbv1.MetaServiceServer = (*MetaService)(nil)
 
-// MetaService implements gRPC service for diagnostics. The licence half — the
-// payload that names a licence — comes through LicenseDiagnostics.
+// MetaService implements gRPC service for diagnostics. The license half — the
+// payload that names a license — comes through LicenseDiagnostics.
 type MetaService struct {
 	pbv1.UnimplementedMetaServiceServer
 
@@ -26,7 +26,7 @@ type MetaService struct {
 	logger   *logpkg.Logger
 }
 
-// NewMetaService creates a new MetaService. license is the licence half; nil —
+// NewMetaService creates a new MetaService. license is the license half; nil —
 // the free core — answers SyncDiagnostics with the core's payload, whose mode
 // embedded selects.
 func NewMetaService(license LicenseDiagnostics, embedded bool, logger *logpkg.Logger) *MetaService {
@@ -37,7 +37,7 @@ func NewMetaService(license LicenseDiagnostics, embedded bool, logger *logpkg.Lo
 	}
 }
 
-// SyncDiagnostics returns the diagnostics payload built by the licence half
+// SyncDiagnostics returns the diagnostics payload built by the license half
 // (LicenseDiagnostics); without one, the core's.
 func (s *MetaService) SyncDiagnostics(ctx context.Context, _ *pbv1.DiagnosticsRequest) (*pbv1.DiagnosticsResponse, error) {
 	s.logger.TypedWithFields(logpkg.LogTypeLicensing, map[string]any{}).Info("SyncDiagnostics request")

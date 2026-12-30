@@ -6,6 +6,9 @@ contact_links:
   - name: Server CE installation
     url: https://github.com/vortilis/vorpilot/blob/main/deploy/docs/server-ce.md
     about: Prerequisites, values and adding clusters for Server CE.
+  - name: VorPilot Server installation
+    url: https://github.com/vortilis/se/blob/main/docs/server.md
+    about: Prerequisites, installation and upgrades of VorPilot Server.
   - name: Building and the Server CE demo
     url: https://github.com/vortilis/vorpilot/blob/main/QUICKSTART.md
     about: Building the Desktop app and running the Server CE demo.

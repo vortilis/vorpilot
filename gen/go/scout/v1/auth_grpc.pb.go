@@ -50,7 +50,7 @@ type AuthServiceClient interface {
 	// CheckCreateAccess asks whether the caller may create one resource type in
 	// one namespace (empty: cluster-wide / cluster-scoped) — a single
 	// SelfSubjectAccessReview with the caller's identity. Unlike
-	// GetAllPermissions it needs no licence feature and runs on any replica.
+	// GetAllPermissions it needs no license feature and runs on any replica.
 	// An authorizer that could not decide → UNAVAILABLE (the client then lets the
 	// server-side dry-run decide); a cluster hidden from the caller →
 	// INVALID_ARGUMENT, like the other AuthService methods.
@@ -134,7 +134,7 @@ type AuthServiceServer interface {
 	// CheckCreateAccess asks whether the caller may create one resource type in
 	// one namespace (empty: cluster-wide / cluster-scoped) — a single
 	// SelfSubjectAccessReview with the caller's identity. Unlike
-	// GetAllPermissions it needs no licence feature and runs on any replica.
+	// GetAllPermissions it needs no license feature and runs on any replica.
 	// An authorizer that could not decide → UNAVAILABLE (the client then lets the
 	// server-side dry-run decide); a cluster hidden from the caller →
 	// INVALID_ARGUMENT, like the other AuthService methods.

@@ -3,7 +3,8 @@
 // issue numbers, plan labels (phases, stages, audit and review findings, risk
 // and decision labels, acceptance criteria), internal documents, the
 // maintainers' instruction files, "the owner" as the source of a rule, the
-// extension's name, and the name the product had before VorPilot. Comments
+// extension's name, the names the product had before, and British spelling: the
+// sources and the texts are in American English. Comments
 // explain the code itself. Cyrillic stays only as test data in the files that
 // exercise Unicode handling and keyboard layouts.
 package boundary
@@ -68,10 +69,15 @@ var (
 	ownerRule      = regexp.MustCompile(`\(owner, \d{4}-\d{2}-\d{2}\)|\bowner(?:'s)? (?:decision|choice)|\bthe owner (?:decided|asked|wants|chose)`)
 	// Whole words only: the hub's chart vorpilot-server is published under that name and
 	// documented in the core; it is not the extension's repository.
-	extensionName = regexp.MustCompile(`\bVorPilot SE\b|\bvorpilot-se\b`)
+	extensionName = regexp.MustCompile(`\bVorPilot SE\b|\bvorpilot-se\b|\bwith(?:out)? SE\b`)
 	// vorp-*, vorp:* and VORP_* stay: names of Kubernetes objects, browser storage
 	// and environment variables.
-	oldName   = regexp.MustCompile(`\bVor[Pp]\b|\bVORP\b|\bvorp(?:$|[\s/,;)]|'s|\.(?:\s|$))`)
+	// The products are VorPilot Desktop, VorPilot Server CE and VorPilot Server.
+	oldName = regexp.MustCompile(`\bVor[Pp]\b|\bVORP\b|\bvorp(?:$|[\s/,;)]|'s|\.(?:\s|$))|\bServer (?:SE|Edition)\b|\bVorPilot CE\b|\bCommunity Edition\b`)
+	// britishSpelling reads names in the code too (noLicence). "cancelled" is right in both.
+	britishSpelling = regexp.MustCompile(`(?i)licenc(?:e|es|ed|ing)|(?:behavi|col|fav|hon|neighb|flav)our|(?:label|model|tunnel|signal)l(?:ed|ing)(?:[^a-z]|$)` +
+		`|(?:normal|initial|serial|synchron|organ|author|recogn|canonical|categor|minim|maxim|optim|summar|custom|parameter|capital|central|local|emphas|material|memo|final|visual|random|neutral|special|general)is(?:e|es|ed|er|ers|ing|ation|ations)(?:[^a-z]|$)` +
+		`|artefact|judgement|acknowledgement|enrolment|(?:^|[^a-z])(?:defence|catalogue|airgapped)`)
 	cssColour = regexp.MustCompile(`(?i)[\w-]*(?:color|background|border|fill|stroke|shadow|outline|foreground|cursor|selection)[\w-]*['"]?\s*:|srgb|oklch|rgba?\(`)
 )
 
@@ -80,6 +86,18 @@ func hasPlanLabel(line string) bool {
 	return (strings.ContainsAny(line, "0123456789") ||
 		slices.ContainsFunc(labelWords, func(word string) bool { return strings.Contains(line, word) })) &&
 		planLabel.MatchString(line)
+}
+
+// britishParts are what every British spelling here has: the pattern is slow, and most
+// lines have none of them.
+var britishParts = []string{"icenc", "our", "lled", "lling", "ise", "isa", "isi", "rtefact", "dgement", "nrolment", "efence", "atalogue", "irgapped"}
+
+// wailsNames are not ours to spell.
+var wailsNames = strings.NewReplacer("options.Maximised", "", "ShowWindowMaximised", "", "BackgroundColour", "")
+
+func isBritish(line string) bool {
+	line = wailsNames.Replace(line)
+	return slices.ContainsFunc(britishParts, func(part string) bool { return strings.Contains(line, part) }) && britishSpelling.MatchString(line)
 }
 
 // bareIssueNumber reports a `#123` that reads as an issue number: not a colour
@@ -182,6 +200,10 @@ func TestCore_EnglishWithoutInternalReferences(t *testing.T) {
 			if oldName.MatchString(line) {
 				kinds = append(kinds, "an old name")
 			}
+			// What the changelog says of a version already out stays as it was published.
+			if isBritish(line) && rel != "CHANGELOG.md" {
+				kinds = append(kinds, "British spelling")
+			}
 			if len(kinds) > 0 {
 				hits = append(hits, rel+":"+strconv.Itoa(number)+" ("+strings.Join(kinds, ", ")+")")
 			}
@@ -229,10 +251,15 @@ func TestLanguageRules_Detect(t *testing.T) {
 			[]string{"(owner, 2026-01-02)", "owner's decision", "the owner decided"},
 			[]string{"the file's owner", "owner references"}},
 		"the extension's name": {extensionName.MatchString,
-			[]string{"VorPilot SE", "vorpilot-se"}, []string{"vorpilot-server", "VorPilot Server"}},
+			[]string{"VorPilot SE", "vorpilot-se", "with SE: %v", "standalone without SE"}, []string{"vorpilot-server", "VorPilot Server", "with SELinux"}},
 		"an old name": {oldName.MatchString,
-			[]string{"what VorP shows", "this Vorp-side test", "VORP", "suspended by vorp", "vorp/backend/x.go", "what vorp's list", "set by vorp."},
-			[]string{"VorPilot", "vorp-agent", "vorp.example.test", "vorp:connection-recover", "VORP_APP_VERSION"}},
+			[]string{"what VorP shows", "this Vorp-side test", "VORP", "suspended by vorp", "vorp/backend/x.go", "what vorp's list", "set by vorp.",
+				"a Server SE hub", "the Server Edition", "VorPilot CE", "the Community Edition"},
+			[]string{"VorPilot", "vorp-agent", "vorp.example.test", "vorp:connection-recover", "VORP_APP_VERSION", "VorPilot Server CE", "VorPilot Server", "Edition"}},
+		"British spelling": {isBritish,
+			[]string{"a licence", "noLicence", "Licences", "the behaviour of", "colours", "a neighbour", "labelled", "tunnelling", "normalised", "Initialise(", "organisation",
+				"recognises", "an artefact", "judgement", "enrolment", "in defence of", "airgapped"},
+			[]string{"license", "licensing", "behavior", "color", "labeled", "cancelled", "otherwise", "advertised", "compromised", "exercise", "emphasis", "isAirgapped", "air-gapped", "aria-labelledby", "options.Maximised,", "four hours", "organisms"}},
 	} {
 		for _, line := range rule.catch {
 			if !rule.found(line) {

@@ -6,7 +6,9 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 
 	pbv1 "vortilis.com/vorpilot/gen/go/scout/v1"
 	"vortilis.com/vorpilot/internal/core/metrics"
@@ -94,6 +96,33 @@ func setupTestWatchService(t *testing.T) (*WatchService, func()) {
 	}
 
 	return watchService, cleanup
+}
+
+// The subscriptions of everybody are nobody's business: the RPCs that would list
+// them are not served.
+func TestWatchService_DoesNotListSubscriptions(t *testing.T) {
+	service, cleanup := setupTestWatchService(t)
+	defer cleanup()
+
+	calls := map[string]func() error{
+		"ListSubscriptions": func() error {
+			_, err := service.ListSubscriptions(context.Background(), &pbv1.ListSubscriptionsRequest{})
+			return err
+		},
+		"GetSubscription": func() error {
+			_, err := service.GetSubscription(context.Background(), &pbv1.GetSubscriptionRequest{SubscriptionId: "x"})
+			return err
+		},
+		"GetSubscriptionStats": func() error {
+			_, err := service.GetSubscriptionStats(context.Background(), &pbv1.GetSubscriptionStatsRequest{IncludeIndividualStats: true})
+			return err
+		},
+	}
+	for name, call := range calls {
+		if code := status.Code(call()); code != codes.Unimplemented {
+			t.Errorf("%s = %v, want Unimplemented", name, code)
+		}
+	}
 }
 
 func TestWatchService_validateWatchResourcesRequest(t *testing.T) {

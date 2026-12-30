@@ -122,7 +122,7 @@ export type CheckUpgradeReadinessResponse = Message<"scout.v1.CheckUpgradeReadin
   rulesDate: string;
 
   /**
-   * The components the check recognised (EKS add-ons, third-party
+   * The components the check recognized (EKS add-ons, third-party
    * components), by title.
    *
    * @generated from field: repeated scout.v1.UpgradeComponent components = 13;
@@ -138,7 +138,7 @@ export const CheckUpgradeReadinessResponseSchema: GenMessage<CheckUpgradeReadine
   messageDesc(file_scout_v1_upgrade, 1);
 
 /**
- * UpgradeComponent is a recognised component and how it fares on each step.
+ * UpgradeComponent is a recognized component and how it fares on each step.
  *
  * @generated from message scout.v1.UpgradeComponent
  */

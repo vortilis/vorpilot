@@ -891,7 +891,7 @@ func TestSubscription_NoCloseTombstone_ChansendCloseRaceFree(t *testing.T) {
 	defer sub.cancel()
 
 	// Drainer: read until ctx cancelled. Buffered channel + slow drain
-	// maximises overlap between in-flight chansend and CloseEventChannel calls.
+	// maximizes overlap between in-flight chansend and CloseEventChannel calls.
 	go func() {
 		for {
 			select {

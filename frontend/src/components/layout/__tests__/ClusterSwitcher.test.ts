@@ -502,7 +502,7 @@ describe('ClusterSwitcher — invert routing', () => {
   it('non-HEALTHY cluster WITH an errorMessage renders the detailed branch, NOT the generic UNKNOWN copy', async () => {
     // Branch-ordering guard: the new "Not yet verified" branch is gated
     // `!isHealthy && !getClusterError(errorMessage)`. A non-HEALTHY cluster that
-    // DOES carry a recognised errorMessage must fall through to the detailed
+    // DOES carry a recognized errorMessage must fall through to the detailed
     // errorMessage branch, not be swallowed by the new generic one.
     // UNHEALTHY carries 'connection refused', which getClusterError maps to a
     // detailed shortMessage/solution.

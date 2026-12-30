@@ -148,17 +148,17 @@ func main() {
 	// Create Wails application
 	err = wails.Run(&options.App{
 		Title: "VorPilot",
-		// Width/Height is the "restore" size when the user un-maximises.
+		// Width/Height is the "restore" size when the user un-maximizes.
 		// MinWidth/MinHeight caps what the user can shrink the window to
 		// before the UI grid starts breaking.
 		Width:     1280,
 		Height:    800,
 		MinWidth:  900,
 		MinHeight: 600,
-		// Start maximised so first-launch on laptops with screens smaller
+		// Start maximized so first-launch on laptops with screens smaller
 		// than 1280x800 (1366x768 is still common on the cheaper end)
 		// doesn't overflow the desktop — title bar and footer used to
-		// clip off-screen on such displays. Maximised respects the OS
+		// clip off-screen on such displays. Maximized respects the OS
 		// taskbar / dock so everything stays visible.
 		WindowStartState: options.Maximised,
 		// We decide when the window appears, not wails. Left to itself wails
@@ -205,8 +205,8 @@ func main() {
 			scoutBackend.SetContext(ctx)
 
 			// Paired with StartHidden above (Windows and mac; on Linux the window
-			// is already shown and this is a no-op). ShowWindow honours
-			// WindowStartState itself, so the window still comes up maximised,
+			// is already shown and this is a no-op). ShowWindow honors
+			// WindowStartState itself, so the window still comes up maximized,
 			// and it guards on its own hasBeenShown flag — the later call from
 			// navigationCompleted, if it ever runs, is a no-op.
 			//
@@ -219,7 +219,7 @@ func main() {
 			backend.StartupProbe("C1b", "window-show-requested")
 		},
 		// C2 — fired from navigationCompleted, which is also where wails makes
-		// the window visible (chromium.Show + ShowWindowMaximised, a few lines
+		// the window visible (chromium.Show + ShowWindowMaximized, a few lines
 		// below the callback). On Windows this probe IS the moment the user
 		// sees the app, which makes C2 − A1 the start-up time they notice.
 		OnDomReady: func(_ context.Context) {

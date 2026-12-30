@@ -10,7 +10,7 @@
  * (CommandPaletteHeader, ResourceDetailPage, TopologyRouteView,
  * NamespaceAllResourcesView) do, clicks it while isPinDisabled=true, and
  * asserts the informational cap toast. The cap is the same for everyone
- * (MAX_PINS); there are no licence tiers.
+ * (MAX_PINS); there are no license tiers.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { defineComponent, h } from 'vue'

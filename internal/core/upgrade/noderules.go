@@ -1,4 +1,4 @@
-// noderules.go: changes in behaviour that what a node runs decides — its
+// noderules.go: changes in behavior that what a node runs decides — its
 // container runtime, its cgroup version, its OS image — from a kubelet minor
 // on, or from a provider's end-of-support date. Each rule names its source and
 // the day it was checked against it. The minor whose release notes they were
@@ -23,7 +23,7 @@ var (
 	cgroupRefusingMinor = Minor{Major: 1, Minor: 35}
 )
 
-// nodeRule is one change in behaviour that a node's runtime, cgroups or OS
+// nodeRule is one change in behavior that a node's runtime, cgroups or OS
 // decide. A step rule (step set) is about the nodes whose kubelet is older
 // than step: a node already running it showed the change does not break it. A
 // dated rule (ends set) is about every matching node, whatever the target.

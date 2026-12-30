@@ -8,7 +8,7 @@
 // Desktop/embedded-only effect: on a server
 // (pod-SA / Silent class) no interactive plugin orphans exist, so the
 // marker-keyed scan finds nothing and the sweep is a no-op. The reaper does NOT
-// design any server behaviour.
+// design any server behavior.
 //
 // Boundary: the reaper kills strictly the plugin process-SUBTREE
 // (process-group on Unix, ppid-tree on Windows) rooted at the marked plugin pid —

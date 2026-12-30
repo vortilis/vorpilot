@@ -22,7 +22,9 @@ itself; Server CE is upgraded with its chart.
 ## Scope
 
 In scope: the code in this repository — the Desktop app, Scout, Server CE and
-its Helm chart — and the release artefacts built from it.
+its Helm chart — and the release artifacts built from it. Reports about
+[VorPilot Server](https://github.com/vortilis/se/blob/main/SECURITY.md) and
+[vorpf](https://github.com/vortilis/vorpf) are taken here too.
 
 Out of scope: denial of service, load testing, scanner output with no
 demonstrated impact, missing headers with nothing behind them, and anything
@@ -51,4 +53,4 @@ To check a key you downloaded, then a release with it (OpenSSL 3):
       -rawin -in checksums.txt -sigfile checksums.txt.385ce08b.sig
     shasum -a 256 -c checksums.txt --ignore-missing
 
-An artefact that does not verify is itself worth reporting.
+An artifact that does not verify is itself worth reporting.

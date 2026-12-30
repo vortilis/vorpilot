@@ -58,7 +58,7 @@ const (
 	CheckDrainPDB     CheckID = "drain-pdb"
 	CheckDrainPods    CheckID = "drain-pods"
 	CheckDrainVolumes CheckID = "drain-local-volumes"
-	// Behaviour a newer kubelet or platform changes, decided by what the nodes
+	// Behavior a newer kubelet or platform changes, decided by what the nodes
 	// run (noderules.go): the container runtime, the cgroup version, the OS
 	// image; and kube-proxy's mode.
 	CheckNodeRuntime   CheckID = "node-runtime"
@@ -68,7 +68,7 @@ const (
 	// CheckVolumePlugins: volumes of in-tree plugins Kubernetes removed
 	// (volumeplugins.go).
 	CheckVolumePlugins CheckID = "volume-plugins"
-	// CheckComponents: the components the check recognises and their versions
+	// CheckComponents: the components the check recognizes and their versions
 	// against each target (components.go): EKS add-ons, and third-party
 	// components by their projects' compatibility (componentdata.go).
 	CheckComponents CheckID = "components"
@@ -189,7 +189,7 @@ const (
 	ComponentUnknown     ComponentStatus = "unknown"
 )
 
-// Component is a recognised component and how it fares on each step.
+// Component is a recognized component and how it fares on each step.
 type Component struct {
 	ID    string
 	Title string
@@ -227,7 +227,7 @@ type Report struct {
 	Steps         []StepInfo
 	Findings      []Finding
 	Coverage      []Coverage
-	// Components are the recognised components, by title.
+	// Components are the recognized components, by title.
 	Components []Component
 	// Support holds the current minor first, then each step's target.
 	Support      []SupportInfo

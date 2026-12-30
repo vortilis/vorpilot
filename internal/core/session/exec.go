@@ -74,6 +74,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/google/uuid"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
@@ -118,9 +119,10 @@ type ExecConfig struct {
 	// Logger (optional)
 	Logger *logpkg.Logger
 
-	// Owner (optional) is the verified identity that created the session. The
-	// visibility closure (CloseExecSessionsWhere) decides by it; an
-	// empty Owner.User is never matched.
+	// Owner (optional) is the verified identity that created the session: only
+	// this user may use it (service.SessionService). The visibility closure
+	// (CloseExecSessionsWhere) decides by it too; there an empty Owner.User is
+	// never matched.
 	Owner Owner
 
 	// Context (optional, for graceful shutdown)
@@ -413,7 +415,8 @@ func (es *ExecSession) GetContainerName() string {
 	return es.container
 }
 
-// generateExecSessionID generates a unique ID for an exec session.
+// generateExecSessionID generates the ID of an exec session: random (UUIDv4,
+// crypto/rand), so it cannot be guessed from when the session was opened.
 func generateExecSessionID() string {
-	return fmt.Sprintf("exec-%d", time.Now().UnixNano())
+	return "exec-" + uuid.NewString()
 }

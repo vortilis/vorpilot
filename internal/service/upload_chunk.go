@@ -1,7 +1,8 @@
 // Package service implements gRPC upload file chunk handlers.
 //
-// This file implements UploadFileChunk RPC - gRPC-Web compatible file upload
-// using sequential unary calls instead of client streaming.
+// This file implements UploadFileChunk RPC - file upload in sequential unary
+// calls instead of client streaming. Only an embedded Scout (Desktop) serves it;
+// the web UI uploads through an exec session.
 //
 // Architecture:
 // - First chunk creates session and may contain data
@@ -19,10 +20,7 @@ import (
 	logpkg "vortilis.com/vorpilot/pkg/logger"
 )
 
-// UploadFileChunk handles single chunk upload (gRPC-Web compatible)
-//
-// This method implements unary RPC approach for file uploads, replacing
-// client streaming which is not supported by gRPC-Web.
+// UploadFileChunk handles single chunk upload.
 //
 // Flow:
 //  1. First chunk (session_id=""): Create session, optionally append data
@@ -38,6 +36,7 @@ import (
 //   - error: gRPC error with appropriate status code
 //
 // Error codes:
+//   - Unimplemented: a hub, which keeps no upload sessions
 //   - InvalidArgument: Missing metadata or invalid chunk data
 //   - NotFound: Session not found
 //   - FailedPrecondition: Session in invalid state
@@ -55,10 +54,9 @@ func (s *ActionService) UploadFileChunk(
 		"is_last":      req.Chunk != nil && req.Chunk.IsLast,
 	}).Debug("UploadFileChunk request received")
 
-	// Check if upload session manager is available
+	// A hub has no upload sessions (app.buildActionHandlers)
 	if s.uploadSessionManager == nil {
-		s.logger.TypedError(logpkg.LogTypeGRPC, "Upload session manager not initialized")
-		return nil, status.Error(codes.Internal, "upload session manager not available")
+		return nil, status.Error(codes.Unimplemented, "uploads in chunks are served by VorPilot Desktop only")
 	}
 
 	// Case 1: First chunk (session_id empty, metadata present)

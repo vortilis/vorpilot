@@ -103,7 +103,7 @@ describe('ClusterCard', () => {
     expect(mount(ClusterCard, { props: props({ bucket: 'sign-in' }) }).classes().some(c => c.startsWith('border-status'))).toBe(false)
   })
 
-  it('shows an error no pattern recognised as it is', () => {
+  it('shows an error no pattern recognized as it is', () => {
     const w = mount(ClusterCard, {
       props: props({
         cluster: { ...healthy, status: 'CLUSTER_STATUS_UNHEALTHY', errorMessage: 'exec plugin: weird failure 42' },
@@ -165,7 +165,7 @@ describe('ClusterProviderIcon', () => {
     expect(k3s.attributes('alt')).toBe('k3s')
   })
 
-  it('shows a cloud provider as a monogram in its colour, never a logo', () => {
+  it('shows a cloud provider as a monogram in its color, never a logo', () => {
     const w = mount(ClusterProviderIcon, { props: { provider: detectProvider({ context: 'gke_p_l_c' }) } })
     expect(w.element.tagName).toBe('SPAN')
     expect(w.text()).toBe('GKE')

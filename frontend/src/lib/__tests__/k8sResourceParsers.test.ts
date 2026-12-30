@@ -62,7 +62,7 @@ describe('parseCpuValue', () => {
     expect(parseCpuValue('1000000u')).toBe(1000)
   })
 
-  test('unrecognised trailing suffix → null (no silent mis-scale)', () => {
+  test('unrecognized trailing suffix → null (no silent mis-scale)', () => {
     expect(parseCpuValue('2x')).toBeNull()
   })
 })
@@ -121,7 +121,7 @@ describe('parseMemValue', () => {
   })
 
   // Sub-unit (milli) suffix.
-  // A summed node-requests Quantity that carries milli precision serialises as
+  // A summed node-requests Quantity that carries milli precision serializes as
   // "…m"; it must divide by 1000, NOT be read as raw bytes.
   test('"11980538931200m" → ~11.16 Gi (milli suffix, not 1000× over-count)', () => {
     expect(parseMemValue('11980538931200m')).toBeCloseTo(11980538931200 * 1e-3, 0)
@@ -153,7 +153,7 @@ describe('parseMemValue', () => {
     expect(parseMemValue('1Pi')).toBe(1024 ** 5)
   })
 
-  test('unrecognised trailing suffix → null (no silent mis-scale)', () => {
+  test('unrecognized trailing suffix → null (no silent mis-scale)', () => {
     expect(parseMemValue('123x')).toBeNull()
     expect(parseMemValue('12abc')).toBeNull()
   })

@@ -58,7 +58,7 @@ func TestNewWithConfig_FreeCoreHasNoGateAndNoSEServices(t *testing.T) {
 			if err := cm.CheckAccess(ctx, "remote-3f2b9c1e"); err != nil {
 				t.Fatalf("no gate may be installed: %v", err)
 			}
-			// No licence, no entitlement: the free core never impersonates the
+			// No license, no entitlement: the free core never impersonates the
 			// identity in ctx.
 			if key := cm.CallerKey(ctx); key != "" {
 				t.Fatalf("the free core acts as the caller: key %q", key)
@@ -79,21 +79,21 @@ func TestNewWithConfig_FreeCoreHasNoGateAndNoSEServices(t *testing.T) {
 	}
 }
 
-// TestRequireClosedParts_NothingAskedNothingRefused: an unlicensed main Scout
-// asks for no closed part, with an extension or without (a role no extension
+// TestRequireExtensionParts_NothingAskedNothingRefused: an unlicensed main Scout
+// asks for no part of an extension, with one or without (a role no extension
 // claims: app_portforward_test.go).
-func TestRequireClosedParts_NothingAskedNothingRefused(t *testing.T) {
+func TestRequireExtensionParts_NothingAskedNothingRefused(t *testing.T) {
 	cfg := &config.Config{ProcessRole: config.ProcessRoleDefault}
-	if err := requireClosedParts(cfg, nil); err != nil {
+	if err := requireExtensionParts(cfg, nil); err != nil {
 		t.Fatalf("free core: %v", err)
 	}
-	if err := requireClosedParts(cfg, &recordingExtension{}); err != nil {
-		t.Fatalf("with SE: %v", err)
+	if err := requireExtensionParts(cfg, &recordingExtension{}); err != nil {
+		t.Fatalf("with an extension: %v", err)
 	}
 }
 
 // TestNewWithConfigAndExtension_PrepareRefusalLeavesNothingRunning: Prepare
-// runs before the licence, the pools and the services, so the
+// runs before the license, the pools and the services, so the
 // extension's refusal (e.g. an invalid catalog or visibility config) leaves no
 // goroutine behind and Wire is never reached.
 func TestNewWithConfigAndExtension_PrepareRefusalLeavesNothingRunning(t *testing.T) {
@@ -276,11 +276,11 @@ func TestNewWithConfigAndExtension_ReleasesTheInstanceOnConstructionErrors(t *te
 			},
 			wantErr: wireRefused,
 		},
-		"the licence refuses to register": {
+		"the license refuses to register": {
 			ext: func(i *recordingInstance) Extension {
 				return &licensedRecordingExtension{
 					recordingExtension: &recordingExtension{instance: i},
-					licence:            &testLicence{registerErr: registerRefused},
+					license:            &testLicense{registerErr: registerRefused},
 				}
 			},
 			wantErr: registerRefused,
@@ -304,37 +304,37 @@ func TestNewWithConfigAndExtension_ReleasesTheInstanceOnConstructionErrors(t *te
 }
 
 // licensedRecordingExtension is a recordingExtension that also provides a
-// licence.
+// license.
 type licensedRecordingExtension struct {
 	*recordingExtension
-	licence Licence
+	license License
 }
 
-func (e *licensedRecordingExtension) Licence(LicenceDeps) (Licence, error) { return e.licence, nil }
+func (e *licensedRecordingExtension) License(LicenseDeps) (License, error) { return e.license, nil }
 
 // TestNotInBuild_Checks pins the free core's refusals and the checks of an
 // extension's instance.
 func TestNotInBuild_Checks(t *testing.T) {
 	licensed := &config.Config{ProcessRole: config.ProcessRoleDefault, LicensingRequired: true}
-	if err := requireClosedParts(licensed, nil); !errors.Is(err, errOIDCGuardNotInBuild) ||
+	if err := requireExtensionParts(licensed, nil); !errors.Is(err, errOIDCGuardNotInBuild) ||
 		!strings.Contains(err.Error(), "SCOUT_LICENSING_REQUIRED=false") || strings.Contains(err.Error(), "SCOUT_CE") {
-		t.Fatalf("licensed standalone without SE: %v, want the OIDC refusal naming the way out", err)
+		t.Fatalf("licensed standalone without an extension: %v, want the OIDC refusal naming the way out", err)
 	}
 	for name, cfg := range map[string]*config.Config{
 		"embedded":                          {ProcessRole: config.ProcessRoleDefault, Embedded: true, LicensingRequired: true},
 		"unlicensed standalone (Server CE)": {ProcessRole: config.ProcessRoleDefault},
 	} {
-		if err := requireClosedParts(cfg, nil); err != nil {
+		if err := requireExtensionParts(cfg, nil); err != nil {
 			t.Errorf("%s in the free core: %v", name, err)
 		}
 	}
 	both := &config.Config{ProcessRole: "unclaimed-role", LicensingRequired: true}
-	if err := requireClosedParts(both, nil); !errors.Is(err, errOIDCGuardNotInBuild) ||
+	if err := requireExtensionParts(both, nil); !errors.Is(err, errOIDCGuardNotInBuild) ||
 		!strings.Contains(err.Error(), "this build runs no such process") {
 		t.Fatalf("one error must name every missing part: %v", err)
 	}
-	if err := requireClosedParts(licensed, &recordingExtension{}); err != nil {
-		t.Fatalf("with SE: %v", err)
+	if err := requireExtensionParts(licensed, &recordingExtension{}); err != nil {
+		t.Fatalf("with an extension: %v", err)
 	}
 
 	main := &config.Config{ProcessRole: config.ProcessRoleDefault}

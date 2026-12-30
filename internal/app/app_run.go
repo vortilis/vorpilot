@@ -60,11 +60,11 @@ func (a *App) runWithSignals(ctx context.Context, sigChan <-chan os.Signal) erro
 		return err
 	}
 	a.logClusterSummary(ctx)
-	// Before the licence and the gRPC server: the extension starts its
+	// Before the license and the gRPC server: the extension starts its
 	// background work, so the first request already finds it
 	// running.
 	a.startExtension(ctx)
-	a.startLicence(ctx)
+	a.startLicense(ctx)
 	a.startMetricsCollector(ctx)
 	a.startMetricsServer(ctx)
 	a.startClusterSizeSampler(ctx)
@@ -163,11 +163,11 @@ func (a *App) startExtension(ctx context.Context) {
 	a.logger.TypedInfo(logpkg.LogTypeAuth, "Extension runtime started")
 }
 
-// startLicence runs the licence's background work (watchers, validators,
-// observer, expiry tick). A no-op without a licence.
-func (a *App) startLicence(ctx context.Context) {
-	if a.licence != nil {
-		a.licence.Start(ctx)
+// startLicense runs the license's background work (watchers, validators,
+// observer, expiry tick). A no-op without a license.
+func (a *App) startLicense(ctx context.Context) {
+	if a.license != nil {
+		a.license.Start(ctx)
 	}
 }
 

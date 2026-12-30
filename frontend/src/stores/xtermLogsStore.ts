@@ -80,7 +80,7 @@ export interface SearchStatus {
 }
 
 /**
- * A full reset: an empty buffer, no colour or mode a log has left behind, and
+ * A full reset: an empty buffer, no color or mode a log has left behind, and
  * the end is followed again. Erasing does not do the last: once xterm takes the
  * view for scrolled up by the reader, only a real way down ends that, and in an
  * empty buffer there is none.
@@ -100,7 +100,7 @@ export interface TerminalSize {
  * however short it is.
  */
 const MAX_COLUMNS = 2000
-/** The same without WebGL: xterm's DOM renderer is slow with wide coloured rows. */
+/** The same without WebGL: xterm's DOM renderer is slow with wide colored rows. */
 const MAX_COLUMNS_DOM = 1000
 /** Until the terminal has measured its font. */
 const UNMEASURED_COLUMNS = 400
@@ -234,7 +234,7 @@ export const useXtermLogsStore = defineStore('xtermLogs', () => {
   function createTerminal(tabId: string): LogsTerminalInstance {
     const terminal = new Terminal({
       cursorBlink: false,         // read-only — no blinking cursor
-      cursorStyle: 'underline',   // visually de-emphasise vs the shell terminal
+      cursorStyle: 'underline',   // visually de-emphasize vs the shell terminal
       disableStdin: true,         // read-only safety
       fontSize: 12,
       fontFamily: 'Menlo, Monaco, "Courier New", monospace',
@@ -682,8 +682,8 @@ export const useXtermLogsStore = defineStore('xtermLogs', () => {
   }
 
   /**
-   * Build the decoration options block — colours come from the active theme so
-   * matches stay visible across light/dark themes. The active-match colour
+   * Build the decoration options block — colors come from the active theme so
+   * matches stay visible across light/dark themes. The active-match color
    * shares selectionBackground for an "extends the text-selection metaphor"
    * affordance; a future palette refinement can split the two.
    */

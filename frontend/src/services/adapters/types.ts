@@ -241,7 +241,7 @@ export interface ScoutClientAdapter {
   // Permissions Report; namespaces: only these (none = all)
   getAllPermissions?(clusterId: string, namespaces?: string[]): Promise<AllPermissionsResponse>
   getPermissionsSummary?(clusterId: string): Promise<PermissionsSummaryResponse>
-  // One create check, no licence feature; a throw means "unknown".
+  // One create check, no license feature; a throw means "unknown".
   checkCreateAccess?(request: CreateAccessRequest): Promise<CreateAccessResponse>
 
   // Namespace scope (Desktop): hints the user works in, and the

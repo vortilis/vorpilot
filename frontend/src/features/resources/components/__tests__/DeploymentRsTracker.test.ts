@@ -598,7 +598,7 @@ describe('DeploymentRsTracker', () => {
 
       // Warmup gate re-closed — writes gated. Until BULK_SYNC_END, the store
       // still reflects the previous deployment's state (rs-v1). That is the
-      // expected behaviour: URL remains stamped with v1 names until the new
+      // expected behavior: URL remains stamped with v1 names until the new
       // sync completes; the user sees a ~400ms overlap, which is accepted.
       h.getEventCb()({ eventType: 'BULK_SYNC_START' })
       h.getEventCb()({ eventType: 'ADDED', object: makeRs('u2', 'rs-v2') })

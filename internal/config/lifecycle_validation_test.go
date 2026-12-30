@@ -45,7 +45,7 @@ func TestLifecycleConfig_Validate(t *testing.T) {
 			},
 		},
 		{
-			// The neighbours above clamp <= 0 into a default. This one must NOT:
+			// The neighbors above clamp <= 0 into a default. This one must NOT:
 			// zero is the legal "no limit" value and the shipped default, so copying
 			// the sibling pattern here would silently arm the exec-launch limit for
 			// every deployment. Guard rail against a well-meaning tidy-up.

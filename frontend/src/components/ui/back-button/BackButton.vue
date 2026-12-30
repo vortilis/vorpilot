@@ -21,7 +21,7 @@
     - features/resources/ResourceDetailPage.vue
     - features/settings/SettingsPage.vue
 
-  Behaviour:
+  Behavior:
     - Click → emits 'click'; caller handles navigation (router.back / fallback).
     - Keyboard: native Tab focus + Enter/Space activate the button.
       Esc / Backspace global-shortcut → router.back() lives at the route-meta

@@ -35,12 +35,12 @@ type Config struct {
 	// every request names its image. Empty: the UI's own default.
 	DebugImage string `json:"debug_image" env:"SCOUT_DEBUG_IMAGE" expose:"true"`
 
-	// LicensingRequired says this process runs only under a licence an
-	// extension verifies. The free core has no such licence: a standalone
+	// LicensingRequired says this process runs only under a license an
+	// extension verifies. The free core has no such license: a standalone
 	// Scout of this build refuses to start with it on (app_not_in_build.go)
 	// and runs with it off as Server CE; an embedded Scout (Desktop) never
 	// needs one. Default false: a build with an extension that needs a
-	// licence is deployed with it set, and refuses to run unlicensed in a
+	// license is deployed with it set, and refuses to run unlicensed in a
 	// cluster itself.
 	// ENV: SCOUT_LICENSING_REQUIRED
 	LicensingRequired bool `json:"licensing_required"`

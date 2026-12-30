@@ -50,7 +50,7 @@ const visibleFieldFilters = computed(() =>
 
 /**
  * Active RS names parsed from the URL's ?fieldSelector=. Source of truth
- * is the URL (not fieldStore.filters) — honours the "URL is source of
+ * is the URL (not fieldStore.filters) — honors the "URL is source of
  * truth" CONSTRAINT. Only `equals` on metadata.ownerReferences[].name
  * is collected; the serializer expands `in (a,b,c)` into three equals
  * filters via parseFieldSelector (see the parser round-trip tests).

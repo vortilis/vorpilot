@@ -39,7 +39,7 @@ func (stampingCredential) CallerKey(ctx context.Context) string {
 }
 
 // decliningCredential acts as nobody, as an extension without an active
-// licence.
+// license.
 type decliningCredential struct{}
 
 func (decliningCredential) ForCaller(context.Context, *rest.Config) string { return "" }
@@ -258,10 +258,10 @@ func applyTo(cm *ClusterManager, ctx context.Context, cfg *rest.Config) (*rest.C
 }
 
 // reservedGroupCredential maps a group into Kubernetes' reserved namespace.
-type reservedGroupCredential struct{}
+type reservedGroupCredential struct{ group string }
 
-func (reservedGroupCredential) ForCaller(ctx context.Context, cfg *rest.Config) string {
-	cfg.Impersonate = rest.ImpersonationConfig{UserName: identity.UserFromContext(ctx), Groups: []string{"system:masters"}}
+func (c reservedGroupCredential) ForCaller(ctx context.Context, cfg *rest.Config) string {
+	cfg.Impersonate = rest.ImpersonationConfig{UserName: identity.UserFromContext(ctx), Groups: []string{c.group}}
 	return "k"
 }
 func (reservedGroupCredential) CallerKey(context.Context) string { return "k" }
@@ -269,9 +269,11 @@ func (reservedGroupCredential) CallerKey(context.Context) string { return "k" }
 // TestApplyCallerCredential_RefusesAReservedGroup: whatever the extension's
 // mapping, no system: group leaves.
 func TestApplyCallerCredential_RefusesAReservedGroup(t *testing.T) {
-	cm := newCallerTestManager(t, reservedGroupCredential{})
-	if got, err := applyTo(cm, alice(), &rest.Config{}); !errors.Is(err, errCallerCredentialMismatch) || got != nil {
-		t.Fatalf("applyCallerCredential = %+v, %v; want errCallerCredentialMismatch", got, err)
+	for _, group := range []string{"system:masters", " system:masters"} {
+		cm := newCallerTestManager(t, reservedGroupCredential{group})
+		if got, err := applyTo(cm, alice(), &rest.Config{}); !errors.Is(err, errCallerCredentialMismatch) || got != nil {
+			t.Fatalf("%q: applyCallerCredential = %+v, %v; want errCallerCredentialMismatch", group, got, err)
+		}
 	}
 }
 

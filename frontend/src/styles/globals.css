@@ -9,6 +9,9 @@
  */
 @import "tailwindcss";
 @config "../../tailwind.config.ts";
+/* The extension's styles, when one is laid in: Tailwind skips what .gitignore lists,
+   src/enterprise among it, unless it is named here. */
+@source "../enterprise";
 
 @plugin "tailwindcss-animate";
 

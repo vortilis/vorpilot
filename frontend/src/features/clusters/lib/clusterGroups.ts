@@ -1,6 +1,6 @@
 /**
  * clusterGroups.ts — how the Clusters report sorts and groups its cards: the
- * state bucket of a cluster (also the colour of its card), and the groups by
+ * state bucket of a cluster (also the color of its card), and the groups by
  * provider or by state. Rows keep the order they come in (problems first,
  * then by name) inside every group.
  */
@@ -11,7 +11,7 @@ import type { ProviderInfo } from './clusterProvider'
 export type ClusterGroupBy = 'none' | 'provider' | 'state'
 export const CLUSTER_GROUP_BY_OPTIONS: ClusterGroupBy[] = ['none', 'provider', 'state']
 
-/** What a card's colour and the state groups say. */
+/** What a card's color and the state groups say. */
 export type StateBucket = 'failing' | 'sign-in' | 'connected' | 'checking'
 
 const BUCKET_LABELS: Record<StateBucket, string> = {
@@ -64,6 +64,6 @@ export function groupRows<T extends GroupableRow>(rows: readonly T[], by: Cluste
   }
   const list = [...groups.values()]
   if (by === 'state') return list.sort((a, b) => BUCKET_ORDER.indexOf(a.key as StateBucket) - BUCKET_ORDER.indexOf(b.key as StateBucket))
-  // Providers by name; plain "Kubernetes" (nothing recognised) last.
+  // Providers by name; plain "Kubernetes" (nothing recognized) last.
   return list.sort((a, b) => Number(a.key === 'kubernetes') - Number(b.key === 'kubernetes') || a.label.localeCompare(b.label))
 }

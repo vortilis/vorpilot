@@ -20,7 +20,7 @@ const COLUMN_STEP = 50
 // a run of printable ASCII, or a character.
 const TOKENS =
   /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[ -/]+[0-~]|\x1b[0-Z\\^-~]|[\x20-\x7e]+|[^]/gu
-// What still counts after the cut: colours, and the end of a link.
+// What still counts after the cut: colors, and the end of a link.
 const LASTING = /\x1b\[[\d;:]*m|\x1b\]8;[^\x07\x1b]*(?:\x07|\x1b\\)/g
 
 /** The width of a character as the terminal has it: its own Unicode 11 table. */
@@ -53,7 +53,7 @@ export function rowsOf({ width, parts }: Pick<FittedLine, 'width' | 'parts'>, co
 
 /**
  * Cuts a line, given without its line break, to at most `limit` columns, the
- * ellipsis included. Colours that begin or end behind the cut stay in force for
+ * ellipsis included. Colors that begin or end behind the cut stay in force for
  * the lines below, as if the line were whole.
  */
 export function fitLine(text: string, limit = Infinity): FittedLine {

@@ -80,4 +80,4 @@ The demo is for your own machine only: its passwords and secrets are fixed and
 published here, its certificate is self-signed, and the cluster runs in a
 privileged container. For a real installation on your cluster with your own identity
 provider, see [deploy/docs/server-ce.md](deploy/docs/server-ce.md); for the
-editions with per-user identity, see [deploy/docs/server.md](deploy/docs/server.md).
+edition with per-user identity, see [VorPilot Server](https://github.com/vortilis/se).

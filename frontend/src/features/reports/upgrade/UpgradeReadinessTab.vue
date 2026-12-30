@@ -4,7 +4,7 @@
 
   One check covers every step up to the newest known minor; the target is the
   route's ?target (a link opens the same target), picked here without a new
-  check. Below the steps, the recognised components (EKS add-ons, third-party
+  check. Below the steps, the recognized components (EKS add-ons, third-party
   components) and how each fares on the way to the target. The last report is
   kept per cluster (useUpgradeReadiness): coming back to the tab shows it at
   once, Recheck reads the cluster again. Export gives the whole report as
@@ -247,7 +247,7 @@ function plural(n: number, one: string, many: string): string {
           data-testid="upgrade-addons"
         />
 
-        <!-- Recognised components and their versions on the way to the target -->
+        <!-- Recognized components and their versions on the way to the target -->
         <section v-if="report.components.length > 0" class="space-y-2" data-testid="upgrade-components-section">
           <h3 class="text-sm font-semibold">Components</h3>
           <UpgradeComponentsTable :components="report.components" :target="target" />

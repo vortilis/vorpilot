@@ -283,7 +283,7 @@ func (cm *ClusterManager) rawRestConfigForContext(contextName string, profile tr
 	// The files are read anew for every build: one broken since the last
 	// reload fails here, and this error becomes the cluster's message in the
 	// UI. So the loader describes it instead of quoting the files
-	// (KubeconfigLoadError), told in a fixed frame the UI recognises
+	// (KubeconfigLoadError), told in a fixed frame the UI recognizes
 	// ("kubeconfig does not load for context"); and a validation refusal,
 	// which may quote a proxy-url, loses its user and password.
 	configOverrides := &clientcmd.ConfigOverrides{

@@ -12,7 +12,7 @@
 //
 // Licensing, the OIDC guard, how replicas share the work and the client of
 // the process's own cluster they use are not here: an extension builds them
-// (licence.go, extension.go), the free core has none.
+// (license.go, extension.go), the free core has none.
 package app
 
 import (
@@ -97,13 +97,18 @@ func buildActionHandlers(
 	h.fileCopy = operations.NewFileCopyHandler(h.operation, log, phase10Metrics, &cfg.Lifecycle.Download)
 	log.TypedInfo(logpkg.LogTypeSystem, "FileCopyHandler initialized for ActionService")
 
-	// Create the UploadSessionManager for ActionService
-	upload, err := operations.NewUploadSessionManager(&cfg.Lifecycle.Upload, log, h.fileCopy)
-	if err != nil {
-		return actionHandlers{}, fmt.Errorf("failed to create upload session manager: %w", err)
+	// The UploadSessionManager keeps a file on Scout's own disk until its last
+	// chunk came. Only Desktop uploads this way, to a Scout of its own; the web
+	// UI streams a file into the pod through an exec session, so a hub has none
+	// (UploadFileChunk is Unimplemented there).
+	if cfg.Embedded {
+		upload, err := operations.NewUploadSessionManager(&cfg.Lifecycle.Upload, log, h.fileCopy)
+		if err != nil {
+			return actionHandlers{}, fmt.Errorf("failed to create upload session manager: %w", err)
+		}
+		h.uploadSession = upload
+		log.TypedInfo(logpkg.LogTypeSystem, "UploadSessionManager initialized for ActionService")
 	}
-	h.uploadSession = upload
-	log.TypedInfo(logpkg.LogTypeSystem, "UploadSessionManager initialized for ActionService")
 
 	return h, nil
 }

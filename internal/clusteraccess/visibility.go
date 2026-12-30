@@ -33,7 +33,7 @@ type Key struct {
 }
 
 // Outcome is the result of a visibility decision. The zero value is
-// OutcomeInvisible so an uninitialised outcome fails closed.
+// OutcomeInvisible so an uninitialized outcome fails closed.
 type Outcome uint8
 
 const (

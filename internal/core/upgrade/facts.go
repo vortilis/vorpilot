@@ -161,7 +161,7 @@ type InTreeUse struct {
 	Default string
 }
 
-// ComponentFacts is a recognised component (components.go): its workloads, and
+// ComponentFacts is a recognized component (components.go): its workloads, and
 // the version the tag of its main container's image gives.
 type ComponentFacts struct {
 	ID string // the rule's id

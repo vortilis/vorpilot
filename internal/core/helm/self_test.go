@@ -1,4 +1,4 @@
-// self_test.go pins how Scout recognises the release it runs from: the
+// self_test.go pins how Scout recognizes the release it runs from: the
 // Deployment from the pod name, and the namespace, manifest and pod checks.
 package helm
 

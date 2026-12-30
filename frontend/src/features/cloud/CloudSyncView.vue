@@ -11,7 +11,7 @@
   (CloudSignInBanner) — then what it found to choose from
   (CloudSyncFinding), what the choice writes (CloudSyncReview), and the
   write's outcome with Undo and, when new clusters need it, a restart. No
-  question for a large organisation: the time left is shown and the sync can
+  question for a large organization: the time left is shown and the sync can
   be cancelled.
 -->
 <script setup lang="ts">

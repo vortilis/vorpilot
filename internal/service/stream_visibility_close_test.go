@@ -118,9 +118,9 @@ func clusterStreamRPCs() map[string]struct {
 	}
 }
 
-// execSessionIDPattern matches the time-based exec session IDs of the
+// execSessionIDPattern matches the random exec session IDs of the
 // fixtures, which differ between the two calls a test compares.
-var execSessionIDPattern = regexp.MustCompile(`exec-\d+`)
+var execSessionIDPattern = regexp.MustCompile(`exec-[0-9a-f-]+`)
 
 func comparableMessage(err error) string {
 	return execSessionIDPattern.ReplaceAllString(status.Convert(err).Message(), "exec-<id>")

@@ -10,7 +10,7 @@
 // Each subscription owns a fresh UUID subId. Stop targets
 // strictly the matching info entry; the new subscription is registered
 // under its own ID — they cannot collide by construction. The test runs
-// 100 iterations of randomised Stop/Watch ordering against the registry
+// 100 iterations of randomized Stop/Watch ordering against the registry
 // and asserts:
 //   - the new subscription remains registered after each cycle
 //   - the new subscription's cancel function was NEVER invoked by the

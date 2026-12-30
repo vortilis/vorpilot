@@ -47,10 +47,10 @@ func TestDescribe(t *testing.T) {
 }
 
 func TestDescribeKeepsUTF8AndPlatformWordingOut(t *testing.T) {
-	// A localised system message cut near the bound must stay valid UTF-8:
+	// A localized system message cut near the bound must stay valid UTF-8:
 	// protobuf refuses a string that is not, and the whole answer with it.
 	for offset := 0; offset < 4; offset++ {
-		// Two- and three-byte characters, as a localised message has.
+		// Two- and three-byte characters, as a localized message has.
 		text := strings.Repeat("a", maxDescribed-3+offset) + strings.Repeat("échec €… ", 20)
 		if got := Describe(Source{}, errors.New(text)); !utf8.ValidString(got) {
 			t.Fatalf("offset %d: invalid UTF-8 %q", offset, got)

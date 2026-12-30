@@ -6,7 +6,7 @@
 // with or without these two checks; the tests below fail if either is removed:
 //
 //  1. TestProcessSubscriptionEvent_TransitionAppliedSkipsHelper — verifies
-//     that processSubscriptionEvent honours the TransitionApplied=true flag
+//     that processSubscriptionEvent honors the TransitionApplied=true flag
 //     and does NOT re-run applyMatchTransition at dequeue. Without it
 //     (manager_streaming.go gating on event.TransitionApplied), the second
 //     call would compute matchedBefore=false (sentObjects mutated by the

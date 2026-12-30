@@ -468,7 +468,7 @@ func (sm *SubscriptionManager) logStructuredDataError(
 //
 // This copy is load-bearing: a live event arrives here decoded once for all
 // the informer's subscriptions (informer.DecodedShared), so nested maps are
-// shared with neighbouring subscriptions and written by no one. Returning
+// shared with neighboring subscriptions and written by no one. Returning
 // unstruct.Object here brings the crash back; the static unstructured-writes
 // test (internal/boundary) does not see a write into this copy, and
 // TestSharedDecode_TheSendPathOnlyReads holds it.
@@ -587,5 +587,3 @@ func (sm *SubscriptionManager) convertStatusToProto(status SubscriptionStatus) p
 		return pbv1.SubscriptionStatus_SUBSCRIPTION_INITIALIZING // INITIALIZING is the default
 	}
 }
-
-// GetAggregatedStats, GetAllSubscriberStats, and helper functions moved to manager_enrichment.go

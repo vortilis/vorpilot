@@ -1,5 +1,5 @@
 // collect_components.go: the components (components.go), from the DaemonSets
-// and Deployments of every namespace, a page at a time; only the recognised
+// and Deployments of every namespace, a page at a time; only the recognized
 // are kept, and of the workloads of Helm releases no image rule knows, enough
 // to tell them by their chart once the releases are read (withCharts).
 package upgrade
@@ -64,7 +64,7 @@ func newComponentScan(platform Platform) componentScan {
 	}
 }
 
-// releaseWorkloads are a release's unrecognised workloads, up to maxObjects.
+// releaseWorkloads are a release's unrecognized workloads, up to maxObjects.
 type releaseWorkloads struct {
 	install   InstallKind
 	workloads []releaseWorkload
@@ -172,9 +172,9 @@ func readWorkloads(page func(metav1.ListOptions) (workloadPage, error), opts Opt
 }
 
 // record adds a workload to its component, if its main containers run a
-// recognised image (init containers are not: aws-node's runs an older image
+// recognized image (init containers are not: aws-node's runs an older image
 // than the CNI itself); else, if a Helm release owns it, to that release's
-// unrecognised workloads. A third-party copy the provider manages or builds
+// unrecognized workloads. A third-party copy the provider manages or builds
 // is left out. With several installs, the oldest version speaks for the
 // component, and so does how that one was installed.
 func (s *componentScan) record(w workload) {
@@ -183,7 +183,7 @@ func (s *componentScan) record(w workload) {
 	}
 	managed := providerManaged(w.labels)
 	for _, container := range w.containers {
-		rule := recognise(container.Image, s.platform)
+		rule := recognize(container.Image, s.platform)
 		if rule == nil {
 			continue
 		}
@@ -234,7 +234,7 @@ func (s *componentScan) add(id, image, version string, fromChart bool, install I
 	}
 }
 
-// withCharts completes the scan with the releases' charts: a recognised
+// withCharts completes the scan with the releases' charts: a recognized
 // component installed by its own chart and with no version in its tag takes
 // the chart's appVersion; a release whose chart installs a component, and no
 // image of it was seen in, is another install of that component (the oldest
@@ -243,7 +243,7 @@ func (s *componentScan) withCharts(charts map[string]HelmChart) []ComponentFacts
 	for _, component := range s.found {
 		chart, ok := charts[component.HelmRelease]
 		rule := componentRuleOf(component.ID)
-		if !ok || component.Install != InstallHelm || !rule.thirdParty() || recogniseChart(chart.Name, s.platform) != rule {
+		if !ok || component.Install != InstallHelm || !rule.thirdParty() || recognizeChart(chart.Name, s.platform) != rule {
 			continue
 		}
 		if _, parsed := parseAddonVersion(component.Version); !parsed && chart.AppVersion != "" {
@@ -257,7 +257,7 @@ func (s *componentScan) withCharts(charts map[string]HelmChart) []ComponentFacts
 	sort.Strings(releases) // the same release wins on every run
 	for _, release := range releases {
 		chart := charts[release]
-		rule := recogniseChart(chart.Name, s.platform)
+		rule := recognizeChart(chart.Name, s.platform)
 		if rule == nil || s.releases[rule.id][release] {
 			continue // no component's chart, or its image was seen there
 		}

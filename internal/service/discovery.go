@@ -85,7 +85,7 @@ type DiscoveryService struct {
 }
 
 // SetDiscoveryHook lets an extension check and serve discovery streams from
-// its cluster list. NOT synchronised: call before the server serves.
+// its cluster list. NOT synchronized: call before the server serves.
 func (s *DiscoveryService) SetDiscoveryHook(hook DiscoveryHook) {
 	s.hook = hook
 }

@@ -487,7 +487,7 @@ func (f *fakeRecorder) Snapshot() []dropCall {
 }
 
 // TestResilientWatcher_BlockingSend_CancelledCtx_RecordsDropped verifies the
-// post-#252 behaviour: when the consumer stops reading, the watch loop blocks
+// post-#252 behavior: when the consumer stops reading, the watch loop blocks
 // on the send; ctx cancellation unblocks it and records a dropped-event metric.
 func TestResilientWatcher_BlockingSend_CancelledCtx_RecordsDropped(t *testing.T) {
 	// 200-slot fake buffer absorbs all 101 Adds without blocking the producer;

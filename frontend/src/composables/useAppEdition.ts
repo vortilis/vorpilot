@@ -32,7 +32,7 @@ import type { EditionFacts, EditionSource } from '@/extensions/types'
 /** The core alone: a browser is Server CE behind its OIDC perimeter. */
 const CORE_SERVER_FACTS: EditionFacts = Object.freeze({
   known: true,
-  label: 'CE',
+  label: 'Server CE',
   portForward: false,
   userBlock: false,
   oidc: true,

@@ -250,7 +250,7 @@ export function buildOwnerRefFieldSelector(
 
 /**
  * Build the common `ns` + filters query object for a drilldown target.
- * Pure function — parameterised explicitly on the sidebar namespace value
+ * Pure function — parameterized explicitly on the sidebar namespace value
  * (vs closing over the reactive ref) so it is unit-testable without Vue context.
  *
  * Rules:
@@ -583,7 +583,7 @@ export function useDrilldown() {
   /**
    * Thin reactive wrapper around the pure `buildDrilldownCommonQuery` helper —
    * supplies the current sidebar namespace value from `useRouteContext()`.
-   * Behaviour (cluster-scoped guard, the ns a Deployment drilldown needs) lives in the pure
+   * Behavior (cluster-scoped guard, the ns a Deployment drilldown needs) lives in the pure
    * helper at module level; this closure exists only to bridge the reactive ref.
    */
   function buildCommonQuery(

@@ -39,7 +39,7 @@ func TestPortForwardSession_ErrorNotifier_SetAndCall(t *testing.T) {
 }
 
 // TestPortForwardSession_ErrorNotifier_SetNilClears asserts SetErrorNotifier(nil)
-// reverts to the no-op state (documented behaviour: defer clear from
+// reverts to the no-op state (documented behavior: defer clear from
 // AttachPortForward handler).
 func TestPortForwardSession_ErrorNotifier_SetNilClears(t *testing.T) {
 	pfs := &PortForwardSession{}

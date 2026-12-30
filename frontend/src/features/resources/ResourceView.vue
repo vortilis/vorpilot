@@ -442,7 +442,7 @@ const isHubAdmin = useHubAdmin()
 const footerNamespaceLimit = computed(() => scopeLimitHint(isHubAdmin.value, namespace.value, scopeChip.value))
 
 // Footer context values for chips
-const footerCluster = computed(() => clusterId.value ?? '')
+const footerCluster = computed(() => clusterId.value ? clusterDisplayName(clusterId.value, clustersStore.clusters) : '')
 const footerNamespace = computed(() => namespace.value ?? scopeChip.value?.value ?? '')
 const footerResource = computed(() => displayLabel.value ?? '')
 </script>

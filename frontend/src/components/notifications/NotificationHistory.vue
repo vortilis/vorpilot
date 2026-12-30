@@ -64,11 +64,12 @@ function formatTime(timestamp: number): string {
     })
   }
 
-  return date.toLocaleDateString('en-GB', {
-    day: '2-digit',
-    month: '2-digit',
+  return date.toLocaleDateString('en-US', {
+    day: 'numeric',
+    month: 'short',
     hour: '2-digit',
     minute: '2-digit',
+    hourCycle: 'h23',
   })
 }
 </script>

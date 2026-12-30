@@ -1,5 +1,5 @@
 // app_not_in_build.go refuses a configuration that asks for parts this build
-// does not have. A licensed standalone Scout needs a licence and an OIDC guard
+// does not have. A licensed standalone Scout needs a license and an OIDC guard
 // that verifies every caller; the free core brings neither, only an extension
 // does. Running without them would look like a working licensed server that is
 // not one: a server that trusts every caller. Settings an extension loads
@@ -11,7 +11,7 @@
 // and needs no flag to say so.
 //
 // Two checks, each as early as what it needs is known:
-//   - requireClosedParts, before anything is allocated: the OIDC guard (a
+//   - requireExtensionParts, before anything is allocated: the OIDC guard (a
 //     licensed standalone Scout), a process role other than the main Scout
 //     that no extension claims (AppRoleProvider);
 //   - requireInstanceParts and requireAuthentication, after Prepare and before
@@ -34,15 +34,15 @@ var (
 	// errOIDCGuardNotInBuild is the free core's answer to a licensed
 	// standalone Scout. Server CE is this build without licensing.
 	errOIDCGuardNotInBuild = errors.New("the OIDC guard is not in this build: licensing is required, but this build " +
-		"verifies no licence and no caller (set SCOUT_LICENSING_REQUIRED=false to run it without licensing)")
+		"verifies no license and no caller (set SCOUT_LICENSING_REQUIRED=false to run it without licensing)")
 	// errExtensionMissedAuthentication is an extension that does not bring the
 	// guard where it must (a bug in it).
 	errExtensionMissedAuthentication = errors.New("the extension brings no OIDC guard where one is required")
 )
 
-// requireClosedParts refuses, before anything is allocated, the closed parts
-// cfg asks for that ext does not bring — all of them in one error.
-func requireClosedParts(cfg *config.Config, ext Extension) error {
+// requireExtensionParts refuses, before anything is allocated, the parts of an
+// extension that cfg asks for and ext does not bring — all of them in one error.
+func requireExtensionParts(cfg *config.Config, ext Extension) error {
 	if cfg == nil {
 		return nil
 	}
@@ -78,7 +78,7 @@ func requireAppRole(cfg *config.Config, ext Extension) error {
 // requireInstanceParts checks, right after Prepare, that the extension's
 // instance exists where the OIDC guard is required (its links are checked by
 // requireAuthentication). The free core (ext == nil) has no instance: a
-// licensed config was refused by requireClosedParts.
+// licensed config was refused by requireExtensionParts.
 func requireInstanceParts(cfg *config.Config, ext Extension, instance Instance) error {
 	if ext != nil && instance == nil && AuthenticationRequired(cfg) {
 		return errExtensionMissedAuthentication

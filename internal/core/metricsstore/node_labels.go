@@ -183,10 +183,10 @@ func (s *Store) buildNodeLabels(ctx context.Context, clusterID string, endpoint 
 // newLiveNodes keeps of the nodes what grouping by the labels the store has and
 // their cost need, not the labels the store lacks.
 func newLiveNodes(facts map[string]NodeFacts, labels []NodeLabel) *liveNodes {
-	live := &liveNodes{nodes: make(map[string]liveNode, len(facts)), labelled: make(map[string][]string)}
+	live := &liveNodes{nodes: make(map[string]liveNode, len(facts)), labeled: make(map[string][]string)}
 	for _, label := range labels {
 		if label.StoreLabel != "" {
-			live.labelled[label.StoreLabel] = make([]string, len(facts))
+			live.labeled[label.StoreLabel] = make([]string, len(facts))
 		}
 	}
 	book := nodeprice.NewBook()
@@ -196,7 +196,7 @@ func newLiveNodes(facts map[string]NodeFacts, labels []NodeLabel) *liveNodes {
 		live.nodes[name] = node
 		for _, label := range labels {
 			if value := facts.Labels[label.Key]; label.StoreLabel != "" && value != "" {
-				live.labelled[label.StoreLabel][node.index] = value
+				live.labeled[label.StoreLabel][node.index] = value
 			}
 		}
 	}
@@ -250,7 +250,7 @@ func matchNodeLabels(nodes map[string]map[string]string, series []Sample) []Node
 // storeLabelOf is the name among candidates that carries key's values.
 //
 // Under kube-state-metrics' own name for key one node with its value is enough:
-// the others may have been relabelled since the last scrape. Any other name (a
+// the others may have been relabeled since the last scrape. Any other name (a
 // scrape's rename) must agree on every node, and either tell nodes apart or be
 // the end of that name (gke_nodepool): a value all nodes share ("true") matches
 // unrelated labels by chance. Several alike carry the same groups;

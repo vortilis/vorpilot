@@ -54,7 +54,7 @@ import { useClustersStore } from '../clustersStore'
 /**
  * Build a VALIDATION_PROGRESS event. The Go emitter sends
  * ClusterEvent{Action, Progress} with no Cluster at all — the zero value
- * serialises to an object with empty fields, which the `{}` cast stands in for.
+ * serializes to an object with empty fields, which the `{}` cast stands in for.
  */
 function progressEvent(overrides: Partial<ValidationProgress> = {}): ClusterEvent {
   return {
@@ -254,7 +254,7 @@ describe('clustersStore — VALIDATION_PROGRESS', () => {
 
       // initWithRetry is the path every stream reset takes — wake and
       // network-restored both land here, and unlike init() it has no
-      // already-initialised guard to short-circuit on.
+      // already-initialized guard to short-circuit on.
       await store.initWithRetry()
 
       expect(store.validationPassActive).toBe(false)

@@ -1,6 +1,6 @@
 // Package k8sstatus maps the error of a request served against a Kubernetes
 // cluster to the gRPC code a client acts on: Kubernetes API status errors,
-// what an extension's classifiers recognise, and context ends.
+// what an extension's classifiers recognize, and context ends.
 // Service entry points use it instead of a blanket
 // codes.Internal, so a client can tell an unreachable cluster (Unavailable)
 // from a denied request (PermissionDenied). A cluster visibility policy that is
@@ -41,7 +41,7 @@ import (
 	"vortilis.com/vorpilot/internal/kubernetes"
 )
 
-// Classifier maps an error it recognises to a gRPC code, reporting false for
+// Classifier maps an error it recognizes to a gRPC code, reporting false for
 // any other error. clusterID is the cluster the request was served against
 // ("" when none): an extension that serves remote clusters answers their 401
 // itself (UnauthorizedCode). It must be cheap and safe for concurrent use.
@@ -154,7 +154,7 @@ func sentinelCode(err error, clusterID string) (codes.Code, bool) {
 // resolutionCode classifies a failed resource-type resolution. It runs
 // last: the cause inside a discovery failure — a direct cluster's 401 that
 // asks for a new sign-in, a revoked credential, a timeout — keeps its own
-// code. A cause nothing recognises (an empty answer, a partial one without the
+// code. A cause nothing recognizes (an empty answer, a partial one without the
 // type, a stopped resolver) becomes Unavailable, and a type the cluster does
 // not serve NotFound — both used to end as Internal.
 func resolutionCode(err error, _ string) (codes.Code, bool) {
@@ -205,7 +205,7 @@ func transportCode(err error, _ string) (codes.Code, bool) {
 }
 
 // pluggedCode runs the plugged-in classifiers in order; the first that
-// recognises err answers.
+// recognizes err answers.
 func pluggedCode(err error, clusterID string) (codes.Code, bool) {
 	if set := classifiers.Load(); set != nil {
 		for _, classify := range *set {

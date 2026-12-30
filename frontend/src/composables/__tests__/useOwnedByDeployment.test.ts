@@ -356,7 +356,7 @@ describe('useOwnedByDeployment', () => {
     })
 
     test('reassign-then-mutate fires Vue watchers (reactivity contract)', async () => {
-      // Load-bearing test: fails if anyone "optimises" to rsUids.value.add(uid).
+      // Load-bearing test: fails if anyone "optimizes" to rsUids.value.add(uid).
       const { rsUids } = setupOwned(
         ref('c1'),
         ref<DeploymentLike | null>({ namespace: 'ns', name: 'd' }),

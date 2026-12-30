@@ -98,7 +98,7 @@ func TestManifestMappersClassifySentinelsBeforeText(t *testing.T) {
 	// the text around a transport error; it used to read as NotFound.
 	tunnel := &url.Error{Op: "Get", URL: "https://r-1.tunnel.svc:443/apis", Err: errors.New("dial remote cluster through tunnel: dial timeout")}
 	discovery := fmt.Errorf(`failed to parse resource type "discovery.k8s.io.endpointslices": not found in Discovery cache, static fallback, or live Discovery API: %w`, tunnel)
-	if got := status.Code(s.mapGetManifestError(discovery, "remote-449c19fd-50ce-488f-beb0-1176135ac909")); got != codes.Unavailable {
+	if got := status.Code(s.mapGetManifestError(discovery, "remote-11111111-2222-3333-4444-555555555555")); got != codes.Unavailable {
 		t.Errorf("GetManifest discovery over a dead tunnel = %v, want Unavailable", got)
 	}
 	forbidden := apierrors.NewForbidden(schema.GroupResource{Resource: "pods"}, "p", errors.New("namespace not found in the allow list"))

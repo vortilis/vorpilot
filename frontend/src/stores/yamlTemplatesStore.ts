@@ -5,7 +5,9 @@
  * - Save/load frequently used YAML manifests
  * - Short name (max 2 words) as unique identifier and display label
  * - Optional description shown in tooltip
- * - localStorage persistence
+ * - localStorage persistence, per user where people are told apart
+ *   (useUserScopedKey). What is saved before the user is known joins their
+ *   templates once they are
  * - Alphabetical sorting by short name
  * - otherTemplatesOrder: user-defined drag & drop order for non-macro templates
  * - macroTemplates: templates with macroNumber sorted ascending (built-in first)
@@ -192,11 +194,41 @@ export const useYamlTemplatesStore = defineStore('yamlTemplates', () => {
     return `${base}-${n}`
   }
 
+  // The stored parts, each under its own key; null = not decided yet: nothing is read or
+  // written. They were shared by everyone of a browser before, and a person's templates
+  // are work they would miss: the first user named takes them over.
+  const keys = {
+    templates: useUserScopedKey(STORAGE_KEY, { adoptShared: true }),
+    order: useUserScopedKey(ORDER_KEY, { adoptShared: true }),
+    node: useUserScopedKey(BUILTIN_MODIFIED_KEYS.node, { adoptShared: true }),
+    shell: useUserScopedKey(BUILTIN_MODIFIED_KEYS.shell, { adoptShared: true }),
+  }
+  type Part = keyof typeof keys
+
+  function read(part: Part): string | null {
+    const key = keys[part].value
+    return key ? localStorage.getItem(key) : null
+  }
+
+  /** Stores a part; null removes it. */
+  function store(part: Part, value: string | null): void {
+    const key = keys[part].value
+    if (!key) return
+    try {
+      if (value === null) localStorage.removeItem(key)
+      else localStorage.setItem(key, value)
+    } catch (e) {
+      console.error(`[YamlTemplatesStore] Failed to save (${part}):`, e)
+    }
+  }
+
   // Load from localStorage
   function load(): void {
+    // What was saved while the keys were not decided is this user's.
+    const early = { templates: templates.value, order: otherTemplatesOrder.value }
     try {
       const renamed = new Map<string, string>()
-      const stored = localStorage.getItem(STORAGE_KEY)
+      const stored = read('templates')
       if (stored) {
         const parsed = JSON.parse(stored) as YamlTemplate[]
         // A user template named like the Node built-in is dropped (as since
@@ -217,20 +249,31 @@ export const useYamlTemplatesStore = defineStore('yamlTemplates', () => {
 
       // Load modified built-in content (if the user has customized it)
       for (const mode of BUILTIN_MODES) {
-        const modified = localStorage.getItem(BUILTIN_MODIFIED_KEYS[mode])
+        const modified = read(mode)
         if (modified) {
           builtins.value[mode] = { ...BUILTIN_ORIGINALS[mode], content: modified }
+        } else if (isBuiltinModified(builtins.value[mode].shortName)) {
+          saveBuiltinContent(mode)
         }
       }
 
       // Load user-defined order for non-macro templates
-      const savedOrder = localStorage.getItem(ORDER_KEY)
+      const savedOrder = read('order')
       if (savedOrder) {
         const parsed = (JSON.parse(savedOrder) as string[]).map((s) => renamed.get(s) ?? s)
         // Filter out shortNames that no longer exist in templates
         const known = new Set(templates.value.map((t) => t.shortName))
         otherTemplatesOrder.value = parsed.filter((s) => known.has(s))
         if (renamed.size > 0) saveOrder()
+      }
+
+      if (early.templates.length > 0) {
+        const added = early.templates.filter((t) => !templates.value.some((s) => s.shortName.toLowerCase() === t.shortName.toLowerCase()))
+        const macros = new Set(templates.value.map((t) => t.macroNumber))
+        templates.value.push(...added.map((t) => (macros.has(t.macroNumber) ? { ...t, macroNumber: undefined } : t)))
+        otherTemplatesOrder.value.push(...early.order.filter((s) => added.some((t) => t.shortName === s)))
+        save()
+        saveOrder()
       }
     } catch (e) {
       console.error('[YamlTemplatesStore] Failed to load:', e)
@@ -239,33 +282,18 @@ export const useYamlTemplatesStore = defineStore('yamlTemplates', () => {
 
   // Save a built-in template's modified content to localStorage
   function saveBuiltinContent(mode: BuiltinMode): void {
-    try {
-      if (builtins.value[mode].content !== BUILTIN_ORIGINALS[mode].content) {
-        localStorage.setItem(BUILTIN_MODIFIED_KEYS[mode], builtins.value[mode].content)
-      } else {
-        localStorage.removeItem(BUILTIN_MODIFIED_KEYS[mode])
-      }
-    } catch (e) {
-      console.error('[YamlTemplatesStore] Failed to save built-in template:', e)
-    }
+    const { content } = builtins.value[mode]
+    store(mode, content === BUILTIN_ORIGINALS[mode].content ? null : content)
   }
 
   // Save to localStorage
   function save(): void {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(templates.value))
-    } catch (e) {
-      console.error('[YamlTemplatesStore] Failed to save:', e)
-    }
+    store('templates', JSON.stringify(templates.value))
   }
 
   // Save order to localStorage
   function saveOrder(): void {
-    try {
-      localStorage.setItem(ORDER_KEY, JSON.stringify(otherTemplatesOrder.value))
-    } catch (e) {
-      console.error('[YamlTemplatesStore] Failed to save order:', e)
-    }
+    store('order', JSON.stringify(otherTemplatesOrder.value))
   }
 
   // Set user-defined order for non-macro templates
@@ -479,11 +507,7 @@ export const useYamlTemplatesStore = defineStore('yamlTemplates', () => {
     const mode = builtinModeOf(shortName)
     if (!mode) return
     builtins.value[mode] = { ...BUILTIN_ORIGINALS[mode] }
-    try {
-      localStorage.removeItem(BUILTIN_MODIFIED_KEYS[mode])
-    } catch {
-      // Storage unavailable: nothing stored to remove.
-    }
+    saveBuiltinContent(mode)
   }
 
   // Get the original content of a built-in template ('' for a user template)
@@ -599,8 +623,15 @@ export const useYamlTemplatesStore = defineStore('yamlTemplates', () => {
     totalTemplatesSize.value > MAX_TOTAL_TEMPLATES_SIZE_BYTES
   )
 
-  // Initialize on store creation
-  load()
+  watch(keys.templates, (key, previous) => {
+    if (!key) return
+    if (previous && previous !== key) {
+      templates.value = []
+      otherTemplatesOrder.value = []
+      for (const mode of BUILTIN_MODES) builtins.value[mode] = { ...BUILTIN_ORIGINALS[mode] }
+    }
+    load()
+  }, { immediate: true })
 
   return {
     templates,
@@ -651,7 +682,5 @@ export const useYamlTemplatesStore = defineStore('yamlTemplates', () => {
     assignMacro,
     clearMacro,
     setOtherTemplatesOrder,
-    load,
-    save,
   }
 })

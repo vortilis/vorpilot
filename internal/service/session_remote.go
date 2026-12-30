@@ -30,7 +30,7 @@ type RemotePortForwardService interface {
 }
 
 // SetRemotePortForward installs the remote port-forward service; it refuses
-// nil and a second one. NOT synchronised: call during application
+// nil and a second one. NOT synchronized: call during application
 // construction, before the server serves.
 func (s *SessionService) SetRemotePortForward(remote RemotePortForwardService) error {
 	if s == nil {

@@ -19,7 +19,7 @@ The Desktop app is built with Go and the system's web view, not Electron, and ne
 
 <p align="center"><a href="https://demo.vortilis.com"><img alt="Open the live demo: the VorPilot web UI with a table of Deployments, their CPU and memory, and actions with their shortcuts" src=".github/readme/live-demo.jpg"></a></p>
 
-[demo.vortilis.com](https://demo.vortilis.com) runs the real web UI in your browser on three made-up clusters: nothing to install, no sign-in. It runs as a Server SE hub, so it also has the pages only SE has, such as who sees which cluster; the Desktop app is the same UI without them, with a built-in shell and port forwarding instead. Changes to the clusters are refused with a message, except Helm upgrades and rollbacks, which roll out in the demo.
+[demo.vortilis.com](https://demo.vortilis.com) runs the real web UI in your browser on three made-up clusters: nothing to install, no sign-in. It runs as a VorPilot Server hub, so it also has the pages only Server has, such as who sees which cluster; the Desktop app is the same UI without them, with a built-in shell and port forwarding instead. Changes to the clusters are refused with a message, except Helm upgrades and rollbacks, which roll out in the demo.
 
 Places to start:
 
@@ -35,7 +35,7 @@ Places to start:
 - **Many clusters, many kubeconfigs**: every context of every kubeconfig file you pick, merged the way `kubectl` merges them, each streaming live.
 - **Resource graph**: pick a Deployment, Service or Pod and see its owners, Services, Ingress, config, storage, RBAC and scaling, laid out automatically and colored by health.
 - **Namespace inventory**: every kind of resource in a namespace on one pane, grouped, with live counts.
-- **Filtering that stacks**: type to filter with AND, OR and NOT, add label and field selectors from any chip, and turn any label into a sortable column; favourite views go into numbered slots.
+- **Filtering that stacks**: type to filter with AND, OR and NOT, add label and field selectors from any chip, and turn any label into a sortable column; favorite views go into numbered slots.
 - **Suspend and resume**: Deployments, StatefulSets, ReplicaSets and DaemonSets scale to zero and come back to their own replica counts, one or a selection; a whole namespace, CronJobs included, in one action. The counts are kept on the resources themselves.
 - **Bulk actions**: scale, restart, set image, set env, label and delete hundreds of resources at once, a few at a time, with a progress line per resource and a Cancel that stops them.
 - **Edits without YAML**: image, env and labels in small forms that apply a minimal patch, secret values masked; a full YAML editor with a diff when you want it.
@@ -83,7 +83,7 @@ helm repo add vorpilot https://vortilis.github.io/charts
 helm install vpce vorpilot/vpce --version <version> --namespace vp-ce --create-namespace -f vpce-values.yaml
 ```
 
-[deploy/docs/server-ce.md](deploy/docs/server-ce.md) walks through the prerequisites (Gateway API, certificates, your OIDC provider), the values and adding more clusters. Server CE gives everyone who signs in the installation's own permissions; Server SE acts as each user, connects clusters through agents, forwards ports and serves kubectl through the hub: see [deploy/docs/server.md](deploy/docs/server.md).
+[deploy/docs/server-ce.md](deploy/docs/server-ce.md) walks through the prerequisites (Gateway API, certificates, your OIDC provider), the values and adding more clusters. Server CE gives everyone who signs in the installation's own permissions; [VorPilot Server](https://github.com/vortilis/se) acts as each user, connects clusters through agents, forwards ports and serves kubectl through the hub; its code is in a repository of its own, source-available under the Elastic License 2.0.
 
 ## Building from source
 

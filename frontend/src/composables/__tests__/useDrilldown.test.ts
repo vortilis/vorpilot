@@ -315,7 +315,7 @@ describe('DRILLDOWN_MATRIX', () => {
     test('only nodes entry is flagged clusterScoped today', () => {
       // Regression pin: if a future cluster-scoped drilldown (PV, ClusterRole,
       // StorageClass, CRD) lands, this list MUST be updated alongside the
-      // matrix edit AND the behavioural tests below MUST be extended to cover it.
+      // matrix edit AND the behavioral tests below MUST be extended to cover it.
       const clusterScopedKeys = Object.entries(DRILLDOWN_MATRIX)
         .filter(([, v]) => v.clusterScoped === true)
         .map(([k]) => k)
@@ -350,7 +350,7 @@ function makeRow(name: string, namespace = ''): ResourceRow {
 
 describe('buildDrilldownCommonQuery — cluster-scoped ns guard', () => {
   // Pin matrix entries used by these tests so the test acts as a contract on
-  // shape, not just behaviour.
+  // shape, not just behavior.
   const nodesConfig: DrilldownTarget = DRILLDOWN_MATRIX.nodes
   const deploymentsConfig: DrilldownTarget = DRILLDOWN_MATRIX.deployments
 
@@ -417,7 +417,7 @@ describe('buildDrilldownCommonQuery — cluster-scoped ns guard', () => {
       expect(q.ns).toBe('sidebar-ns')
     })
 
-    test('clusterScoped: false explicit (not just undefined) → still namespaced behaviour', () => {
+    test('clusterScoped: false explicit (not just undefined) → still namespaced behavior', () => {
       const explicitFalseConfig: DrilldownTarget = {
         ...deploymentsConfig,
         clusterScoped: false,

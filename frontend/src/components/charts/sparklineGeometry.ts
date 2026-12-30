@@ -41,9 +41,8 @@ export interface SparklineMarker {
 /** A chart time: the clock time within the last day, else the date too. */
 export function formatChartTime(ms: number, nowMs = Date.now()): string {
   const at = new Date(ms)
-  return nowMs - ms < 24 * 3600 * 1000
-    ? at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    : at.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  const time = at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return nowMs - ms < 24 * 3600 * 1000 ? time : `${at.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${time}`
 }
 
 export interface SparklineBox {

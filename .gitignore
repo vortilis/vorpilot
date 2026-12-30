@@ -15,7 +15,7 @@ frontend/dist-web/
 frontend/package.json.md5
 
 # An extension's overlay, linked here by its `make overlay` (development only):
-# closed code, never part of this repository
+# its code has a repository of its own and is never part of this one
 /internal/enterprise
 /frontend/src/enterprise
 # ...the Go workspace that adds the overlay's own module next to this one...

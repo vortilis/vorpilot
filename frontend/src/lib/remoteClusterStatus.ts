@@ -31,7 +31,7 @@ import type { ClusterInfo, ClusterPhase, ClusterStatus, ClusterStatusReason } fr
 
 export type RemotePhase = 'pending' | 'active' | 'revoked' | 'error' | 'unspecified'
 export type RemoteHealth = 'healthy' | 'degraded' | 'unhealthy' | 'unknown' | 'inactive'
-/** Colour family of a state; surfaces map it to their own classes. */
+/** Color family of a state; surfaces map it to their own classes. */
 export type RemoteTone = 'success' | 'warning' | 'danger' | 'neutral'
 
 export interface RemoteClusterState {

@@ -2,7 +2,7 @@
  * SessionCard.degraded.test.ts — a port-forward session on a DEGRADED remote
  * cluster: a usable session turns amber and its tooltip
  * names the reason and says it stays open; a closed one is not touched,
- * and without DEGRADED the usual status colour stays.
+ * and without DEGRADED the usual status color stays.
  *
  * The subscription gate is a writable mock; the tooltip parts render inline so
  * the text can be read without hovering.
@@ -54,7 +54,7 @@ describe('SessionCard — DEGRADED remote cluster', () => {
     expect(wrapper.find('[data-testid="tooltip"]').text()).toContain('Active')
   })
 
-  it('keeps the usual colour without DEGRADED', () => {
+  it('keeps the usual color without DEGRADED', () => {
     const wrapper = mount(SessionCard, { props: { session: session('active') }, global: { stubs } })
     expect(statusIconClasses(wrapper)).toContain('text-status-success')
     expect(wrapper.find('[data-testid="tooltip"]').text()).not.toContain('data may lag')

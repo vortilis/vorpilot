@@ -257,7 +257,7 @@ func TestUnsubscribe_ReleasesInformer_Unconditionally(t *testing.T) {
 // Contract: a release miss is a warn, not a failure. The rest of the teardown
 // (removal from the collection, closing the channel) must run to the end, and
 // Unsubscribe must return nil. The second claim is that the miss did not touch
-// a NEIGHBOURING live key: the refCount of the really acquired informer does
+// a NEIGHBORING live key: the refCount of the really acquired informer does
 // not change (a guard against the bug where a release by a matching key
 // decremented someone else's counter).
 func TestUnsubscribe_ReleaseFailure_DoesNotAbortTeardown(t *testing.T) {

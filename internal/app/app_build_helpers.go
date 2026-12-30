@@ -158,12 +158,12 @@ func buildRPCServices(
 	cfg *config.Config,
 	clusterManager *kubernetes.ClusterManager,
 	runtimeDeps baseRuntimeDeps,
-	licence Licence,
+	license License,
 	ext Extension,
 	instance Instance,
 	log *logpkg.Logger,
 ) (rpcServiceDeps, error) {
-	metaService := service.NewMetaService(diagnosticsOf(licence), cfg.Embedded, log)
+	metaService := service.NewMetaService(diagnosticsOf(license), cfg.Embedded, log)
 	services := newDataServices(cfg, clusterManager, runtimeDeps, log)
 	// Readiness goes to the health server when it runs (SCOUT_HEALTH_PORT), so a
 	// probe needs no debug server; otherwise to the debug server, if that runs.
@@ -179,13 +179,13 @@ func buildRPCServices(
 		metrics = runtimeDeps.metricsRegistry
 	}
 	portForwardRuntime, err := buildPortForwardRuntime(ext, PortForwardDeps{
-		Config: cfg, Sessions: runtimeDeps.sessionManager, SessionService: services.session, Licence: licence,
+		Config: cfg, Sessions: runtimeDeps.sessionManager, SessionService: services.session, License: license,
 		Instance: instance, Readiness: readiness, Metrics: metrics, Log: log,
 	})
 	if err != nil {
 		return rpcServiceDeps{}, fmt.Errorf("initialize port-forward runtime: %w", err)
 	}
-	policy := deploymentPolicyOf(licence)
+	policy := deploymentPolicyOf(license)
 	links := extensionInterceptors(instance, policy)
 	if err := requireAuthentication(cfg, links); err != nil {
 		releaseUnstartedRPCDeps(portForwardRuntime)
@@ -210,10 +210,10 @@ func buildRPCServices(
 		releaseUnstartedRPCDeps(portForwardRuntime)
 		return rpcServiceDeps{}, fmt.Errorf("register upgrade service: %w", err)
 	}
-	if licence != nil {
-		if err := licence.RegisterServices(grpcServer); err != nil {
+	if license != nil {
+		if err := license.RegisterServices(grpcServer); err != nil {
 			releaseUnstartedRPCDeps(portForwardRuntime)
-			return rpcServiceDeps{}, fmt.Errorf("register licence services: %w", err)
+			return rpcServiceDeps{}, fmt.Errorf("register license services: %w", err)
 		}
 	}
 	extensionRuntime, err := wireExtension(instance, Wiring{
@@ -237,7 +237,7 @@ func buildRPCServices(
 }
 
 // extensionInterceptors are the instance's links of the public chain for the
-// licence's policy; none without an instance.
+// license's policy; none without an instance.
 func extensionInterceptors(instance Instance, policy server.DeploymentPolicy) server.ExtensionInterceptors {
 	if instance == nil {
 		return server.ExtensionInterceptors{}
@@ -281,7 +281,7 @@ func assembleApp(
 	runtimeDeps baseRuntimeDeps,
 	rpcDeps rpcServiceDeps,
 	extensionStartsClusterManager bool,
-	licence Licence,
+	license License,
 ) *App {
 	if extensionStartsClusterManager {
 		// The extension decides when (and whether) ClusterManager starts, so the
@@ -313,7 +313,7 @@ func assembleApp(
 		sessionService:                rpcDeps.sessionService,
 		extension:                     rpcDeps.extension,
 		extensionStartsClusterManager: extensionStartsClusterManager,
-		licence:                       licence,
+		license:                       license,
 		portForwardRuntime:            rpcDeps.portForwardRuntime,
 		metricsStore:                  rpcDeps.metricsStore,
 	}

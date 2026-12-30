@@ -75,7 +75,7 @@ type ClusterScope interface {
 }
 
 // SetClusterSource serves ListClusters / GetCluster / WatchClusters from
-// source; nil keeps the ClusterManager path. NOT synchronised: call before the
+// source; nil keeps the ClusterManager path. NOT synchronized: call before the
 // server serves.
 func (s *ClusterService) SetClusterSource(source ClusterSource) {
 	s.source = source
@@ -83,7 +83,7 @@ func (s *ClusterService) SetClusterSource(source ClusterSource) {
 
 // SetClusterScope narrows ProbeCluster / ForceRevalidate to the caller; nil
 // keeps every kubeconfig context visible and every other key NotFound. NOT
-// synchronised: call before the server serves.
+// synchronized: call before the server serves.
 func (s *ClusterService) SetClusterScope(scope ClusterScope) {
 	s.scope = scope
 }

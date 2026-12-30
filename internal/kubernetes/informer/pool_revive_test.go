@@ -121,7 +121,7 @@ func waitFor(t *testing.T, timeout time.Duration, cond func() bool) bool {
 }
 
 // suspendAndResume closes the informer's stopCh via SuspendCluster and clears the flag,
-// modelling the soft-hold → ProbeCluster-success transition the issue describes.
+// modeling the soft-hold → ProbeCluster-success transition the issue describes.
 func suspendAndResume(t *testing.T, pool *InformerPool, cluster string) {
 	t.Helper()
 	if err := pool.SuspendCluster(cluster); err != nil {

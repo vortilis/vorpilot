@@ -97,7 +97,7 @@ func newPassSkips() *passSkips {
 	return &passSkips{reasons: map[string]int{}}
 }
 
-// add records one skipped cluster. An EMPTY reason is normalised to
+// add records one skipped cluster. An EMPTY reason is normalized to
 // pauseReasonOther rather than logged as blank — see the constant's note in
 // cluster_auth_state.go: that is how a future third pause condition that forgot
 // to name itself becomes visible instead of silent.
@@ -247,7 +247,7 @@ func (p *passProgress) markDone(clusterID string) {
 	// not "a few channel sends". It is free only on the no-watchers path.
 	// That cost is an ACCEPTED one — it
 	// is capped by the worker-pool size (reason 3 in the header) and never spans a
-	// slow consumer. Do not read this note as a licence to move the fan-out out of
+	// slow consumer. Do not read this note as a license to move the fan-out out of
 	// the lock: reason 1 in the header is why it stays.
 	p.cm.NotifyWatchers(p.updateLocked(false))
 }

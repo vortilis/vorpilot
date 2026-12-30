@@ -42,7 +42,7 @@ func TestRegisterOverflowWatcher_DeliversWithoutTouchingPlainWatchers(t *testing
 	assert.Empty(t, ch, "unregistered watcher receives nothing")
 }
 
-func TestNotifyWatchers_OverflowSignalledAndCoalesced(t *testing.T) {
+func TestNotifyWatchers_OverflowSignaledAndCoalesced(t *testing.T) {
 	cm := createTestClusterManager(t, make(map[string]*Cluster))
 
 	ch := make(chan *pbv1.ClusterUpdate, 1)

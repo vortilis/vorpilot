@@ -157,7 +157,7 @@ const activeHidden = computed(() => !sectionOpen.value && items.value.some(isAct
   >
     <SidebarGroup class="py-1">
       <!-- Classes go on the label, not the trigger: only the label's own
-           class passes cn(), which drops its muted text colour and svg size
+           class passes cn(), which drops its muted text color and svg size
            for these; the trigger's would merely be appended and lose. -->
       <SidebarGroupLabel
         as-child

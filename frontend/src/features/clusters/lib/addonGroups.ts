@@ -1,6 +1,6 @@
 /**
  * addonGroups.ts — what a cluster's API groups (DiscoveryService.GetApiGroups)
- * say is installed: known add-ons recognised by their groups (exact or by
+ * say is installed: known add-ons recognized by their groups (exact or by
  * suffix: `source.toolkit.fluxcd.io`, `networking.istio.io`), whether
  * metrics-server serves `metrics.k8s.io`, and the other groups beyond
  * Kubernetes' own.
@@ -41,7 +41,7 @@ const BUILT_IN = new Set([
 const METRICS_GROUP = 'metrics.k8s.io'
 
 export interface ApiGroupFacts {
-  /** Recognised add-ons, in the order of the list above. */
+  /** Recognized add-ons, in the order of the list above. */
   addons: string[]
   /** metrics-server (or another metrics API) serves metrics.k8s.io. */
   metricsServer: boolean

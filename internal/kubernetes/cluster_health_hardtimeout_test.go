@@ -408,7 +408,7 @@ func TestValidateAllClusters_HardTimeoutRetiresGeneration(t *testing.T) {
 }
 
 // TestValidateAllClusters_HardTimeoutStragglerDoesNotRedCluster is the
-// behavioural case, and the gap its sibling StaleWriteDropped leaves open:
+// behavioral case, and the gap its sibling StaleWriteDropped leaves open:
 // that test only proves the guard works once a SECOND pass has moved the
 // generation forward. Here NO second pass ever runs — which is the real
 // post-sleep shape, where the abandoned pass's stragglers trickle back over
@@ -617,7 +617,7 @@ func TestValidationProgress_HardTimeoutExit_TerminalWithDoneLessThanTotal(t *tes
 // the NEXT pass is live, and the closed flag armed inside finish() must
 // mute it.
 //
-// ⚠️ This case must SYNCHRONISE on the released
+// ⚠️ This case must SYNCHRONIZE on the released
 // workers, not on a timing window. The obvious shape
 //
 //	release()
@@ -698,7 +698,7 @@ func TestValidationProgress_G2_PostTerminalEmissionMuted(t *testing.T) {
 	// Release BOTH abandoned workers. Every progress object is closed, so nothing
 	// may be emitted — not a late increment, not a second terminal.
 	//
-	// Synchronise on the workers, NOT on a timer. waitWG proves both
+	// Synchronize on the workers, NOT on a timer. waitWG proves both
 	// parked workers actually resumed; markDone is their LAST-registered defer so
 	// it has run (or been muted) by the time wg-internal bookkeeping settles.
 	// Only then is asserting silence meaningful. A bare
@@ -710,7 +710,7 @@ func TestValidationProgress_G2_PostTerminalEmissionMuted(t *testing.T) {
 
 	// Bounded settle for the three defers that run after validateClusterFn
 	// returns (markDone → semaphore release → wg.Done). This is a settle, not the
-	// synchronisation — the synchronisation is waitWG above.
+	// synchronization — the synchronization is waitWG above.
 	assert.Never(t, func() bool { return len(drain()) > 0 },
 		500*time.Millisecond, 25*time.Millisecond,
 		"a worker returning after its pass terminal emits NOTHING")

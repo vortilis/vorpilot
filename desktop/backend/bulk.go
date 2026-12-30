@@ -56,7 +56,7 @@ type BulkStatusUpdate struct {
 // ─────────────────────────────────────────────────────────────────────────────
 
 // bulkActions are the running bulk actions by session (file_transfers.go's
-// table: a cancel that overtakes its Execute is honoured).
+// table: a cancel that overtakes its Execute is honored).
 var bulkActions = newTransferTable()
 
 // noSummaryMessage is the error event of an action stream (bulk, workload,
@@ -175,12 +175,12 @@ func (b *ScoutBackend) streamBulkAction(ctx context.Context, sessionID string, r
 
 	// A stream that ends without a summary must still end the frontend's
 	// wait: it settles on a summary or an error event, nothing else.
-	summarised := false
+	summarized := false
 	for {
 		update, err := stream.Recv()
 		if err == io.EOF {
 			fmt.Printf("[Bulk] Stream completed (session: %s)\n", sessionID)
-			if !summarised {
+			if !summarized {
 				runtime.EventsEmit(b.wailsCtx, errorEvent, noSummaryMessage)
 			}
 			return
@@ -198,7 +198,7 @@ func (b *ScoutBackend) streamBulkAction(ctx context.Context, sessionID string, r
 			runtime.EventsEmit(b.wailsCtx, statusEvent, status)
 
 		case *scoutv1.BulkActionUpdate_Summary:
-			summarised = true
+			summarized = true
 			// Reuse jobSummaryFromProto from nodes.go
 			summary := jobSummaryFromProto(u.Summary)
 			runtime.EventsEmit(b.wailsCtx, summaryEvent, summary)

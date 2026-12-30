@@ -14,7 +14,7 @@
 // call of NewImpersonatingRoundTripper, and the Impersonate-* header names.
 //
 // It also pins that the core names none of the synthetic users only an
-// extension acts as: the extension's review backend recognises its own.
+// extension acts as: the extension's review backend recognizes its own.
 package boundary
 
 import (
@@ -87,7 +87,7 @@ func TestCore_WritesNoCallerIdentity(t *testing.T) {
 // extensionIdentityNames: the synthetic users an extension acts as (its
 // review user, the user its shared informers read as) and the group prefix it
 // impersonates with all start with the extension's prefix; the core names
-// none of them (the extension's review backend and grant source recognise
+// none of them (the extension's review backend and grant source recognize
 // their own).
 var extensionIdentityNames = []string{"vorpilot:"}
 

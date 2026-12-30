@@ -11,7 +11,7 @@
 //     deregister idempotently, and CancelAllForCluster still cancels every live
 //     launch (it now reads .cancel out of the struct).
 //   - markLaunchCooldown logs ONCE PER EPISODE, not once per launch. The old
-//     behaviour emitted a TypedError on every launch — dozens of ERROR lines on a
+//     behavior emitted a TypedError on every launch — dozens of ERROR lines on a
 //     large kubeconfig for an entirely routine event.
 package execauth
 

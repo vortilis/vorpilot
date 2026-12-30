@@ -42,7 +42,7 @@ export function debugTargets(pod: PodObject): string[] {
 
 /**
  * The target to start with; '' is none. Opened from a container, it is that
- * one or none: a neighbour's processes are not what was asked for. Opened from
+ * one or none: a neighbor's processes are not what was asked for. Opened from
  * the pod, it is its first running container that is not a helper.
  */
 export function defaultTarget(pod: PodObject, openedFrom: string | undefined): string {

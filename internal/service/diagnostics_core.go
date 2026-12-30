@@ -1,8 +1,8 @@
-// diagnostics_core.go is the diagnostics answer of a Scout without the licence
-// half: the free core has no licence, so MetaService reports its deployment
+// diagnostics_core.go is the diagnostics answer of a Scout without the license
+// half: the free core has no license, so MetaService reports its deployment
 // alone — the operating mode and ce. Nobody needs it to decide anything: the
 // free core's frontend knows its deployment without diagnostics, and a
-// frontend that needs a licence state refuses a payload without one.
+// frontend that needs a license state refuses a payload without one.
 //
 // A standalone free core reports ce=true: it is Server CE — it refuses
 // to start where it would need an OIDC guard, and inside a

@@ -139,7 +139,7 @@ func TestCheckAccess_NoGateIsUnchanged(t *testing.T) {
 	cm.SetAccessGate(newFakeAccessGate(nil)) // everything invisible to a non-admin
 	require.Error(t, cm.CheckAccess(userCtx(), "prod"))
 	cm.SetAccessGate(nil)
-	assert.NoError(t, cm.CheckAccess(userCtx(), "prod"), "removing the gate restores the old behaviour")
+	assert.NoError(t, cm.CheckAccess(userCtx(), "prod"), "removing the gate restores the old behavior")
 }
 
 func TestCheckAccess_KeyClassification(t *testing.T) {

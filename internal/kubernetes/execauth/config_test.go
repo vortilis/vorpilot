@@ -120,10 +120,10 @@ func TestReaperThreshold_InvalidFallsBackToDefault(t *testing.T) {
 // AUGMENT: the accessor itself had zero coverage. Its CONSUMER (cooldownTTLForClass,
 // package kubernetes) is well covered, which is precisely how a knob accessor gets
 // missed — the consumer's tests set the ENV and read the consumer, so a wrong default
-// or a misspelt variable name inside CooldownTTL() shows up nowhere. These pin the
+// or a misspelled variable name inside CooldownTTL() shows up nowhere. These pin the
 // accessor's own contract: the documented 60s default, the ENV override, the typo
 // fallback, and the fact that a non-positive value is passed through UNCHANGED rather
-// than normalised — 0 means "restore the FOREVER gate", and the >= budget
+// than normalized — 0 means "restore the FOREVER gate", and the >= budget
 // clamp that could otherwise swallow it lives in the consumer, not here.
 
 func TestCooldownTTL_Default(t *testing.T) {
@@ -152,8 +152,8 @@ func TestCooldownTTL_InvalidFallsBackToDefault(t *testing.T) {
 
 func TestCooldownTTL_NonPositiveIsPassedThrough(t *testing.T) {
 	// 0 and negative are the documented "disabled" values — markLaunchCooldown reads
-	// ttl <= 0 as the FOREVER sentinel, which is the old behaviour. The accessor
-	// must not normalise them away, or an operator who switched the feature off would
+	// ttl <= 0 as the FOREVER sentinel, which is the old behavior. The accessor
+	// must not normalize them away, or an operator who switched the feature off would
 	// silently get it back.
 	t.Setenv("SCOUT_EXEC_AUTH_COOLDOWN_TTL_SECONDS", "0")
 	if got := CooldownTTL(); got != 0 {

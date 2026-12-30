@@ -748,7 +748,7 @@ func TestObjectToMap_ReturnsIndependentTopLevel(t *testing.T) {
 		t.Fatal("V4b: top-level mutation (_probe) leaked into source Unstructured.Object")
 	}
 
-	// Nested values remain shared (shallow copy — documented behaviour).
+	// Nested values remain shared (shallow copy — documented behavior).
 	// Mutation-visibility check: mutating a nested map via `out` must be
 	// visible in `orig` (proves the shallow-copy invariant). If a future
 	// change ever deep-copies nested maps, this assertion fires as the
@@ -830,7 +830,7 @@ func newNilUnstructuredForObjectMapTest() *unstructured.Unstructured {
 // `case "MODIFIED"` arm in the event type switch inside sendEventToStream.
 //
 // A UNIT test of an internal function. ADDED and DELETED are in the table as
-// neighbours in the switch: they make the test a guard of the switch itself,
+// neighbors in the switch: they make the test a guard of the switch itself,
 // not of one branch.
 func TestSendEventToStream_ModifiedEventType(t *testing.T) {
 	sm := setupBatchTestManager(t)

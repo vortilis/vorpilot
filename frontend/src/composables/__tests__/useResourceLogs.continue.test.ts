@@ -263,7 +263,7 @@ describe('lines that may be missing', () => {
     expect(shown(view)).toEqual([...old.map(entry => entry.message), 'new'])
   })
 
-  test('a burst of lines with one time is recognised whole', () => {
+  test('a burst of lines with one time is recognized whole', () => {
     const view = useResourceLogs()
     view.subscribePod(pod)
     const burst = Array.from({ length: 300 }, (_, i) => line(`line ${i}`, 5))

@@ -251,7 +251,7 @@ func (c coverage) better(other coverage) bool {
 // clusterLabelValues counts the distinct values of the `cluster` label on
 // node-level series (no label counts as one value). Not on `up`: the plain
 // charts copy pod and Service labels onto their targets, so one workload
-// labelled `cluster: x` would make a single-cluster store look like two.
+// labeled `cluster: x` would make a single-cluster store look like two.
 const clusterLabelValues = `count(count by (cluster) (kubelet_node_name or node_uname_info))`
 
 // holdsSeveralClusters reports a store whose series name more than one

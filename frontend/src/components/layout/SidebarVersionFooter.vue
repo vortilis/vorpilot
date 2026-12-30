@@ -2,10 +2,10 @@
  * SidebarVersionFooter - Version and edition info in sidebar footer
  *
  * Matches StatusBar style (h-9, border-t, bg-muted/30).
- * Desktop: "VorPilot · v{version}" — Desktop is free and has no licence, so
+ * Desktop: "VorPilot · v{version}" — Desktop is free and has no license, so
  * there is no edition label; the update indicator sits on the right.
  * Server: "VorPilot {edition} · v{version}", the edition from
- * useAppEdition().editionLabel ("CE" for the core alone, an extension's own
+ * useAppEdition().editionLabel ("Server CE" for the core alone, an extension's own
  * otherwise). The edition source may replace that label and give it a tone
  * (useAppEdition().footerLabel) — e.g. a trial's days left with color
  * escalation. The text is whole on hover: a test build's version

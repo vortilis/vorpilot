@@ -1,5 +1,5 @@
 <!--
-  UpgradeComponentsTable — the components the upgrade check recognised (EKS
+  UpgradeComponentsTable — the components the upgrade check recognized (EKS
   add-ons, third-party components) and how each fares on the way to the picked
   target: its version, how it was installed, the version EKS installs by
   default now (only when some component has one), and what to do (with no

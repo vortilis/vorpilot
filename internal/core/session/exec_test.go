@@ -2,9 +2,11 @@ package session
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"k8s.io/client-go/kubernetes/fake"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/remotecommand"
@@ -212,9 +214,6 @@ func TestExecSession_IDGeneration(t *testing.T) {
 		t.Fatalf("Failed to create first session: %v", err1)
 	}
 
-	// Wait a bit to ensure different timestamp
-	time.Sleep(1 * time.Millisecond)
-
 	session2, err2 := NewExecSession(ctx, cfg)
 	if err2 != nil {
 		t.Fatalf("Failed to create second session: %v", err2)
@@ -224,13 +223,12 @@ func TestExecSession_IDGeneration(t *testing.T) {
 		t.Errorf("Expected different session IDs, got same: %s", session1.ID())
 	}
 
-	if session1.ID() == "" || session2.ID() == "" {
-		t.Error("Session IDs should not be empty")
-	}
-
-	// Check ID format (should start with "exec-")
-	if len(session1.ID()) < 6 || session1.ID()[:5] != "exec-" {
-		t.Errorf("Expected ID to start with 'exec-', got: %s", session1.ID())
+	// Whoever knows when a session was opened must not be able to guess its ID.
+	for _, id := range []string{session1.ID(), session2.ID()} {
+		random, err := uuid.Parse(strings.TrimPrefix(id, "exec-"))
+		if err != nil || !strings.HasPrefix(id, "exec-") || random.Version() != 4 {
+			t.Errorf("ID = %q, want exec-<random UUID> (%v)", id, err)
+		}
 	}
 }
 

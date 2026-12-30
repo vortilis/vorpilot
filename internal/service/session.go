@@ -66,7 +66,7 @@ type SessionService struct {
 
 // SetEmbedded tells the service it runs in embedded mode (Desktop, bufconn),
 // where port-forward listens locally; standalone (the default) offers only
-// remote port-forward. NOT synchronised: call before the server serves.
+// remote port-forward. NOT synchronized: call before the server serves.
 func (s *SessionService) SetEmbedded(embedded bool) {
 	if s == nil {
 		return

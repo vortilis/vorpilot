@@ -70,7 +70,7 @@ func (h *OperationHandler) PatchResource(
 // out so it takes the dynamic client as a parameter (mirroring applyResource).
 // This is the testability seam: unit tests inject a fake dynamic client here,
 // while the public PatchResource owns validation + the pooled-client lease.
-// Behaviour is identical to the previous inline implementation.
+// Behavior is identical to the previous inline implementation.
 func (h *OperationHandler) patchResourceWithClient(
 	ctx context.Context,
 	client dynamic.Interface,

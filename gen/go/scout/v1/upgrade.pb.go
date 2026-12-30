@@ -386,7 +386,7 @@ type CheckUpgradeReadinessResponse struct {
 	// components' compatibility were last checked against their sources
 	// ("2026-12-13").
 	RulesDate string `protobuf:"bytes,12,opt,name=rules_date,json=rulesDate,proto3" json:"rules_date,omitempty"`
-	// The components the check recognised (EKS add-ons, third-party
+	// The components the check recognized (EKS add-ons, third-party
 	// components), by title.
 	Components []*UpgradeComponent `protobuf:"bytes,13,rep,name=components,proto3" json:"components,omitempty"`
 }
@@ -514,7 +514,7 @@ func (x *CheckUpgradeReadinessResponse) GetComponents() []*UpgradeComponent {
 	return nil
 }
 
-// UpgradeComponent is a recognised component and how it fares on each step.
+// UpgradeComponent is a recognized component and how it fares on each step.
 type UpgradeComponent struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache

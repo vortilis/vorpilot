@@ -68,12 +68,13 @@ var allowedMarkdown = []string{
 	"README.md",
 	"CONTRIBUTING.md",
 	"SECURITY.md",
-	// How to install the server editions, next to the chart and the demo. The
-	// releases package each as its chart's README.md (helm show readme, chart
-	// catalogs); traefik.md, the install with another Gateway API controller,
-	// is not packaged, so the guides link it by its GitHub address.
+	// How to install Server CE, next to the chart and the demo. The release
+	// packages it as the chart's README.md (helm show readme, chart catalogs);
+	// traefik.md, the install of either edition with another Gateway API
+	// controller, is not packaged, so the guides link it by its GitHub address.
 	"deploy/docs/traefik.md",
 	"deploy/docs/server-ce.md",
+	// Where the guide of VorPilot Server went: older versions link its sections here.
 	"deploy/docs/server.md",
 }
 

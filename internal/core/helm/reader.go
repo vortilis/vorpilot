@@ -623,9 +623,9 @@ func (r *Reader) judgeOne(ctx context.Context, client dynamic.Interface, resourc
 	case err != nil:
 		state.State, state.Message = StateUnknown, err.Error()
 	default:
-		judgement := Judge(obj)
-		state.State, state.Reason, state.Message = judgement.State, judgement.Reason, judgement.Message
-		if judgement.State == StateNotReady {
+		judgment := Judge(obj)
+		state.State, state.Reason, state.Message = judgment.State, judgment.Reason, judgment.Message
+		if judgment.State == StateNotReady {
 			r.addPodCause(ctx, client, obj, state)
 		}
 	}
@@ -666,13 +666,13 @@ func (r *Reader) addPodCause(ctx context.Context, client dynamic.Interface, work
 	}
 	for i := range pods.Items {
 		pod := &pods.Items[i]
-		judgement := Judge(pod)
-		if judgement.State != StateNotReady {
+		judgment := Judge(pod)
+		if judgment.State != StateNotReady {
 			continue
 		}
-		cause := "Pod " + pod.GetName() + ": " + judgement.Reason
-		if judgement.Message != "" {
-			cause += " (" + judgement.Message + ")"
+		cause := "Pod " + pod.GetName() + ": " + judgment.Reason
+		if judgment.Message != "" {
+			cause += " (" + judgment.Message + ")"
 		}
 		// Workload conditions end with a full stop; the pod is the next sentence.
 		if state.Message != "" {

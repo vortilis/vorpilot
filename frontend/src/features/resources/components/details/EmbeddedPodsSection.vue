@@ -92,7 +92,7 @@ const {
   mode: effectiveMode,
   // Getter form keeps prop reactivity intact through toValue inside the
   // composable. Non-Deployment callers omit the props; `undefined` flows
-  // through and the composable falls back to legacy behaviour.
+  // through and the composable falls back to legacy behavior.
   activeRsNames: () => props.activeRsNames,
   sawFirstEvent: () => props.sawFirstEvent,
 })

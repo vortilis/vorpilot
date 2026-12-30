@@ -114,7 +114,7 @@ describe('quickAccessStore - first-run default seeding', () => {
     expect(store.favorites[0].name).toBe('configmaps')
   })
 
-  test('all nine slots are open to everyone (no licence tiers)', () => {
+  test('all nine slots are open to everyone (no license tiers)', () => {
     setActivePinia(createPinia())
     const store = useQuickAccessStore()
     expect(store.sortedFavorites.map((s) => s.name)).toEqual(['pods', 'deployments', 'services'])

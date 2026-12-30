@@ -4,14 +4,17 @@
  * Features:
  * - Stores last 10 operations with manifest snapshots
  * - 1MB total size limit with FIFO manifest eviction
- * - localStorage persistence
+ * - localStorage persistence, per user where people are told apart
+ *   (useUserScopedKey): the entries hold manifests and name clusters' objects.
+ *   What is done before the user is known joins their history once they are
  * - Secret documents never stored: every snapshot, and the preview
  *   built from it, goes through redactSecretsInManifest in addEntry — the one
  *   place all writers (deploy, delete) pass. Entries stored before that are
  *   redacted once on load.
  */
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
+import { useUserScopedKey } from '@/composables/useUserScopedKey'
 import { redactSecretsInManifest } from '@/lib/manifestRedaction'
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -68,38 +71,50 @@ export const useYamlEditorHistoryStore = defineStore('yamlEditorHistory', () => 
   // Persistence
   // ═══════════════════════════════════════════════════════════════════════════
 
-  function load(): void {
+  /** null = not decided yet: nothing is read or written. */
+  const storageKey = useUserScopedKey(STORAGE_KEY)
+
+  function load(key: string): void {
+    let stored: HistoryEntry[] = []
     try {
-      const stored = localStorage.getItem(STORAGE_KEY)
-      if (stored) {
-        entries.value = JSON.parse(stored)
-      }
+      stored = JSON.parse(localStorage.getItem(key) ?? '[]')
     } catch {
-      entries.value = []
+      // Unreadable: an empty history.
     }
-    redactStoredOnce()
+    if (key === STORAGE_KEY) stored = redactStoredOnce(stored)
+    // What was done while the key was not decided is this user's.
+    const known = new Set(stored.map((e) => e.id))
+    const early = entries.value.filter((e) => !known.has(e.id))
+    entries.value = [...early, ...stored].slice(0, MAX_ENTRIES)
+    if (early.length > 0) {
+      evictOldestManifests()
+      save()
+    }
   }
 
   // Entries written before redaction was added may hold Secret values. A preview whose
   // manifest was evicted is dropped: ten lines may hold a Secret's data without
-  // the `kind: Secret` line (kubectl output sorts data before kind).
-  function redactStoredOnce(): void {
+  // the `kind: Secret` line (kubectl output sorts data before kind). They are under
+  // the shared key only: the ones per user came later.
+  function redactStoredOnce(stored: HistoryEntry[]): HistoryEntry[] {
     try {
-      if (localStorage.getItem(REDACTED_KEY)) return
-      entries.value = entries.value.map((entry) =>
+      if (localStorage.getItem(REDACTED_KEY)) return stored
+      const redacted = stored.map((entry) =>
         entry.manifest === undefined
           ? { ...entry, manifestPreview: '' }
           : { ...entry, ...redactedSnapshot(entry.manifest) },
       )
-      save()
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(redacted))
       localStorage.setItem(REDACTED_KEY, '1')
+      return redacted
     } catch {
       // Storage unavailable: nothing persisted to redact.
+      return stored
     }
   }
 
   function save(): void {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(entries.value))
+    if (storageKey.value) localStorage.setItem(storageKey.value, JSON.stringify(entries.value))
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -164,8 +179,11 @@ export const useYamlEditorHistoryStore = defineStore('yamlEditorHistory', () => 
   const totalSize = computed(() => getTotalSize())
   const hasHistory = computed(() => entries.value.length > 0)
 
-  // Initialize
-  load()
+  watch(storageKey, (key, previous) => {
+    if (!key) return
+    if (previous && previous !== key) entries.value = []
+    load(key)
+  }, { immediate: true })
 
   return {
     entries,

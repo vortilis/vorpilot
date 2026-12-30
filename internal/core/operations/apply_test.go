@@ -157,7 +157,7 @@ func TestConvertToProtoStruct(t *testing.T) {
 		t.Fatalf("convertToProtoStruct should not error, got: %v", err)
 	}
 	if result == nil {
-		t.Fatal("convertToProtoStruct returned nil for a populated map (regression: stub behaviour)")
+		t.Fatal("convertToProtoStruct returned nil for a populated map (regression: stub behavior)")
 	}
 	if got := result.GetFields()["foo"].GetStringValue(); got != "bar" {
 		t.Errorf(`field "foo" = %q, want "bar"`, got)

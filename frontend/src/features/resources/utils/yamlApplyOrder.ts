@@ -23,7 +23,7 @@ import { splitMultiDocYaml } from './yamlValidation'
 /**
  * Kind → apply rank. Prerequisites first (Namespace, quotas, RBAC, CRDs),
  * workloads last. Mirrors Helm's InstallOrder / kubectl apply ordering so our
- * multi-doc behaviour matches what users expect from `kubectl apply -f`.
+ * multi-doc behavior matches what users expect from `kubectl apply -f`.
  */
 const APPLY_ORDER: readonly string[] = [
   'Namespace',

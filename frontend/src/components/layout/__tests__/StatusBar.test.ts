@@ -81,7 +81,7 @@ const componentStubs = {
   NotificationBell: { template: '<div class="notification-bell"></div>' },
   // Stub the badge island so StatusBar tests stay isolated
   // from its store dependencies (filterStore / labelFilterStore / fieldFilterStore
-  // / contextStore / route.query). Badge behaviour is covered by
+  // / contextStore / route.query). Badge behavior is covered by
   // FilterStatusBadges.test.ts.
   FilterStatusBadges: { template: '<div class="filter-status-badges-stub"></div>' },
   Tooltip: { template: '<div class="tooltip-stub"><slot /></div>' },

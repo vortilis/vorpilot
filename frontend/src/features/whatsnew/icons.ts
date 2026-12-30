@@ -1,6 +1,6 @@
 /**
  * icons.ts — the icons a What's new item may name when it has neither a
- * screen nor an action to take one from. A closed list, so a misspelt name
+ * screen nor an action to take one from. A closed list, so a misspelled name
  * fails the type check and every item renders an icon; add one when an entry
  * needs it.
  */

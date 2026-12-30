@@ -137,7 +137,7 @@ func TestAccess_OwnedByAnOperator(t *testing.T) {
 	assert.Contains(t, edges(result), "NetworkPolicy/ns/deny->StatefulSet/ns/db:isolates", "its owner has no pods to show it at")
 }
 
-func TestAccess_Neighbours(t *testing.T) {
+func TestAccess_Neighbors(t *testing.T) {
 	documents := []string{
 		service("web", `{app: web}`, `[{port: 80, targetPort: 8080}, {port: 9090}]`),
 		deployment("web", `{app: web}`), pod("web-1", `{app: web}`, "apps/v1 Deployment web"),
@@ -167,7 +167,7 @@ func TestAccess_Neighbours(t *testing.T) {
 	assert.Len(t, full.Graph.Nodes, 3)
 }
 
-func TestAccess_NeighboursOfAHeadlessService(t *testing.T) {
+func TestAccess_NeighborsOfAHeadlessService(t *testing.T) {
 	const onNodes = `{apiVersion: apps/v1, kind: DaemonSet, metadata: {name: probe, namespace: ns}, spec: {selector: {matchLabels: {app: probe}}, template: {metadata: {labels: {app: probe}}, spec: {hostNetwork: true, containers: []}}}}`
 	result := worldOf(t, yamlOf(
 		`{apiVersion: v1, kind: Service, metadata: {name: db, namespace: ns}, spec: {clusterIP: None, selector: {app: db}}}`,

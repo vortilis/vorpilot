@@ -83,7 +83,7 @@ export interface UpgradeComponentStep {
   timing: UpgradeTiming
 }
 
-/** A recognised component (an EKS add-on or a third-party one) and how it fares on each step. */
+/** A recognized component (an EKS add-on or a third-party one) and how it fares on each step. */
 export interface UpgradeComponent {
   /** The rule's id: the EKS add-on's name ("coredns") or the project's ("cert-manager"). */
   id: string
@@ -126,6 +126,6 @@ export interface UpgradeReport {
   checkedAt: string
   /** YYYY-MM-DD the built-in node, kube-proxy and volume rules were last checked. */
   rulesDate: string
-  /** The recognised components, by title. */
+  /** The recognized components, by title. */
   components: UpgradeComponent[]
 }

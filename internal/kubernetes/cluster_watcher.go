@@ -539,7 +539,7 @@ func (cm *ClusterManager) processClusterChangesParallel(ctx context.Context, cha
 //   - reason: invalidation reason (for logging and callbacks)
 //   - removed: the cluster is gone, not changed (which session close)
 //
-// Behaviour:
+// Behavior:
 //  1. Calls notifyInvalidation() to notify the registered callbacks
 //  2. Invalidates the caches: ClientPool, InformerPool, MetricsAggregatorPool
 //  3. Closes active sessions: SessionManager

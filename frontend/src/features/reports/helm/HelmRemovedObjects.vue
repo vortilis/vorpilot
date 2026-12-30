@@ -1,6 +1,6 @@
 <!--
   HelmRemovedObjects — what an operation deletes, above its preview: each
-  object (linked), what its delete takes with it in error colour (a CRD's
+  object (linked), what its delete takes with it in error color (a CRD's
   objects, a namespace's contents, a volume's data), and, when such a delete
   is grave, a checkbox the run waits for (v-model, reset by the dialog on each
   new preview). title replaces the heading (the uninstall says whose objects).

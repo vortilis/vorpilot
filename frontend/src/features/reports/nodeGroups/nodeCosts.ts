@@ -87,7 +87,7 @@ export function costNotes(group: NodeGroupUsage): string[] {
 /** What the prices are, under the cluster's total. */
 export function pricesText(pricesAsOf: string, cost: NodeCost): string {
   const [year, month, day] = pricesAsOf.split('-').map(Number)
-  const date = new Date(year, month - 1, day).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })
+  const date = new Date(year, month - 1, day).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })
   const estimate = `Estimate: public prices as of ${date}, without discounts, management fees, disks, network and control plane. `
     + 'The cost per month is by the average of the chosen window.'
   return cost.spotNodes > 0 ? `${estimate} Spot prices change all the time: the real cost may differ a lot.` : estimate

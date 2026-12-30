@@ -16,7 +16,7 @@ import (
 // NewWithConfig refuses to start when the binary was linked without its build
 // secrets AND licensing is enforced — and `go test` never links them, since they are
 // a property of the link rather than of the source. The tests in this file exercise
-// buffconn, lifecycle and client-connection behaviour, none of which touch
+// buffconn, lifecycle and client-connection behavior, none of which touch
 // licensing, so switching it off states that intent explicitly instead of depending
 // on however the gate happens to be wired.
 //

@@ -1,16 +1,17 @@
-// session_exec_visibility_test.go covers the visibility check of
-// SendExecInput and WatchExecOutput: a caller whose cluster is hidden gets
-// exactly the answer of an unknown session ID; the session is closed only when
-// that caller is its owner, within the credential session close timeout even
-// if the executor ignores cancellation; a non-owner closes nothing; a policy
-// not loaded is Unavailable and keeps the session; a visible / admin /
-// identity-less caller reaches the normal handling. The end of WatchExecOutput's
+// session_exec_visibility_test.go covers who may use an exec session
+// (SendExecInput, WatchExecOutput, CloseExecSession): its owner alone. Anyone
+// else gets exactly the answer of an unknown session ID and closes nothing. An
+// owner whose cluster is hidden gets that answer too and the session is closed,
+// within the credential session close timeout even if the executor ignores
+// cancellation; a policy not loaded is Unavailable and keeps the session; where
+// there are no users the session works. The end of WatchExecOutput's
 // stream (StreamGate closure, client disconnect) closes the session within the
 // same bound.
 package service
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -64,7 +65,7 @@ func newVisExecSession(t *testing.T, cm *kubernetes.ClusterManager, owner sessio
 }
 
 // stalledExecExecutor ignores cancellation: StreamWithContext returns only
-// when release is closed, like a remote cluster's tunnel that does not honour ctx.
+// when release is closed, like a remote cluster's tunnel that does not honor ctx.
 type stalledExecExecutor struct {
 	entered chan struct{}
 	release chan struct{}
@@ -129,24 +130,72 @@ var execIOCalls = map[string]func(svc *SessionService, ctx context.Context, id s
 	},
 }
 
-// A caller who is not the owner gets the unknown-session answer for a hidden
-// cluster and closes nothing: the caller's visibility says nothing about the
-// owner's.
-func TestExecIO_HiddenClusterNonOwnerAnswersAsUnknownAndKeepsSession(t *testing.T) {
-	for name, call := range execIOCalls {
-		t.Run(name, func(t *testing.T) {
-			cm, _ := newHiddenCM(t, clusteraccess.OutcomeInvisible)
-			owner := session.Owner{User: "bob@example.com", Groups: []string{"ops"}}
-			svc, manager, id := newVisExecSession(t, cm, owner, nil)
-
-			err := call(svc, visUserCtx(), id)
-			assert.Equal(t, codes.NotFound, status.Code(err))
-			assert.Equal(t, "session not found: "+id, status.Convert(err).Message())
-			kept, findErr := manager.FindExec(id)
-			require.NoError(t, findErr, "a non-owner's refusal must not close the owner's session")
-			assert.Equal(t, owner.User, kept.Owner().User)
-		})
+// A terminal is its owner's alone. Whoever else knows its ID — a user who sees
+// the cluster too, an administrator, a caller without an identity — gets the
+// unknown-session answer whatever the cluster's visibility, and closes nothing.
+func TestExecIO_NonOwnerAnswersAsUnknownAndKeepsSession(t *testing.T) {
+	callers := map[string]context.Context{"user": visUserCtx(), "admin": visAdminCtx(), "no identity": context.Background()}
+	outcomes := map[string]clusteraccess.Outcome{
+		"visible": clusteraccess.OutcomeVisible, "hidden": clusteraccess.OutcomeInvisible, "not loaded": clusteraccess.OutcomeNotLoaded,
 	}
+	for name, call := range execIOCalls {
+		for caller, ctx := range callers {
+			for visibility, outcome := range outcomes {
+				t.Run(name+"/"+caller+"/"+visibility, func(t *testing.T) {
+					cm, _ := newHiddenCM(t, outcome)
+					owner := session.Owner{User: "bob@example.com", Groups: []string{"ops"}}
+					svc, manager, id := newVisExecSession(t, cm, owner, nil)
+					// A caller let in would wait for output: end the wait.
+					ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+					defer cancel()
+
+					err := call(svc, ctx, id)
+					assert.Equal(t, codes.NotFound, status.Code(err))
+					assert.Equal(t, "session not found: "+id, status.Convert(err).Message())
+					kept, findErr := manager.FindExec(id)
+					require.NoError(t, findErr, "a non-owner's refusal must not close the owner's session")
+					assert.Equal(t, owner.User, kept.Owner().User)
+				})
+			}
+		}
+	}
+}
+
+// Only the owner closes a terminal; to anyone else it is an unknown one.
+func TestCloseExecSession_OnlyTheOwnerCloses(t *testing.T) {
+	cm, _ := newHiddenCM(t, clusteraccess.OutcomeVisible)
+	svc, manager, id := newVisExecService(t, cm)
+	closeAs := func(ctx context.Context, id string) *pbv1.CloseExecSessionResponse {
+		response, err := svc.CloseExecSession(ctx, &pbv1.CloseExecSessionRequest{SessionId: id})
+		require.NoError(t, err)
+		return response
+	}
+
+	for name, ctx := range map[string]context.Context{"admin": visAdminCtx(), "no identity": context.Background()} {
+		foreign, unknown := closeAs(ctx, id), closeAs(ctx, "exec-unknown")
+		assert.False(t, foreign.GetSuccess(), name)
+		assert.Equal(t, strings.ReplaceAll(unknown.GetMessage(), "exec-unknown", id), foreign.GetMessage(), name)
+		_, err := manager.FindExec(id)
+		require.NoError(t, err, "%s must not close the owner's session", name)
+	}
+
+	assert.True(t, closeAs(visUserCtx(), id).GetSuccess())
+	_, err := manager.FindExec(id)
+	assert.Error(t, err, "the owner's close ends the session")
+}
+
+// Where Scout knows no users (Desktop, Server CE) sessions have no owner and
+// their callers no identity: they work.
+func TestExecIO_WithoutUsersTheSessionWorks(t *testing.T) {
+	cm, _ := newHiddenCM(t, clusteraccess.OutcomeVisible)
+	svc, _, id := newVisExecSession(t, cm, session.Owner{}, nil)
+
+	// The never-started session is inactive: reaching that check proves access.
+	assert.Equal(t, codes.FailedPrecondition, status.Code(sendInput(svc, context.Background(), id)))
+	assert.Equal(t, codes.NotFound, status.Code(sendInput(svc, visUserCtx(), id)), "a known user owns no such session")
+	response, err := svc.CloseExecSession(context.Background(), &pbv1.CloseExecSessionRequest{SessionId: id})
+	require.NoError(t, err)
+	assert.True(t, response.GetSuccess())
 }
 
 // The owner's close goes through the bounded withdrawal: an executor that
@@ -276,16 +325,16 @@ func TestExecIO_NotLoadedIsUnavailableAndKeepsSession(t *testing.T) {
 	assert.NoError(t, findErr, "a transient policy state does not end the session")
 }
 
-func TestExecIO_VisibleAdminSystemReachTheSession(t *testing.T) {
-	cm, gate := newHiddenCM(t, clusteraccess.OutcomeInvisible)
-	svc, _, id := newVisExecService(t, cm)
-
+func TestExecIO_OwnerReachesTheSession(t *testing.T) {
 	// The never-started session is inactive: reaching that check proves the
-	// caller passed the visibility gate.
-	for name, ctx := range map[string]context.Context{"admin": visAdminCtx(), "system": context.Background()} {
-		assert.Equal(t, codes.FailedPrecondition, status.Code(sendInput(svc, ctx, id)), name)
-	}
-	gate.set("prod", clusteraccess.OutcomeVisible)
+	// caller passed the visibility gate. An administrator passes it for a
+	// cluster hidden from others.
+	hidden, _ := newHiddenCM(t, clusteraccess.OutcomeInvisible)
+	adminSvc, _, adminID := newVisExecSession(t, hidden, session.Owner{User: "root@example.com"}, nil)
+	assert.Equal(t, codes.FailedPrecondition, status.Code(sendInput(adminSvc, visAdminCtx(), adminID)))
+
+	cm, _ := newHiddenCM(t, clusteraccess.OutcomeVisible)
+	svc, _, id := newVisExecService(t, cm)
 	assert.Equal(t, codes.FailedPrecondition, status.Code(sendInput(svc, visUserCtx(), id)))
 
 	cancelled, cancel := context.WithCancel(visUserCtx())

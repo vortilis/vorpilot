@@ -36,7 +36,7 @@ oauth2Proxy:
 scout:
   logLevel: DEBUG
   env:
-    SCOUT_UPLOAD_SESSION_TTL: 30m
+    SCOUT_STREAM_SEND_TIMEOUT: 30s
   clusterAccess:
     kubeconfigSecret: clusters
   # Two private sources sharing one credentials Secret: one Role names it once.

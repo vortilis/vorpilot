@@ -10,8 +10,7 @@
  *
  * Pattern: follows quickAccessStore.ts (load on init, save after each mutation).
  *
- * The cap (MAX_PINS) is the same for everyone — there are no Free/Pro pin
- * limits or licence tiers.
+ * The cap (MAX_PINS) is the same for everyone.
  *
  * The storage key is per user on an OIDC-managed
  * server (useUserScopedKey) — nothing is read or written while it is unknown,
@@ -70,7 +69,7 @@ export const usePinnedViewsStore = defineStore('pinnedViews', () => {
     return catalogHolds.value?.(pin.cluster) ?? true
   }
 
-  /** The pin cap — the same for everyone (no licence tiers). */
+  /** The pin cap — the same for everyone (no license tiers). */
   const maxPins = MAX_PINS
 
   /**

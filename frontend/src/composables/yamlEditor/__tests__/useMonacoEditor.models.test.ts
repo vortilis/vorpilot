@@ -77,7 +77,7 @@ describe('useMonacoEditor — keyboard input', () => {
     vi.mocked(monaco.editor.createDiffEditor).mockClear()
   })
 
-  it('keeps the textarea the keyboard layers recognise, in both editors', () => {
+  it('keeps the textarea the keyboard layers recognize, in both editors', () => {
     const { editor } = setup()
     editor.create()
     editor.createDiff()

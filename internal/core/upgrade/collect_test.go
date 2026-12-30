@@ -1,5 +1,5 @@
 // collect_test.go drives the collectors: the metric parser stops after its
-// family and honours its limit; writers count only a manager's newest entry
+// family and honors its limit; writers count only a manager's newest entry
 // outside the control plane and list through a version that is not
 // deprecated; Helm keeps only the objects that matter; CRD pages are followed;
 // and Check runs end to end over fake clients, a refused list costing only its
@@ -525,10 +525,10 @@ func TestCheck_EndToEnd(t *testing.T) {
 	require.Equal(t, "cert-manager", certManager.ID)
 	require.Equal(t, "v1.15.3", certManager.Version, "the chart's appVersion, put together after the collectors")
 	require.Equal(t, "infra/cm", certManager.HelmRelease)
-	recognised := report.Components[1]
-	require.Equal(t, "kube-proxy", recognised.ID)
-	require.Equal(t, "v1.31.2-eksbuild.3", recognised.Version)
-	require.Equal(t, InstallSelf, recognised.Install, "no eks field manager")
+	recognized := report.Components[1]
+	require.Equal(t, "kube-proxy", recognized.ID)
+	require.Equal(t, "v1.31.2-eksbuild.3", recognized.Version)
+	require.Equal(t, InstallSelf, recognized.Install, "no eks field manager")
 	unserved := findings(report, CheckUnservedBackends)
 	require.Len(t, unserved, 1)
 	require.Equal(t, "Nothing in gone-system serves 1 webhook configuration", unserved[0].Title, "followed once the CRDs were in")

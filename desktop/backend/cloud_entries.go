@@ -360,7 +360,7 @@ func (e *cloudEntries) command() string {
 }
 
 // pluginBase is an exec plugin command's name as Scout's classifier
-// normalises it (execCmdBase in internal/kubernetes): the base name, lower
+// normalizes it (execCmdBase in internal/kubernetes): the base name, lower
 // case, without ".exe" — so `aws`, `/usr/local/bin/aws` and `AWS.EXE` are one
 // plugin. Repeated here rather than exported from Scout: the wizard is the
 // Desktop's own and changes nothing in Scout.

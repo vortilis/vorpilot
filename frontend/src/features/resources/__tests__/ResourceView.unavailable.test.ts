@@ -3,20 +3,21 @@
  * not serve (Desktop): the cluster page's body in place of the table while the
  * slot never synced; the table (frozen data) once it did; the table for a
  * HEALTHY cluster; never on the Server. The StatusBar says "data is frozen"
- * only while there is data.
+ * only while there is data. The table's footer names the cluster, not its key.
  */
-import { describe, test, expect, beforeEach, vi } from 'vitest'
+import { afterEach, describe, test, expect, beforeEach, vi } from 'vitest'
 import { defineComponent, ref, nextTick } from 'vue'
 import { mount } from '@vue/test-utils'
 
 const lastUpdate = ref<Date | null>(null)
 const connectionHealth = ref('unreachable')
 const desktop = { value: true }
-const cluster = ref<{ context: string; status: string; provider: string } | undefined>()
+const cluster = ref<{ context: string; name?: string; status: string; provider: string } | undefined>()
 const reported = vi.fn()
 const isDiscoveryReady = ref(false)
 const discoveryHasTypes = ref(false)
 const typeNotServed = ref(false)
+const isLoading = ref(true)
 
 vi.mock('vue-router', () => ({
   useRouter: () => ({ currentRoute: { value: {} }, push: vi.fn() }),
@@ -29,7 +30,7 @@ vi.mock('@/composables/useRouteContext', () => ({
 }))
 vi.mock('@/composables/useResourceData', () => ({
   useResourceData: () => ({
-    data: ref([]), status: ref('loading'), lastUpdate, isLoading: ref(true), refresh: vi.fn(),
+    data: ref([]), status: ref('loading'), lastUpdate, isLoading, refresh: vi.fn(),
     slotKey: ref('pods:*'), isNamespaced: ref(true), isDiscoveryReady, discoveryHasTypes, typeNotServed, error: ref(null),
     connectionHealth, degradedSummary: ref(undefined), lastError: ref(null),
   }),
@@ -55,7 +56,7 @@ vi.mock('@/features/clusters/ClusterUnavailableBody.vue', () => ({
   default: defineComponent({ name: 'ClusterUnavailableBody', props: ['context'], template: '<div class="unavailable-body">{{ context }}</div>' }),
 }))
 vi.mock('@/features/resources/ResourceTable.vue', () => ({
-  default: defineComponent({ name: 'ResourceTable', template: '<div class="resource-table" />' }),
+  default: defineComponent({ name: 'ResourceTable', props: ['footerCluster'], template: '<div class="resource-table">{{ footerCluster }}</div>' }),
 }))
 
 import ResourceView from '../ResourceView.vue'
@@ -96,6 +97,26 @@ describe('ResourceView — a cluster that does not serve', () => {
     cluster.value = unhealthy
     desktop.value = false
     expect(mount(ResourceView).find('.unavailable-body').exists()).toBe(false)
+  })
+})
+
+describe('ResourceView — the cluster in the footer', () => {
+  beforeEach(() => {
+    desktop.value = false
+    connectionHealth.value = 'live'
+    isDiscoveryReady.value = true
+    isLoading.value = false
+  })
+  afterEach(() => { isLoading.value = true })
+
+  test.each([
+    ['the display name of a remote cluster', 'CLUSTER_PROVIDER_REMOTE', 'Payments'],
+    ['the context of a direct one', 'CLUSTER_PROVIDER_DIRECT', 'c1'],
+  ])('%s', async (_label, provider, shown) => {
+    cluster.value = { context: 'c1', name: 'Payments', status: 'CLUSTER_STATUS_HEALTHY', provider }
+    const wrapper = mount(ResourceView)
+    await nextTick()
+    expect(wrapper.find('.resource-table').text()).toBe(shown)
   })
 })
 

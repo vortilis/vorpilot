@@ -147,7 +147,7 @@ export const useFieldFilterStore = defineStore('fieldFilter', () => {
    * is content-equal to the current filters (unordered, key|value|type) so a
    * no-op mutation does NOT churn filters.value identity, recompute the
    * fieldSelector, or call syncToUrl — keeping FilterBar chip :key=filter.id
-   * stable. `sync:false` is used by setFromSelector to honour the
+   * stable. `sync:false` is used by setFromSelector to honor the
    * URL→store direction (the _updatingFromUrl window).
    */
   function _replaceFilters(next: FieldFilter[], { sync }: { sync: boolean }): void {
@@ -213,7 +213,7 @@ export const useFieldFilterStore = defineStore('fieldFilter', () => {
   /**
    * Internal state backing the managedKeys computed. Registering components
    * call setManagedKeys() to declare exclusive ownership of a key — convention
-   * only (no runtime enforcement). The <DeploymentRsTracker> honours it
+   * only (no runtime enforcement). The <DeploymentRsTracker> honors it
    * and the FilterBar hides managed keys from the user-facing chip list.
    */
   const _managedKeys = ref<Set<string>>(new Set())

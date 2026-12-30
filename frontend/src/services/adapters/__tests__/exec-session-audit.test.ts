@@ -12,7 +12,7 @@
  *   - the line immediately above contains "// audit: adapter-factory"
  *
  * Implementation keeps it simple: every legitimate callsite gets an inline
- * audit marker comment that the test recognises. Anything without a marker
+ * audit marker comment that the test recognizes. Anything without a marker
  * fails the test. This makes the guard explicit and searchable instead of
  * fragile regex heuristics.
  *

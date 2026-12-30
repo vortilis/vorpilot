@@ -91,7 +91,7 @@ describe('formatContainerImage', () => {
 
     test('image is plain "sha256:" with no hex → returned verbatim (substring no-op)', () => {
       // "sha256:" is 7 chars; substring(0, 19) on a 7-char string yields the
-      // full string. Trivial but documents the boundary behaviour.
+      // full string. Trivial but documents the boundary behavior.
       expect(formatContainerImage('sha256:', undefined)).toBe('sha256:')
     })
   })

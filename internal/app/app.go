@@ -3,7 +3,7 @@
 // Scout application lifecycle: struct definition, constructors, and getters.
 //
 // The App aggregates all long-lived subsystems (pools, managers, servers, and
-// an extension's runtime and licence) and orchestrates their startup/shutdown
+// an extension's runtime and license) and orchestrates their startup/shutdown
 // in lockstep.
 //
 // Related files (this package):
@@ -83,9 +83,9 @@ type App struct {
 	// this process when it decides to; the core does not start it.
 	extensionStartsClusterManager bool
 
-	// Licensing: the Licence seam, licence.go — the extension's
-	// licence, nil in the free core (no licence).
-	licence Licence
+	// Licensing: the License seam, license.go — the extension's
+	// license, nil in the free core (no license).
+	license License
 	// Remote port-forward (app_portforward.go) — the extension's,
 	// nil in the free core.
 	portForwardRuntime PortForwardRuntime
@@ -111,7 +111,7 @@ func NewWithExtension(ext Extension) (*App, error) {
 	}
 	// What this build cannot run is refused before anything is allocated; the
 	// extension validates its guard's settings in Prepare.
-	if err := requireClosedParts(cfg, ext); err != nil {
+	if err := requireExtensionParts(cfg, ext); err != nil {
 		return nil, err
 	}
 
@@ -184,8 +184,8 @@ func NewEmbedded(cfg *config.Config, clusterManager *kubernetes.ClusterManager) 
 
 	// Mark as embedded mode — disables OIDC guard (no Envoy in desktop)
 	cfg.Embedded = true
-	// Desktop is free and carries no licence: an embedded Scout builds no
-	// licence manager, whatever the host passed.
+	// Desktop is free and carries no license: an embedded Scout builds no
+	// license manager, whatever the host passed.
 	cfg.LicensingRequired = false
 
 	// Create a bufconn.Listener for in-memory gRPC
@@ -216,7 +216,7 @@ func NewEmbedded(cfg *config.Config, clusterManager *kubernetes.ClusterManager) 
 // Used for embedded mode, when full control over initialization is needed.
 //
 // Heavy-lifting init steps are delegated to builder helpers in app_init.go:
-// buildLicence (licence.go), wireClusterManager, buildActionHandlers; the extension's per-App part
+// buildLicense (license.go), wireClusterManager, buildActionHandlers; the extension's per-App part
 // comes from its Prepare.
 // Pool initialization lives in app_pools.go (initPools).
 //
@@ -247,7 +247,7 @@ func newWithConfig(cfg *config.Config, clusterManager *kubernetes.ClusterManager
 	}
 	// What this build cannot run is refused before anything is allocated; the
 	// extension validates its guard's settings in Prepare.
-	if err := requireClosedParts(cfg, ext); err != nil {
+	if err := requireExtensionParts(cfg, ext); err != nil {
 		return nil, err
 	}
 
@@ -281,10 +281,10 @@ func newWithConfig(cfg *config.Config, clusterManager *kubernetes.ClusterManager
 	k8sstatus.SetClassifiers()
 
 	// The extension's per-App part (the OIDC guard and whatever else it runs)
-	// and the licence, before the runtime deps. Prepare builds what Release
-	// frees; the licence starts nothing. The free core inside a cluster is
+	// and the license, before the runtime deps. Prepare builds what Release
+	// frees; the license starts nothing. The free core inside a cluster is
 	// Server CE: one replica, no guard — a licensed config was already refused
-	// by requireClosedParts.
+	// by requireExtensionParts.
 	instance, err := prepareExtension(ext, cfg, log)
 	if err != nil {
 		return nil, err
@@ -298,7 +298,7 @@ func newWithConfig(cfg *config.Config, clusterManager *kubernetes.ClusterManager
 	if err := requireInstanceParts(cfg, ext, instance); err != nil {
 		return nil, err
 	}
-	licence, err := buildLicence(ext, LicenceDeps{Config: cfg, Instance: instance, Log: log})
+	license, err := buildLicense(ext, LicenseDeps{Config: cfg, Instance: instance, Log: log})
 	if err != nil {
 		return nil, err
 	}
@@ -309,12 +309,12 @@ func newWithConfig(cfg *config.Config, clusterManager *kubernetes.ClusterManager
 		return nil, err
 	}
 
-	rpcDeps, err := buildRPCServices(cfg, clusterManager, runtimeDeps, licence, ext, instance, log)
+	rpcDeps, err := buildRPCServices(cfg, clusterManager, runtimeDeps, license, ext, instance, log)
 	if err != nil {
 		return nil, err
 	}
 
-	application := assembleApp(cfg, log, clusterManager, runtimeDeps, rpcDeps, instance != nil && instance.StartsClusterManager(), licence)
+	application := assembleApp(cfg, log, clusterManager, runtimeDeps, rpcDeps, instance != nil && instance.StartsClusterManager(), license)
 	owned = nil
 	cleanupLogger = false
 	return application, nil

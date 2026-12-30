@@ -28,7 +28,7 @@ type transferTable struct {
 	mu      sync.Mutex
 	cancels map[string]context.CancelFunc
 	// early holds cancels of keys not in flight, with when they came: start
-	// honours one younger than earlyCancelTTL.
+	// honors one younger than earlyCancelTTL.
 	early map[string]time.Time
 }
 

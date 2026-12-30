@@ -24,7 +24,7 @@ import (
 	logpkg "vortilis.com/vorpilot/pkg/logger"
 )
 
-const testRemoteClusterID = "remote-449c19fd-50ce-488f-beb0-1176135ac909"
+const testRemoteClusterID = "remote-11111111-2222-3333-4444-555555555555"
 
 // fakeRemoteFetch is a scriptable replicaDiscoveryFetch. A non-nil gate holds
 // every fetch until it is closed or the resolver's ctx ends.

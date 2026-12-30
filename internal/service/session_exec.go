@@ -8,9 +8,10 @@
 // - WatchExecOutput: receives output (server-streaming)
 // - CloseExecSession: closes the session (unary)
 //
-// SendExecInput / WatchExecOutput re-check the cluster visibility of the
-// session's cluster for the calling identity (execSessionAccess; a refusal
-// closes the session, bounded, only when the caller is its owner). The session
+// A session is its owner's alone: to any other caller of SendExecInput,
+// WatchExecOutput and CloseExecSession it is an unknown one. The first two also
+// re-check the visibility of the session's cluster for the owner
+// (execSessionAccess; a refusal closes the session, bounded). The session
 // records its creator's identity (the visibility closure of
 // SessionManager.CloseExecSessionsWhere decides by it), CreateExecSession
 // re-checks visibility after registration, and WatchExecOutput is scoped to
@@ -217,7 +218,7 @@ func (s *SessionService) SendExecInput(ctx context.Context, req *pbv1.SendInputR
 		return nil, execSessionNotFound(req.SessionId)
 	}
 
-	// 2a. The session's cluster must still be visible to this caller —
+	// 2a. The caller must own the session and still see its cluster —
 	// checked on every input, so a group change or a policy change takes
 	// effect on the next keystroke even though the session already exists.
 	if err := s.execSessionAccess(ctx, req.SessionId, execSession); err != nil {
@@ -352,7 +353,7 @@ func (s *SessionService) WatchExecOutput(req *pbv1.WatchOutputRequest, stream pb
 		return execSessionNotFound(req.SessionId)
 	}
 
-	// 2a. Visibility of the session's cluster for this caller. The
+	// 2a. The caller must own the session and see its cluster. The
 	// stream is scoped first, so a policy change racing the check closes it
 	// (StreamGate) with the same unknown-session answer.
 	sessionID := req.SessionId
@@ -403,23 +404,27 @@ func (s *SessionService) withdrawExecOnStreamEnd(sessionID string, execSession *
 	}
 }
 
-// execSessionNotFound is the answer for an unknown exec session ID. A session
-// on a cluster hidden from the caller gets the very same answer.
+// execSessionNotFound is the answer for an unknown exec session ID. Somebody
+// else's session and one on a cluster hidden from the caller get the very same
+// answer.
 func execSessionNotFound(sessionID string) error {
 	return status.Errorf(codes.NotFound, "session not found: %s", sessionID)
 }
 
-// execSessionAccess applies the cluster visibility gate to an existing exec
-// session. A hidden cluster answers like an unknown session. The session is
-// closed only when the caller is its owner (the verified user recorded at
-// creation, whatever its groups): anyone else who knows the ID gets
-// the refusal and closes nothing — the visibility of the caller says nothing
-// about the owner's. The close is WithdrawExec, bounded by the credential
-// session close timeout (ConfigureCredentialSessionCloseTimeout), so a
-// remote cluster's executor that ignores cancellation cannot hold the handler
+// execSessionAccess decides whether the caller may use an existing exec
+// session. A terminal runs with its owner's rights, so it is its owner's alone
+// (the verified user recorded at creation, whatever its groups): to anyone
+// else, an administrator included, it is an unknown session. For the owner the
+// cluster visibility gate applies too: a hidden cluster answers like an unknown
+// session, and the session is closed. The close is WithdrawExec, bounded by the
+// credential session close timeout (ConfigureCredentialSessionCloseTimeout), so
+// a remote cluster's executor that ignores cancellation cannot hold the handler
 // longer than that. A policy not loaded yet is transient: the session stays
 // and the caller gets Unavailable (k8sstatus).
 func (s *SessionService) execSessionAccess(ctx context.Context, sessionID string, execSession *session.ExecSession) error {
+	if !isExecSessionOwner(ctx, execSession) {
+		return execSessionNotFound(sessionID)
+	}
 	clusterID := execSession.ClusterName()
 	refusal := s.clusterManager.CheckAccess(ctx, clusterID)
 	if refusal == nil {
@@ -428,22 +433,20 @@ func (s *SessionService) execSessionAccess(ctx context.Context, sessionID string
 	if errors.Is(refusal, clusteraccess.ErrVisibilityNotLoaded) {
 		return k8sstatus.Errorf(refusal, clusterID, "exec session %s: %v", sessionID, refusal)
 	}
-	if isExecSessionOwner(ctx, execSession) {
-		if err := s.sessionManager.WithdrawExec(execSession); err != nil {
-			s.logger.TypedWithFields(logpkg.LogTypeSession, map[string]any{
-				"session_id": sessionID, "cluster": clusterID, "error": err.Error(),
-			}).Warn("Exec session of a cluster hidden from its owner did not stop in time")
-		}
+	if err := s.sessionManager.WithdrawExec(execSession); err != nil {
+		s.logger.TypedWithFields(logpkg.LogTypeSession, map[string]any{
+			"session_id": sessionID, "cluster": clusterID, "error": err.Error(),
+		}).Warn("Exec session of a cluster hidden from its owner did not stop in time")
 	}
 	return execSessionNotFound(sessionID)
 }
 
 // isExecSessionOwner reports whether the caller in ctx is the verified user that
-// created execSession (the same identity source as callerOwner). A session
-// or a caller without identity has no owner match.
+// created execSession (the same identity source as callerOwner). Where Scout
+// knows no users (Desktop, Server CE) both are empty and match: there the
+// session's random ID alone keeps it apart.
 func isExecSessionOwner(ctx context.Context, execSession *session.ExecSession) bool {
-	user := identity.UserFromContext(ctx)
-	return user != "" && execSession.Owner().User == user
+	return execSession.Owner().User == identity.UserFromContext(ctx)
 }
 
 // execClientFailure is CreateExecSession's answer when the clientset of the
@@ -510,23 +513,33 @@ func (s *SessionService) buildExecOutput(
 	return output, terminal
 }
 
-// CloseExecSession closes an exec session.
+// CloseExecSession closes an exec session of the caller.
 //
 // Sequence:
-//  1. Find session
+//  1. Find session; somebody else's is answered like an unknown one
 //  2. Unregister (calls Stop() automatically)
 //  3. Return success
 //
 // Error codes:
 //   - InvalidArgument: missing session_id
-//   - NotFound: session not found
+//
+// A session that is not there is not an error: success=false with a message.
 func (s *SessionService) CloseExecSession(ctx context.Context, req *pbv1.CloseExecSessionRequest) (*pbv1.CloseExecSessionResponse, error) {
 	// 1. Validate request
 	if req.SessionId == "" {
 		return nil, status.Error(codes.InvalidArgument, "session_id is required")
 	}
 
-	// 2. Unregister session (will call Stop() automatically)
+	// 2. Only the owner closes it; whether somebody else's exists is not told
+	execSession, err := s.sessionManager.FindExec(req.SessionId)
+	if err != nil || !isExecSessionOwner(ctx, execSession) {
+		return &pbv1.CloseExecSessionResponse{
+			Success: false,
+			Message: "Failed to close session: session not found: " + req.SessionId,
+		}, nil
+	}
+
+	// 3. Unregister session (will call Stop() automatically)
 	if err := s.sessionManager.Unregister(req.SessionId); err != nil {
 		return &pbv1.CloseExecSessionResponse{
 			Success: false,

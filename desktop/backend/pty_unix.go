@@ -19,7 +19,7 @@ import (
 
 // unixPTY adapts a creack *os.File to ptyConn. The embedded *os.File already
 // provides Read/Write/Close; only resize is added, wrapping the IDENTICAL creack
-// call (Unix behaviour byte-for-byte unchanged).
+// call (Unix behavior byte-for-byte unchanged).
 type unixPTY struct {
 	*os.File
 }

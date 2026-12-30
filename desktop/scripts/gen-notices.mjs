@@ -8,7 +8,7 @@
  * silently stops matching the binary.
  *
  * WHAT IT COLLECTS
- *   Go   — `go-licenses report ./...` for the licence type, joined with `go list -deps`
+ *   Go   — `go-licenses report ./...` for the license type, joined with `go list -deps`
  *          for module path, version and the module directory in GOMODCACHE. One run from
  *          desktop/ covers Scout too: the app imports Scout's packages, so they and their
  *          deps are already in this import graph.
@@ -17,7 +17,7 @@
  *          it reports lightningcss and its MPL-2.0 as if we shipped it.
  *
  * COPYRIGHT IS THE POINT, not decoration. MIT requires reproducing "the above copyright
- * notice" — the holder's line for EACH package, not just the licence body. So the script
+ * notice" — the holder's line for EACH package, not just the license body. So the script
  * reads the actual LICENSE file out of the module directory and extracts that line, and
  * falls back to NOTICE (Apache-2.0 keeps the holder there, its LICENSE being the plain
  * unmodified text with a `[yyyy] [name of copyright owner]` placeholder).
@@ -25,7 +25,7 @@
  * FIRST-PARTY IS DROPPED: `vortilis.com/vorpilot/*` on the Go side, the root
  * `frontend` package on the npm side. Our own code is not a third-party notice.
  *
- * FAILS LOUDLY on a third-party package whose licence could not be resolved. A silent
+ * FAILS LOUDLY on a third-party package whose license could not be resolved. A silent
  * skip is how a notice goes missing, and missing is the one outcome this file exists to
  * prevent. Today there are none — every Unknown is first-party.
  *
@@ -50,7 +50,7 @@ const FIRST_PARTY_GO = ['vortilis.com/vorpilot']
 const FIRST_PARTY_NPM = 'frontend'
 
 /**
- * Dual licences we elect, and compound ones we keep verbatim.
+ * Dual licenses we elect, and compound ones we keep verbatim.
  *
  * dompurify ships "MPL-2.0 OR Apache-2.0" — a choice, and we take Apache-2.0 so no
  * copyleft obligation attaches. Recorded here rather than in a comment somewhere because
@@ -64,7 +64,7 @@ const LICENSE_ELECTION = {
 const PLACEHOLDER = /\[yyyy\]|\[name of copyright owner\]|<YEAR>|<OWNER>|\[fullname\]/i
 
 /**
- * How far into a licence file a real holder line can plausibly be.
+ * How far into a license file a real holder line can plausibly be.
  *
  * Not cosmetic. Apache-2.0's own body contains "...copyright notice that is included in
  * or attached to..." in section 4, roughly a hundred lines down, and scanning the whole
@@ -88,7 +88,7 @@ const GO_TARGETS = ['darwin', 'linux', 'windows']
  * Wails' asset MIME detection (gabriel-vasile/mimetype) and its Windows notifications
  * (go-toast) were missing from the notices exactly that way. `desktop`, `production` and
  * `wv2runtime.download` are the tags Wails adds itself. A union: listing a package one
- * build does not link costs a line, missing one a licence obligation.
+ * build does not link costs a line, missing one a license obligation.
  */
 const GO_BUILD_TAGS = 'desktop,production,wv2runtime.download'
 
@@ -102,10 +102,10 @@ function run(cmd, args, cwd, env) {
 }
 
 /**
- * First genuine copyright line in a licence-ish file, or '' if there is none.
+ * First genuine copyright line in a license-ish file, or '' if there is none.
  *
  * Requires a year on the line: that is what separates "Copyright (c) 2016 Microsoft" from
- * a sentence in the licence body that merely starts with the word. Costs us holders
+ * a sentence in the license body that merely starts with the word. Costs us holders
  * written without a year, which then fall back to the package's declared publisher.
  */
 function copyrightFrom(filePath) {
@@ -126,10 +126,10 @@ function copyrightFrom(filePath) {
 }
 
 /**
- * Candidate licence files in a module directory, most likely first.
+ * Candidate license files in a module directory, most likely first.
  *
  * Returns a LIST rather than one file because Apache-2.0 modules keep the plain
- * unmodified licence text — placeholder holder and all — in LICENSE and the actual
+ * unmodified license text — placeholder holder and all — in LICENSE and the actual
  * attribution in NOTICE. Stopping at LICENSE loses the holder for every one of them.
  */
 function licenseFilesIn(dir) {
@@ -147,7 +147,7 @@ function licenseFilesIn(dir) {
     .map((n) => join(dir, n))
 }
 
-/** First holder line found across a module's licence files. */
+/** First holder line found across a module's license files. */
 function copyrightForDir(dir) {
   for (const f of licenseFilesIn(dir)) {
     const c = copyrightFrom(f)
@@ -184,16 +184,16 @@ function collectGoFor(goos) {
     env,
   )
 
-  // The report's rows are already LICENCE-SCOPED units, not packages: go-licenses emits
-  // one row per distinct licence it found, so k8s.io/client-go appears once (Apache-2.0)
+  // The report's rows are already LICENSE-SCOPED units, not packages: go-licenses emits
+  // one row per distinct license it found, so k8s.io/client-go appears once (Apache-2.0)
   // and k8s.io/client-go/third_party/forked/golang/template appears separately
   // (BSD-3-Clause), because that vendored fork carries its own LICENSE. Both belong in the
   // notices, and neither should overwrite the other — so the report drives the list and
   // `go list` is consulted only for the version and the directory to read the holder from.
   //
-  // Joining the other way round (package → licence by exact path) is what mislabelled
+  // Joining the other way round (package → license by exact path) is what mislabeled
   // client-go BSD-3-Clause: every ordinary client-go package misses the map, only the fork
-  // matches, and the fork's licence wins by default.
+  // matches, and the fork's license wins by default.
   const mods = []
   for (const line of listed.split('\n')) {
     if (!line.trim()) continue
@@ -283,7 +283,7 @@ const entries = [...collectGo(), ...collectNpm(), ...collectManual()].sort((a, b
 
 const unresolved = entries.filter((e) => !e.license || e.license === 'Unknown')
 if (unresolved.length) {
-  console.error('Unresolved licences — refusing to write an incomplete manifest:')
+  console.error('Unresolved licenses — refusing to write an incomplete manifest:')
   for (const e of unresolved) console.error(`  ${e.source}  ${e.name}@${e.version}`)
   process.exit(1)
 }

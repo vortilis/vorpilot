@@ -12,7 +12,7 @@
  *  - Supersede, NOT idempotent: a re-click while a probe is in flight
  *    SUPERSEDES it — clearProbing cancels the prior backstop, a fresh probe
  *    re-arms in the same tick (≤1 backstop per ctx, no spinner flicker), and a
- *    per-cluster epoch (isCurrent) neutralises the superseded invocation's late
+ *    per-cluster epoch (isCurrent) neutralizes the superseded invocation's late
  *    gRPC-Web RPC-resolve / 60s-timeout tails so they cannot clobber newer state
  *
  * Mock pattern mirrors clustersStore.wakeListener.test.ts: a stable mockClient
@@ -328,7 +328,7 @@ describe('clustersStore.probeAndSwitch', () => {
       // Clear the probe error so the SECOND call's success path produces true.
       // (Without clearing, probeAndSwitch returns false on probeErrors.has.)
       // NB the store's probeCluster auto-clears the error on entry — this
-      // tests the public re-enter behaviour end-to-end.
+      // tests the public re-enter behavior end-to-end.
       const r2 = await store.probeAndSwitch('aws-staging')
       expect(r2).toBe(true)
       expect(mockClient.probeCluster).toHaveBeenCalledTimes(2)
@@ -641,7 +641,7 @@ describe('clustersStore.probeCluster — persisted spinner (Wails async probe)',
  * A re-click on an in-flight probe SUPERSEDES the stale sign-in
  * instead of no-op'ing. Wails-mode cases (the rewrite + a, b, d) exercise the
  * supersede + ≤1-backstop invariant; the gRPC-Web case (c) exercises the
- * per-cluster epoch guard that neutralises a superseded invocation's late tail.
+ * per-cluster epoch guard that neutralizes a superseded invocation's late tail.
  */
 describe('clustersStore.probeCluster — supersede (Wails async probe)', () => {
   function mkCluster(context: string, status: ClusterInfo['status']): ClusterInfo {
@@ -788,7 +788,7 @@ describe('clustersStore.probeCluster — supersede (Wails async probe)', () => {
     // Changed-surface: cleanup() must call probeEpoch.clear() so the per-ctx
     // epoch map does not accumulate one entry per ctx across store teardown
     // (project priority #2 — no leaks). The map is factory-internal, so assert the
-    // contract behaviourally: after a probe bumps the epoch and cleanup() tears the
+    // contract behaviorally: after a probe bumps the epoch and cleanup() tears the
     // store down, a fresh probe on the SAME ctx still behaves as a clean invocation —
     // probing held, exactly one backstop, no stale error carried over. If cleanup
     // left epoch/probe state behind, this fresh probe would observe corruption.
@@ -815,7 +815,7 @@ describe('clustersStore.probeCluster — supersede (Wails async probe)', () => {
 /**
  * Case (c): gRPC-Web epoch coherence. On gRPC-Web the unary RPC stays
  * pending through the sign-in → a superseded invocation keeps a live tail. The
- * per-cluster epoch (isCurrent()) must neutralise it so it cannot touch the newer
+ * per-cluster epoch (isCurrent()) must neutralize it so it cannot touch the newer
  * probe's state, and the 60s RPC-race timer must not be orphaned. Fake timers
  * so vi.getTimerCount() can assert the timer was released.
  */

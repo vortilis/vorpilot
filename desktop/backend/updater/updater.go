@@ -124,7 +124,7 @@ func expectedExtension() string {
 // pickPlatformAsset finds the asset matching runtime GOOS+GOARCH.
 // Returns ErrNoCompatibleAsset when nothing matches.
 //
-// Windows carries two .exe artefacts per release:
+// Windows carries two .exe artifacts per release:
 //   - vorpilot-vX.Y.Z-windows-amd64.exe         (raw exe, auto-update)
 //   - vorpilot-vX.Y.Z-windows-amd64-setup.exe   (NSIS first-install)
 //
@@ -308,7 +308,7 @@ func (u *Updater) DownloadAndApply(ctx context.Context) error {
 		asset.Name, asset.Size, checksumsAsset.Name, sigKey.id)
 
 	// 1. Fetch checksums.txt and its signature first — a release we cannot
-	// trust never reaches the point of downloading a ~25MB artefact.
+	// trust never reaches the point of downloading a ~25MB artifact.
 	checksumsRaw, err := fetchSmallAsset(ctx, u.client, checksumsAsset.ID, maxChecksumsBytes, "checksums.txt")
 	if err != nil {
 		log.Printf("updater: fetch checksums.txt failed: %v", err)

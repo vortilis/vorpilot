@@ -1,5 +1,5 @@
 // licensing_test.go pins the one licensing setting the core reads:
-// LicensingRequired, off by default, on with SCOUT_LICENSING_REQUIRED=true. The licence's own settings are the
+// LicensingRequired, off by default, on with SCOUT_LICENSING_REQUIRED=true. The license's own settings are the
 // extension's, and the core reads none of them.
 package config
 
@@ -14,7 +14,7 @@ func TestLicensingRequired_DefaultAndEnv(t *testing.T) {
 		t.Fatal(err)
 	}
 	if defaults.LicensingRequired {
-		t.Fatal("the free core must not require a licence by default")
+		t.Fatal("the free core must not require a license by default")
 	}
 	t.Setenv("SCOUT_LICENSING_REQUIRED", "true")
 	cfg, err := Load()
@@ -26,7 +26,7 @@ func TestLicensingRequired_DefaultAndEnv(t *testing.T) {
 	}
 }
 
-func TestLoad_ReadsNoLicenceSetting(t *testing.T) {
+func TestLoad_ReadsNoLicenseSetting(t *testing.T) {
 	seen := map[string]bool{}
 	if _, err := loadFrom(func(key string) (string, bool) {
 		seen[key] = true

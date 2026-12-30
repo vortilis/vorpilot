@@ -86,7 +86,7 @@ Scout exports no client-cert-expiry Prometheus gauge, and the upstream
 
 ### P4 — ctx-killable command factory + setter
 
-The single behavioural patch. Upstream launches the plugin via
+The single behavioral patch. Upstream launches the plugin via
 `cmd := exec.Command(a.cmd, a.args...)` (`refreshCredsLocked`, upstream
 `exec.go:436`). Patch replaces **only** that one construction line — the
 `cmd.Env` / `cmd.Stderr` / `cmd.Stdout` / conditional `cmd.Stdin` assignments
@@ -270,7 +270,7 @@ cost of one fresh cooldown arm (and its WARN) per interval on a broken cluster.
   the fork's `a.mu`. `killMu` is a leaf, so `a.mu → killMu` is the SAME single-direction
   edge `cooldownActive` already established (verified by `go test -race`).
 
-## Accepted behaviour changes (documented, NOT bugs)
+## Accepted behavior changes (documented, NOT bugs)
 
 - **Stderr capture divergence.** The fork hardcodes `a.stderr = os.Stderr`
   (upstream `newAuthenticator`) and writes plugin stderr to the process's real
@@ -286,7 +286,7 @@ cost of one fresh cooldown arm (and its WARN) per interval on a broken cluster.
 
 ### P10 — per-launch completion callback + setter
 
-The second behavioural patch (after P4), and as thin. The engine needs to
+The second behavioral patch (after P4), and as thin. The engine needs to
 deregister a launch from its per-cluster live-launch registry the instant the
 launch's `refreshCredsLocked` returns — but `exec.CommandContext` cancels the
 per-launch ctx ONLY on cancel/deadline, so a clean `cmd.Run()` return leaves the
@@ -397,7 +397,7 @@ fresh cooldown arm (and its WARN) per interval on a broken cluster.
 What the cooldown TTL changed is the DURATION of that stop. For a **Silent-class** cluster the
 gate now carries a finite TTL (`SCOUT_EXEC_AUTH_COOLDOWN_TTL_SECONDS`, default 60s), so
 the refusal is bounded rather than permanent. Every other class keeps the zero-time
-FOREVER gate, i.e. exactly the behaviour described above.
+FOREVER gate, i.e. exactly the behavior described above.
 
 **Why that is safe for P12, stated precisely.** The TTL is a
 **monotone relaxation** of a previously infinite gate: the shut window went from

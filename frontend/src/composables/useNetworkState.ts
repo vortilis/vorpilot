@@ -45,7 +45,7 @@ import { useSubscriptionLifecycle, type LateTickHandle } from '@/composables/use
  *                (both transports; detected here).
  * - 'identity' — the user's groups changed (dispatched by an extension; never
  *                on Desktop or Server CE). The open
- *                streams were authorised against the old groups, and Scout
+ *                streams were authorized against the old groups, and Scout
  *                re-checks a stream on open and on a visibility-policy change,
  *                never on a group change — so they must be
  *                reopened even when they are perfectly alive.

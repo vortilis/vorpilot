@@ -225,7 +225,7 @@ func TestDetectUnixShellsDedupByCanonicalPath(t *testing.T) {
 }
 
 // TestDetectUnixShellsIncludesShellEnv proves $SHELL is included even when it is
-// outside unixShellNames, labelled by its basename, and leads the list.
+// outside unixShellNames, labeled by its basename, and leads the list.
 func TestDetectUnixShellsIncludesShellEnv(t *testing.T) {
 	dir := t.TempDir()
 	custom := writeFakeExe(t, dir, "myshell")
@@ -255,7 +255,7 @@ func TestDetectUnixShellsSkipsMissingShellEnv(t *testing.T) {
 }
 
 // TestDetectUnixShellsSkipsNonExecutable proves a non-executable file named like a
-// shell is omitted (the mode&0o111 gate), matching LookPath's old behaviour.
+// shell is omitted (the mode&0o111 gate), matching LookPath's old behavior.
 func TestDetectUnixShellsSkipsNonExecutable(t *testing.T) {
 	dir := t.TempDir()
 	// A plain 0644 file named "bash" — present but not executable.

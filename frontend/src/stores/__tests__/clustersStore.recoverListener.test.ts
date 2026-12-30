@@ -492,7 +492,7 @@ describe('clustersStore — wake event listener', () => {
    * cleanly" look identical from outside — no attempt follows either way. That
    * is also precisely why the defect was harmless in production.
    *
-   * So these pin the retry behaviour through the restructure — chain continues,
+   * So these pin the retry behavior through the restructure — chain continues,
    * chain does not double, cancel stops it — and the correctness argument for
    * the change rests on the shape of the code, not on a red test.
    */

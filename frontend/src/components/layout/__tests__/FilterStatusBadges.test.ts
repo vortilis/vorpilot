@@ -1,7 +1,7 @@
 /**
  * FilterStatusBadges.test.ts — Unit coverage for the filter status badges.
  *
- * Covers per-badge presence/active/tooltip behaviour. Critical regression:
+ * Covers per-badge presence/active/tooltip behavior. Critical regression:
  *   - FLD ignores tracker-managed keys (mirrors FilterBar.visibleFieldFilters)
  *
  * Mock style mirrors StatusBar.test.ts: factory-with-getters over module-scope
@@ -231,15 +231,15 @@ describe('FilterStatusBadges — accessibility', () => {
     mockRouteQuery.value = { drilldownFrom: 'deployments/api' }
     const wrapper = mount(FilterStatusBadges, { global: { stubs } })
     // DD active span lives inside the trigger; it should carry an aria-label.
-    const labelled = wrapper.findAll('span[aria-label]')
-    expect(labelled.some(s => s.attributes('aria-label') === 'Drilldown: Deployments/api')).toBe(true)
+    const labeled = wrapper.findAll('span[aria-label]')
+    expect(labeled.some(s => s.attributes('aria-label') === 'Drilldown: Deployments/api')).toBe(true)
   })
 
   test('active G badge has aria-label with filter text', () => {
     mockHasFilter.value = true
     mockFilterText.value = 'nginx'
     const wrapper = mount(FilterStatusBadges, { global: { stubs } })
-    const labelled = wrapper.findAll('span[aria-label]')
-    expect(labelled.some(s => s.attributes('aria-label') === 'Text filter: nginx')).toBe(true)
+    const labeled = wrapper.findAll('span[aria-label]')
+    expect(labeled.some(s => s.attributes('aria-label') === 'Text filter: nginx')).toBe(true)
   })
 })

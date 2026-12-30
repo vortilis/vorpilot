@@ -197,7 +197,7 @@ func ApplyKubeconfig(paths []string) {
 
 // === Config persistence helpers ===
 
-// appConfigMu serialises every read-modify-write of config.json: Settings and
+// appConfigMu serializes every read-modify-write of config.json: Settings and
 // the add-from-cloud wizard both change it, and an unguarded pair of writers
 // would each save over the other's change.
 var appConfigMu sync.Mutex

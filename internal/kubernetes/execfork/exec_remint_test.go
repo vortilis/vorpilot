@@ -466,7 +466,7 @@ func TestRemint_IntervalZeroLeavesNoState(t *testing.T) {
 // re-mint arrive EARLIER than it would have, never later.
 //
 // The shut window went from "arm → explicit clear" to "arm → min(clear, arm+TTL)",
-// which is strictly a SUBSET, and ClearCooldown was not touched. Modelled here by a
+// which is strictly a SUBSET, and ClearCooldown was not touched. Modeled here by a
 // cooldownActive closure that opens once the gate's deadline has passed — exactly what
 // cooldownClosures hands the fork in production. The re-mint that the unbounded gate
 // would never have reached is reached here.
@@ -482,7 +482,7 @@ func TestRemint_IntervalZeroLeavesNoState(t *testing.T) {
 // the invariant most fears. The SUBSET half lives elsewhere, deliberately, and
 // whoever questions it must look at all three:
 //
-//   - this case                                     — a gate that opens is honoured;
+//   - this case                                     — a gate that opens is honored;
 //   - TestEngine_Cooldown_ClearEndsTheEpisode       — ClearCooldown still drops the gate;
 //   - ClearCooldown's body, which has no `if`       — it drops the gate
 //     UNCONDITIONALLY, which is the property that makes the new shut window a subset.

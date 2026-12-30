@@ -95,7 +95,7 @@ func TestHandleError_SignInExpired_JoinedSentinel(t *testing.T) {
 }
 
 // TestHandleError_NonSignIn_NormalPath verifies a transient (non-sign-in) error
-// keeps the existing behaviour: enters the first-error state and does NOT call the
+// keeps the existing behavior: enters the first-error state and does NOT call the
 // soft-hold callback.
 func TestHandleError_NonSignIn_NormalPath(t *testing.T) {
 	logger := signinTestLogger(t)

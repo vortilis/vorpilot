@@ -156,7 +156,8 @@ func callerCredentialProblem(ctx context.Context, key string, before, after rest
 		return "another user"
 	}
 	for _, group := range after.Groups {
-		if strings.HasPrefix(group, identity.KubernetesReservedPrefix) {
+		// HTTP/1.1 sends a header value without the spaces around it.
+		if strings.HasPrefix(strings.TrimSpace(group), identity.KubernetesReservedPrefix) {
 			return "a reserved group"
 		}
 	}
@@ -232,7 +233,7 @@ func (cm *ClusterManager) GetCallerClientWithTimeoutAndRequestInfo(
 // cacheable.
 //
 // Unexported on purpose. It exists as a named seam so the package's own tests
-// can assert the long-lived half of the two-site inventory behaviourally — the
+// can assert the long-lived half of the two-site inventory behaviorally — the
 // public GetCallerClientNoTimeout returns a *kubernetes.Clientset, which no
 // longer exposes the rest.Config the assertion needs.
 func (cm *ClusterManager) callerRestConfigLongLived(ctx context.Context, contextName string) (*rest.Config, error) {

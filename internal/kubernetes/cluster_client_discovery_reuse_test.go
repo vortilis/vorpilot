@@ -3,7 +3,7 @@
 // builds one private transport that every Fetch reuses, Close releases its
 // connections (a build-fetch-close included), and the transport config
 // is taken out of client-go's never-evicting global transport cache without
-// changing the proxy behaviour.
+// changing the proxy behavior.
 package kubernetes
 
 import (
@@ -163,7 +163,7 @@ func TestPrivateTransportConfig(t *testing.T) {
 		privateTransportConfig(cfg)
 		require.NotNil(t, cfg.Proxy, "an explicit Proxy keeps the transport out of the global cache")
 		assert.Equal(t, funcPointer(http.ProxyFromEnvironment), funcPointer(cfg.Proxy),
-			"the proxy behaviour is the one client-go installs for a nil Proxy")
+			"the proxy behavior is the one client-go installs for a nil Proxy")
 	})
 
 	t.Run("explicit proxy is kept", func(t *testing.T) {

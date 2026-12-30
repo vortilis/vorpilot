@@ -264,7 +264,7 @@ func (v *VolumeFacts) recordClass(class *storagev1.StorageClass, classType strin
 }
 
 // Annotations that make a StorageClass the default (the beta one still
-// honoured by the DefaultStorageClass admission plugin).
+// honored by the DefaultStorageClass admission plugin).
 const (
 	defaultClassAnnotation     = "storageclass.kubernetes.io/is-default-class"
 	defaultClassAnnotationBeta = "storageclass.beta.kubernetes.io/is-default-class"

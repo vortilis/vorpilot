@@ -48,7 +48,7 @@ import (
 // read would re-fire both consumers roughly once per TTL per broken cluster.
 //
 // The gate deadline is REFRESHED on every launch. ttl <= 0 stores the FOREVER
-// sentinel — today's behaviour, and what every non-Silent class gets. A finite ttl
+// sentinel — today's behavior, and what every non-Silent class gets. A finite ttl
 // stores now+ttl. Note wasGated is the PREDICATE, not "is the key present": an
 // EXPIRED entry is still in the map, and treating it as gated would suppress the
 // fresh-episode WARN and the detect re-arm for exactly the relaunch that opens a new
@@ -167,7 +167,7 @@ func (e *Engine) armSignInDetectLocked(contextName string, gen uint64) {
 // Three states, keep them straight:
 //   - key absent          → not gated;
 //   - zero time.Time      → FOREVER, shut until an explicit ClearCooldown. This is
-//     the original behaviour, what every non-Silent class gets,
+//     the original behavior, what every non-Silent class gets,
 //     and what ArmCooldownForTest arms;
 //   - non-zero time.Time  → shut until that instant, on the injected clock.
 func (e *Engine) inCooldownLocked(contextName string) bool {
@@ -239,7 +239,7 @@ func (e *Engine) stopSignInTimerLocked(contextName string) {
 // their meaning with zero edits at any of them. Making this arm EXPIRE would have
 // silently turned eight existing tests time-dependent — the kind of change that leaves
 // a suite green today and flaky on a slow CI box six months from now. A test that
-// genuinely wants the expiring flavour should add ArmCooldownForTestWithTTL rather
+// genuinely wants the expiring flavor should add ArmCooldownForTestWithTTL rather
 // than redefine this one.
 func (e *Engine) ArmCooldownForTest(contextName string) {
 	e.killMu.Lock()

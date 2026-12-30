@@ -1,7 +1,7 @@
 // addondata_test.go: add-on versions parse and order by x.y.z then build; a
 // version without its build is every build of it; compatibility is read from
 // the lists, holes included; the version to move to runs on both minors; the
-// embedded data loads and names exactly the add-ons the rules recognise.
+// embedded data loads and names exactly the add-ons the rules recognize.
 package upgrade
 
 import (
@@ -108,7 +108,7 @@ func TestParseAddonData_Refuses(t *testing.T) {
 }
 
 // The embedded data loads, newest first, and names exactly the add-ons the
-// rules recognise (scripts/upgrade-data ADDONS names the same).
+// rules recognize (scripts/upgrade-data ADDONS names the same).
 func TestEmbeddedAddonDataMatchesTheRules(t *testing.T) {
 	support, err := LoadSupport()
 	require.NoError(t, err)

@@ -45,7 +45,7 @@ describe('nodeFacts', () => {
 })
 
 describe('apiGroupFacts', () => {
-  it('recognises add-ons by exact group and by suffix, and lists the rest', () => {
+  it('recognizes add-ons by exact group and by suffix, and lists the rest', () => {
     const groups = ['', 'apps', 'metrics.k8s.io', 'cert-manager.io', 'acme.cert-manager.io', 'source.toolkit.fluxcd.io',
       'networking.istio.io', 'gateway.networking.k8s.io', 'example.com'].map(name => ({ name, version: 'v1', resourceCount: 1 }))
     expect(apiGroupFacts(groups)).toEqual({

@@ -187,7 +187,7 @@ func TestInlineClientCertFiles_UnreadableKeyWarnsWithPathAndFails(t *testing.T) 
 // callers, which must stay on the tick profile) and builds the clientset itself.
 // Neither arm of the rewritten body was executed by any test.
 //
-// The PROFILE binding of this entry point is asserted behaviourally by the baseline
+// The PROFILE binding of this entry point is asserted behaviorally by the baseline
 // inventory case through the unexported seam, because a *kubernetes.Clientset does not
 // expose its rest.Config. What is asserted here is what the rewrite itself can break:
 // that the function still returns a usable clientset, and that a builder failure is

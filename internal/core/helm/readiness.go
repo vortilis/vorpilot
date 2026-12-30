@@ -20,21 +20,21 @@ const (
 	StateUnknown   = "UNKNOWN"
 )
 
-// Judgement is the readiness of one object.
-type Judgement struct {
+// Judgment is the readiness of one object.
+type Judgment struct {
 	State   string
 	Reason  string
 	Message string
 }
 
-func ready() Judgement { return Judgement{State: StateReady} }
+func ready() Judgment { return Judgment{State: StateReady} }
 
-func notReady(reason, message string) Judgement {
-	return Judgement{State: StateNotReady, Reason: reason, Message: message}
+func notReady(reason, message string) Judgment {
+	return Judgment{State: StateNotReady, Reason: reason, Message: message}
 }
 
 // Judge returns the readiness of obj.
-func Judge(obj *unstructured.Unstructured) Judgement {
+func Judge(obj *unstructured.Unstructured) Judgment {
 	switch obj.GetKind() {
 	case "Deployment":
 		return judgeDeployment(obj)
@@ -67,7 +67,7 @@ func Judge(obj *unstructured.Unstructured) Judgement {
 	}
 }
 
-func judgeDeployment(obj *unstructured.Unstructured) Judgement {
+func judgeDeployment(obj *unstructured.Unstructured) Judgment {
 	if j, stale := staleGeneration(obj); stale {
 		return j
 	}
@@ -89,7 +89,7 @@ func judgeDeployment(obj *unstructured.Unstructured) Judgement {
 	return ready()
 }
 
-func judgeStatefulSet(obj *unstructured.Unstructured) Judgement {
+func judgeStatefulSet(obj *unstructured.Unstructured) Judgment {
 	if j, stale := staleGeneration(obj); stale {
 		return j
 	}
@@ -110,7 +110,7 @@ func judgeStatefulSet(obj *unstructured.Unstructured) Judgement {
 	return ready()
 }
 
-func judgeDaemonSet(obj *unstructured.Unstructured) Judgement {
+func judgeDaemonSet(obj *unstructured.Unstructured) Judgment {
 	if j, stale := staleGeneration(obj); stale {
 		return j
 	}
@@ -124,7 +124,7 @@ func judgeDaemonSet(obj *unstructured.Unstructured) Judgement {
 	return ready()
 }
 
-func judgeJob(obj *unstructured.Unstructured) Judgement {
+func judgeJob(obj *unstructured.Unstructured) Judgment {
 	if cond := condition(obj, "Failed"); cond != nil && cond.status == "True" {
 		return notReady(phaseOr(cond.reason, "Failed"), cond.message)
 	}
@@ -136,7 +136,7 @@ func judgeJob(obj *unstructured.Unstructured) Judgement {
 	return notReady("Running", fmt.Sprintf("%d active, %d failed pods", active, failed))
 }
 
-func judgePod(obj *unstructured.Unstructured) Judgement {
+func judgePod(obj *unstructured.Unstructured) Judgment {
 	phase, _, _ := unstructured.NestedString(obj.Object, "status", "phase")
 	switch phase {
 	case "Succeeded":
@@ -156,12 +156,12 @@ func judgePod(obj *unstructured.Unstructured) Judgement {
 }
 
 // staleGeneration: the controller has not seen the latest spec yet.
-func staleGeneration(obj *unstructured.Unstructured) (Judgement, bool) {
+func staleGeneration(obj *unstructured.Unstructured) (Judgment, bool) {
 	observed := statusInt(obj, "observedGeneration")
 	if obj.GetGeneration() > 0 && observed < obj.GetGeneration() {
 		return notReady("Pending", "The controller has not seen the latest change yet"), true
 	}
-	return Judgement{}, false
+	return Judgment{}, false
 }
 
 func replicas(obj *unstructured.Unstructured) int64 {

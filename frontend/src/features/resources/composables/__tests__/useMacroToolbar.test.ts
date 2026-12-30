@@ -2,7 +2,7 @@
  * useMacroToolbar.test.ts — the macro toolbar: hasMacrosAssigned (the custom
  * macros grid, slots 2-9) and the deploy / undeploy flows. Macro #1 (debugPod)
  * is rendered separately in MacroToolbar.vue and is NOT covered by
- * hasMacrosAssigned. No licence tier gates any slot.
+ * hasMacrosAssigned. No license tier gates any slot.
  */
 import { describe, test, expect, beforeEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'

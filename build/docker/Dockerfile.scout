@@ -51,7 +51,7 @@ RUN apk add --no-cache ca-certificates tzdata
 
 COPY --from=builder /src/bin/scout /usr/local/bin/scout
 
-# Where the image comes from and under what licence (a registry shows both).
+# Where the image comes from and under what license (a registry shows both).
 LABEL org.opencontainers.image.source="https://github.com/vortilis/vorpilot" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.title="VorPilot Scout (Server CE)"

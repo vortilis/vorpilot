@@ -3,7 +3,7 @@
  *
  * Three suites:
  *  1. formatNodeAllocationCell — per-kind formatting (cpu/memory/count), readiness "—",
- *     the num===0 → "0%" rule, milli-canonicalisation regression, decimalSI count fallback.
+ *     the num===0 → "0%" rule, milli-canonicalization regression, decimalSI count fallback.
  *  2. isRequestable — container-requestable vs node-scheduling resources.
  *  3. buildCapacityRows — generic Requests/Limits over all resource types, the version-skew
  *     fallback, and the readiness / non-requestable / genuine-zero cases.

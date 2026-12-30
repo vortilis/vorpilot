@@ -1,5 +1,5 @@
 // se_contract_test.go is the list of core API that only an extension calls.
-// Since the closed packages moved out, nothing in the core's own
+// Since the extension's packages moved out, nothing in the core's own
 // production code uses these: a dead-code pass over the core alone reports
 // them as unreachable, and deleting one would break the extension's build, not this
 // repository's. Referencing each here makes that deletion fail the core's

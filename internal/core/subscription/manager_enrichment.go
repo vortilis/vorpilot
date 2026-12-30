@@ -9,7 +9,6 @@
 // - enrichNamespaceStructuredData: namespace metrics enrichment
 //
 // Also contains statistics and helper functions:
-// - GetAggregatedStats: aggregated subscription statistics
 // - GetAllSubscriberStats: per-subscription statistics for debug
 //
 // Extracted from manager_streaming.go to keep file sizes under 700-line limit.
@@ -130,66 +129,6 @@ func resourceTypeToWorkloadKind(resourceType string) string {
 // ============================================================================
 // STATISTICS & AGGREGATION
 // ============================================================================
-
-// GetAggregatedStats returns the aggregated statistics of all subscriptions.
-func (sm *SubscriptionManager) GetAggregatedStats() StatsData {
-	sm.mutex.RLock()
-	defer sm.mutex.RUnlock()
-
-	var aggregate StatsData
-	var latencySum float64
-	var latencyCount int64
-
-	for _, subscription := range sm.subscriptions {
-		stats := subscription.GetStats().GetStats()
-
-		aggregate.EventsSent += stats.EventsSent
-		aggregate.EventsDropped += stats.EventsDropped
-		aggregate.ErrorsCount += stats.ErrorsCount
-
-		// Aggregate the bulk sync metrics
-		aggregate.BulkSyncChunksTotal += stats.BulkSyncChunksTotal
-		aggregate.BulkSyncObjectsTotal += stats.BulkSyncObjectsTotal
-
-		if stats.AverageLatencyMs > 0 {
-			latencySum += stats.AverageLatencyMs
-			latencyCount++
-		}
-
-		// Update the latest activity times
-		if stats.LastEventTime.After(aggregate.LastEventTime) {
-			aggregate.LastEventTime = stats.LastEventTime
-		}
-		if stats.LastHeartbeatTime.After(aggregate.LastHeartbeatTime) {
-			aggregate.LastHeartbeatTime = stats.LastHeartbeatTime
-		}
-
-		// Update the time of the last bulk sync
-		if stats.BulkSyncDurationMs > aggregate.BulkSyncDurationMs {
-			aggregate.BulkSyncDurationMs = stats.BulkSyncDurationMs
-			aggregate.BulkSyncLastChunkSize = stats.BulkSyncLastChunkSize
-		}
-	}
-
-	// Compute the average latency
-	if latencyCount > 0 {
-		aggregate.AverageLatencyMs = latencySum / float64(latencyCount)
-	}
-
-	return StatsData{
-		EventsSent:            aggregate.EventsSent,
-		EventsDropped:         aggregate.EventsDropped,
-		ErrorsCount:           aggregate.ErrorsCount,
-		LastEventTime:         aggregate.LastEventTime,
-		LastHeartbeatTime:     aggregate.LastHeartbeatTime,
-		AverageLatencyMs:      aggregate.AverageLatencyMs,
-		SequenceNumber:        aggregate.SequenceNumber,
-		BulkSyncChunksTotal:   aggregate.BulkSyncChunksTotal,
-		BulkSyncObjectsTotal:  aggregate.BulkSyncObjectsTotal,
-		BulkSyncDurationMs:    aggregate.BulkSyncDurationMs,
-		BulkSyncLastChunkSize: aggregate.BulkSyncLastChunkSize,
-	}
-}
 
 // GetAllSubscriberStats returns the statistics of each subscription, for the debug endpoint.
 func (sm *SubscriptionManager) GetAllSubscriberStats() map[string]map[string]interface{} {

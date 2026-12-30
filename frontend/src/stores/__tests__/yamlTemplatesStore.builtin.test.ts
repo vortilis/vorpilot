@@ -36,7 +36,7 @@ async function serverCE() {
   await nextTick()
 }
 
-async function serverStd() {
+async function serverWithUsers() {
   identity.facts.perUser = true
   await nextTick()
 }
@@ -77,13 +77,13 @@ describe('built-in mode — default rule', () => {
     const store = useYamlTemplatesStore()
     expect(store.effectiveBuiltinMode).toBe('shell') // deployment not known
     identity.facts.isAdmin = true // the extension's stand-in before the answer
-    await serverStd()
+    await serverWithUsers()
     expect(store.effectiveBuiltinMode).toBe('shell')
   })
 
   it('people told apart → by isAdmin once the user is named', async () => {
     const store = useYamlTemplatesStore()
-    await serverStd()
+    await serverWithUsers()
     await signIn('admin@corp.com', true)
     expect(store.effectiveBuiltinMode).toBe('node')
     identity.facts.isAdmin = false
@@ -92,7 +92,7 @@ describe('built-in mode — default rule', () => {
 
   it('a server answer without a user (known, no user) stays unknown → Shell', async () => {
     const store = useYamlTemplatesStore()
-    await serverStd()
+    await serverWithUsers()
     identity.facts.known = true
     identity.facts.isAdmin = false
     await nextTick()
@@ -103,16 +103,16 @@ describe('built-in mode — default rule', () => {
 describe('built-in mode — explicit choice', () => {
   it('is refused while the identity is unknown', async () => {
     const store = useYamlTemplatesStore()
-    await serverStd()
+    await serverWithUsers()
     expect(store.canSetBuiltinMode).toBe(false)
     expect(store.setBuiltinMode('node')).toBe(false)
     expect(store.effectiveBuiltinMode).toBe('shell')
     expect(Object.keys(localStorage).filter((k) => k.startsWith(MODE_KEY))).toEqual([])
   })
 
-  it('overrides the default and is stored per user on Std', async () => {
+  it('overrides the default and is stored per user on a server that tells people apart', async () => {
     const store = useYamlTemplatesStore()
-    await serverStd()
+    await serverWithUsers()
     await signIn('admin@corp.com', true)
     expect(store.setBuiltinMode('shell')).toBe(true)
     expect(store.effectiveBuiltinMode).toBe('shell')
@@ -122,7 +122,7 @@ describe('built-in mode — explicit choice', () => {
     setActivePinia(createPinia())
     freshIdentity()
     const other = useYamlTemplatesStore()
-    await serverStd()
+    await serverWithUsers()
     await signIn('ops@corp.com', true)
     expect(other.effectiveBuiltinMode).toBe('node')
   })
@@ -130,7 +130,7 @@ describe('built-in mode — explicit choice', () => {
   it('is read back for the same person', async () => {
     localStorage.setItem(`${MODE_KEY}:dev@corp.com`, 'node')
     const store = useYamlTemplatesStore()
-    await serverStd()
+    await serverWithUsers()
     await signIn('dev@corp.com', false)
     expect(store.effectiveBuiltinMode).toBe('node')
   })
@@ -233,7 +233,7 @@ describe('built-in templates — migration of a user template named shellPod', (
 describe('slot 1', () => {
   it('follows the effective mode', async () => {
     const store = useYamlTemplatesStore()
-    await serverStd()
+    await serverWithUsers()
     await signIn('dev@corp.com', false)
     expect(store.effectiveBuiltinMode).toBe('shell')
     expect(store.getByMacroNumber(1)?.shortName).toBe('shellPod')

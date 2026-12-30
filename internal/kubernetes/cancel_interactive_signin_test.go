@@ -28,7 +28,7 @@ func TestCancelAllSignIn_NilSafe(t *testing.T) {
 // delegation branch (cluster_auth_detect.go:297): with a real exec-auth engine wired
 // in, CancelAllSignIn must delegate to engine.CancelAllForCluster. With an empty
 // registry the delegate is a no-op (no live launch, no panic) — exactly the
-// reconnect-before-any-launch ordering. The kill-every-launch behaviour itself is
+// reconnect-before-any-launch ordering. The kill-every-launch behavior itself is
 // pinned at the engine layer (TestEngine_CancelAllForCluster_*).
 func TestCancelAllSignIn_DelegatesToEngine(t *testing.T) {
 	cm := newTestCM(t)

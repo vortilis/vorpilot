@@ -48,7 +48,7 @@ describe('the target', () => {
     expect(debugTargets(p).sort()).toEqual(['proxy', 'web'])
   })
 
-  it('from a container: that one, or none when it does not run — not its neighbour', () => {
+  it('from a container: that one, or none when it does not run — not its neighbor', () => {
     const p = pod({ containers: { app: CRASHED, 'istio-proxy': RUNNING } })
     expect(defaultTarget(p, 'istio-proxy')).toBe('istio-proxy')
     expect(defaultTarget(p, 'app')).toBe('')

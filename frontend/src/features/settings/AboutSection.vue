@@ -3,7 +3,7 @@
   #whats-new, where the dialog's "All releases" and the sidebar version lead),
   and the third-party notices.
 
-  THIS is the surface the licence obligations attach to. MIT and ISC require the notice to
+  THIS is the surface the license obligations attach to. MIT and ISC require the notice to
   be included in copies, BSD to be reproduced in materials provided with the distribution,
   OFL to accompany the font; Apache-2.0 §4(d) allows a display "wherever such third-party
   notices normally appear", which is exactly here. None of them demands a forced screen —
@@ -11,7 +11,7 @@
   manifest while the website carries a curated selection.
 
   Everything heavy is loaded on demand: the manifest (~180 entries) when the section is
-  first opened, a licence text only when its modal is opened. Nothing here is in the
+  first opened, a license text only when its modal is opened. Nothing here is in the
   startup chunk.
 -->
 <template>
@@ -69,7 +69,7 @@
 
           <!--
             The component names ARE the notice: the complete list of bundled components,
-            with versions, licenses and copyright notices — a list of licence groups with
+            with versions, licenses and copyright notices — a list of license groups with
             counts is not that. Each holder line sits next to the component it belongs to
             rather than in a deduplicated block, which is what MIT and BSD actually ask to
             be reproduced.

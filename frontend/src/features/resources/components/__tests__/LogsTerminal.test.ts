@@ -324,7 +324,7 @@ describe('LogsTerminal', () => {
   // option. The contract is now: useResourceLogs.flushLogs MUST reassign
   // `logs.value` (concat + optional slice). Deep traversal was dominating
   // frame time on 1000+ entry buffers, so the shallow watcher is intentional.
-  // useResourceLogs.test.ts pins the reassignment behaviour upstream.
+  // useResourceLogs.test.ts pins the reassignment behavior upstream.
 
   test('shrinking logs triggers clear() + full replay (pod/filter switch)', async () => {
     const logs = [makeEntry('old-1'), makeEntry('old-2'), makeEntry('old-3')]
@@ -348,7 +348,7 @@ describe('LogsTerminal', () => {
   })
 
   // highlightPattern / filterMode tests removed: highlight + filter modes
-  // were dropped in favour of xterm.js native search-addon. Search is now
+  // were dropped in favor of xterm.js native search-addon. Search is now
   // surfaced via the LogsTerminal-internal find bar (openSearch / findNext /
   // findPrevious / clearSearch) and exercised separately below.
 
@@ -413,7 +413,7 @@ describe('LogsTerminal', () => {
   })
 
   test('replayKey unchanged across appends keeps delta-only path', async () => {
-    // Regression guard for the optimisation: when only the buffer grew and
+    // Regression guard for the optimization: when only the buffer grew and
     // no structural rebuild happened, replayKey is stable so the watcher
     // must NOT clear -- it must keep the delta-only write path that backs
     // the live tailing perf characteristics.

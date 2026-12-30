@@ -7,7 +7,7 @@
  * suite, and a direct dependency going missing is the failure that actually happens.
  *
  * Structural assertions ride along, because a manifest that is present but malformed
- * discharges nothing: an entry with no licence is not a notice.
+ * discharges nothing: an entry with no license is not a notice.
  */
 
 import { describe, it, expect } from 'vitest'
@@ -27,7 +27,7 @@ interface Notice {
 const entries = notices as Notice[]
 const names = new Set(entries.map((e) => e.name))
 
-/** Go module paths reported by go-licenses are licence-scoped, so match by prefix. */
+/** Go module paths reported by go-licenses are license-scoped, so match by prefix. */
 function hasGoModule(modulePath: string): boolean {
   return [...names].some((n) => n === modulePath || n.startsWith(modulePath + '/'))
 }
@@ -68,13 +68,13 @@ describe('notices manifest', () => {
     expect(missing, `run \`make notices\` in desktop/ — missing: ${missing.join(', ')}`).toEqual([])
   })
 
-  it('gives every component a name, version and licence', () => {
+  it('gives every component a name, version and license', () => {
     const broken = entries.filter((e) => !e.name || !e.license || e.license === 'Unknown')
     expect(broken.map((e) => e.name)).toEqual([])
   })
 
   it('carries the bundled font, which no dependency scanner can see', () => {
-    // Nunito is a committed .woff2, not a dependency; OFL-1.1 requires the licence to
+    // Nunito is a committed .woff2, not a dependency; OFL-1.1 requires the license to
     // travel with it. It lives in scripts/notices-manual.json and is easy to lose.
     const font = entries.find((e) => e.name === 'Nunito')
     expect(font?.license).toBe('OFL-1.1')
